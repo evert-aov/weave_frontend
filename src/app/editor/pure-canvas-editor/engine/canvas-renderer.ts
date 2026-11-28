@@ -1,6 +1,8 @@
 import {
   CanvasBounds,
   CanvasElement,
+  CanvasLayoutMode,
+  CanvasPaperMode,
   getElementBounds,
   getElementsBounds,
 } from './canvas-model';
@@ -15,7 +17,10 @@ export interface RenderViewport {
   width: number;
   height: number;
   dark: boolean;
-  gridEnabled: boolean;
+  paperMode: CanvasPaperMode;
+  layoutMode: CanvasLayoutMode;
+  notebookWidth: number;
+  notebookBaseHeight: number;
 }
 
 export interface RenderOverlayState {
@@ -272,11 +277,60 @@ export function renderCanvasScene(
   }
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = vp.dark ? '#14151a' : '#ffffff';
-  ctx.fillRect(0, 0, vp.width, vp.height);
 
-  if (vp.gridEnabled) {
-    drawDotGrid(ctx, vp);
+  if (vp.layoutMode === 'notebook') {
+    // Fondo exterior estilo escritorio/visor PDF
+    ctx.fillStyle = vp.dark ? '#0c0d11' : '#e5e7eb';
+    ctx.fillRect(0, 0, vp.width, vp.height);
+
+    const contentBounds = getElementsBounds(elements);
+    const visibleBottomWorld = vp.height / vp.zoom - vp.scrollY;
+    const sheetWorldH = Math.max(
+      vp.notebookBaseHeight,
+      contentBounds ? contentBounds.maxY + 260 : 0,
+      visibleBottomWorld + 140,
+    );
+    const topLeft = worldToScreen(0, 0, vp);
+    const sheetW = vp.notebookWidth * vp.zoom;
+    const sheetH = sheetWorldH * vp.zoom;
+
+    // Hoja de papel con sombra y borde fino
+    ctx.save();
+    ctx.shadowColor = vp.dark ? 'rgba(0, 0, 0, 0.45)' : 'rgba(15, 23, 42, 0.14)';
+    ctx.shadowBlur = 22;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 4;
+    ctx.fillStyle = vp.dark ? '#181920' : '#ffffff';
+    ctx.fillRect(topLeft.x, topLeft.y, sheetW, sheetH);
+    ctx.restore();
+
+    ctx.save();
+    ctx.strokeStyle = vp.dark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.10)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(
+      Math.round(topLeft.x) + 0.5,
+      Math.round(topLeft.y) + 0.5,
+      Math.round(sheetW),
+      Math.round(sheetH),
+    );
+    ctx.restore();
+
+    // Patrón de cuaderno recortado exactamente al área de la hoja
+    if (vp.paperMode !== 'blank') {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(topLeft.x, topLeft.y, sheetW, sheetH);
+      ctx.clip();
+      drawPaperPatternInRegion(ctx, vp, topLeft.x, topLeft.y, sheetW, sheetH);
+      ctx.restore();
+    }
+  } else {
+    ctx.fillStyle = vp.dark ? '#14151a' : '#ffffff';
+    ctx.fillRect(0, 0, vp.width, vp.height);
+
+    if (vp.paperMode !== 'blank') {
+      drawPaperPatternInRegion(ctx, vp, 0, 0, vp.width, vp.height);
+    }
   }
 
   ctx.save();
@@ -336,23 +390,120 @@ export function renderCanvasScene(
   }
 }
 
-function drawDotGrid(ctx: CanvasRenderingContext2D, vp: RenderViewport): void {
-  const baseStep = 24;
-  let step = baseStep * vp.zoom;
-  while (step < 14) step *= 2;
-  while (step > 56) step /= 2;
+function drawPaperPatternInRegion(
+  ctx: CanvasRenderingContext2D,
+  vp: RenderViewport,
+  rx: number,
+  ry: number,
+  rw: number,
+  rh: number,
+): void {
+  const xMin = Math.max(0, rx);
+  const yMin = Math.max(0, ry);
+  const xMax = Math.min(vp.width, rx + rw);
+  const yMax = Math.min(vp.height, ry + rh);
+  if (xMax <= xMin || yMax <= yMin) return;
 
-  const offsetX = ((vp.scrollX * vp.zoom) % step + step) % step;
-  const offsetY = ((vp.scrollY * vp.zoom) % step + step) % step;
+  if (vp.paperMode === 'dots') {
+    const baseStep = 24;
+    let step = baseStep * vp.zoom;
+    while (step < 14) step *= 2;
+    while (step > 56) step /= 2;
 
-  ctx.save();
-  ctx.fillStyle = vp.dark ? 'rgba(148, 163, 184, 0.18)' : 'rgba(100, 116, 139, 0.24)';
-  for (let x = offsetX; x < vp.width; x += step) {
-    for (let y = offsetY; y < vp.height; y += step) {
-      ctx.fillRect(Math.round(x), Math.round(y), 1.5, 1.5);
+    const originX = vp.scrollX * vp.zoom;
+    const originY = vp.scrollY * vp.zoom;
+    const startX = originX + Math.ceil((xMin - originX) / step) * step;
+    const startY = originY + Math.ceil((yMin - originY) / step) * step;
+
+    ctx.save();
+    ctx.fillStyle = vp.dark ? 'rgba(148, 163, 184, 0.22)' : 'rgba(100, 116, 139, 0.28)';
+    for (let x = startX; x <= xMax; x += step) {
+      for (let y = startY; y <= yMax; y += step) {
+        ctx.fillRect(Math.round(x), Math.round(y), 1.5, 1.5);
+      }
     }
+    ctx.restore();
+    return;
   }
-  ctx.restore();
+
+  if (vp.paperMode === 'lined') {
+    const rowStepWorld = 32;
+    const step = rowStepWorld * vp.zoom;
+    if (step >= 8) {
+      const originY = vp.scrollY * vp.zoom;
+      const startY = originY + Math.ceil((yMin - originY) / step) * step;
+      ctx.save();
+      ctx.strokeStyle = vp.dark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(59, 130, 246, 0.18)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let y = startY; y <= yMax; y += step) {
+        const py = Math.round(y) + 0.5;
+        ctx.moveTo(xMin, py);
+        ctx.lineTo(xMax, py);
+      }
+      ctx.stroke();
+
+      // Margen vertical estilo cuaderno a 76px del borde izquierdo de la hoja
+      const marginScreenX = (76 + vp.scrollX) * vp.zoom;
+      if (marginScreenX >= xMin && marginScreenX <= xMax) {
+        const mx = Math.round(marginScreenX) + 0.5;
+        ctx.strokeStyle = vp.dark ? 'rgba(248, 113, 113, 0.30)' : 'rgba(239, 68, 68, 0.34)';
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.moveTo(mx, yMin);
+        ctx.lineTo(mx, yMax);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    return;
+  }
+
+  if (vp.paperMode === 'grid') {
+    const baseWorld = 24;
+    let step = baseWorld * vp.zoom;
+    while (step < 12) step *= 2;
+    while (step > 64) step /= 2;
+
+    const originX = vp.scrollX * vp.zoom;
+    const originY = vp.scrollY * vp.zoom;
+    const startX = originX + Math.ceil((xMin - originX) / step) * step;
+    const startY = originY + Math.ceil((yMin - originY) / step) * step;
+
+    ctx.save();
+    ctx.strokeStyle = vp.dark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(100, 116, 139, 0.16)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = startX; x <= xMax; x += step) {
+      const px = Math.round(x) + 0.5;
+      ctx.moveTo(px, yMin);
+      ctx.lineTo(px, yMax);
+    }
+    for (let y = startY; y <= yMax; y += step) {
+      const py = Math.round(y) + 0.5;
+      ctx.moveTo(xMin, py);
+      ctx.lineTo(xMax, py);
+    }
+    ctx.stroke();
+
+    const majorStep = step * 5;
+    const majorStartX = originX + Math.ceil((xMin - originX) / majorStep) * majorStep;
+    const majorStartY = originY + Math.ceil((yMin - originY) / majorStep) * majorStep;
+    ctx.strokeStyle = vp.dark ? 'rgba(148, 163, 184, 0.22)' : 'rgba(100, 116, 139, 0.28)';
+    ctx.beginPath();
+    for (let x = majorStartX; x <= xMax; x += majorStep) {
+      const px = Math.round(x) + 0.5;
+      ctx.moveTo(px, yMin);
+      ctx.lineTo(px, yMax);
+    }
+    for (let y = majorStartY; y <= yMax; y += majorStep) {
+      const py = Math.round(y) + 0.5;
+      ctx.moveTo(xMin, py);
+      ctx.lineTo(xMax, py);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 export function getSelectionHandleCoords(
@@ -590,13 +741,53 @@ export function exportSceneToPngDataUrl(
   elements: readonly CanvasElement[],
   dark: boolean,
   padding = 32,
+  notebook?: { width: number; baseHeight: number; paperMode: CanvasPaperMode },
 ): string | null {
   const bounds = getElementsBounds(elements);
-  if (!bounds) return null;
+  if (!bounds && !notebook) return null;
 
+  const scale = 2;
+  if (notebook) {
+    const w = Math.ceil(notebook.width);
+    const h = Math.ceil(Math.max(notebook.baseHeight, bounds ? bounds.maxY + 48 : 0));
+    const offscreen = document.createElement('canvas');
+    offscreen.width = w * scale;
+    offscreen.height = h * scale;
+    const ctx = offscreen.getContext('2d');
+    if (!ctx) return null;
+    ctx.scale(scale, scale);
+    ctx.fillStyle = dark ? '#181920' : '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    if (notebook.paperMode !== 'blank') {
+      drawPaperPatternInRegion(
+        ctx,
+        {
+          scrollX: 0,
+          scrollY: 0,
+          zoom: 1,
+          width: w,
+          height: h,
+          dark,
+          paperMode: notebook.paperMode,
+          layoutMode: 'notebook',
+          notebookWidth: w,
+          notebookBaseHeight: h,
+        },
+        0,
+        0,
+        w,
+        h,
+      );
+    }
+    for (const el of elements) {
+      drawElement(ctx, el, dark, false);
+    }
+    return offscreen.toDataURL('image/png');
+  }
+
+  if (!bounds) return null;
   const w = Math.ceil(bounds.width + padding * 2);
   const h = Math.ceil(bounds.height + padding * 2);
-  const scale = 2;
   const offscreen = document.createElement('canvas');
   offscreen.width = w * scale;
   offscreen.height = h * scale;

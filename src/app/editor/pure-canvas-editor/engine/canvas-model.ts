@@ -61,12 +61,47 @@ export interface CanvasElement {
   isDeleted?: boolean;
 }
 
+export type CanvasPaperMode = 'blank' | 'lined' | 'grid' | 'dots';
+export type CanvasLayoutMode = 'infinite' | 'notebook';
+export type NotebookPageSizeId = 'letter' | 'a4' | 'legal' | 'a5' | 'a3';
+export type NotebookOrientation = 'portrait' | 'landscape';
+
+export interface NotebookPagePreset {
+  id: NotebookPageSizeId;
+  label: string;
+  widthPx: number;
+  heightPx: number;
+}
+
+/** Tamaños típicos de hoja a 96 DPI (en orientación vertical). */
+export const NOTEBOOK_PAGE_PRESETS: readonly NotebookPagePreset[] = [
+  { id: 'letter', label: 'Carta', widthPx: 816, heightPx: 1056 },
+  { id: 'a4', label: 'A4', widthPx: 794, heightPx: 1123 },
+  { id: 'legal', label: 'Oficio / Legal', widthPx: 816, heightPx: 1344 },
+  { id: 'a5', label: 'A5', widthPx: 559, heightPx: 794 },
+  { id: 'a3', label: 'A3', widthPx: 1123, heightPx: 1587 },
+] as const;
+
+export function getNotebookDimensions(
+  pageSize: NotebookPageSizeId = 'letter',
+  orientation: NotebookOrientation = 'portrait',
+): { width: number; baseHeight: number } {
+  const preset = NOTEBOOK_PAGE_PRESETS.find((p) => p.id === pageSize) ?? NOTEBOOK_PAGE_PRESETS[0];
+  return orientation === 'landscape'
+    ? { width: preset.heightPx, baseHeight: preset.widthPx }
+    : { width: preset.widthPx, baseHeight: preset.heightPx };
+}
+
 export interface CanvasAppState {
   viewBackgroundColor?: string;
   scrollX?: number;
   scrollY?: number;
   zoom?: number;
   gridEnabled?: boolean;
+  paperMode?: CanvasPaperMode;
+  layoutMode?: CanvasLayoutMode;
+  pageSize?: NotebookPageSizeId;
+  orientation?: NotebookOrientation;
 }
 
 export interface CanvasSceneData {
@@ -136,6 +171,30 @@ export function normalizeCanvasScene(raw: unknown): CanvasSceneData {
         ? (zoomRaw as { value: number }).value
         : 1;
 
+  const paperRaw = String(rawState['paperMode'] || '');
+  const paperMode: CanvasPaperMode =
+    paperRaw === 'lined' || paperRaw === 'grid' || paperRaw === 'dots' || paperRaw === 'blank'
+      ? paperRaw
+      : rawState['gridEnabled'] === true
+        ? 'dots'
+        : 'blank';
+
+  const layoutRaw = String(rawState['layoutMode'] || '');
+  const layoutMode: CanvasLayoutMode =
+    layoutRaw === 'notebook' || layoutRaw === 'infinite'
+      ? layoutRaw
+      : paperMode !== 'blank'
+        ? 'notebook'
+        : 'infinite';
+
+  const pageSizeRaw = String(rawState['pageSize'] || '');
+  const pageSize: NotebookPageSizeId = NOTEBOOK_PAGE_PRESETS.some((p) => p.id === pageSizeRaw)
+    ? (pageSizeRaw as NotebookPageSizeId)
+    : 'letter';
+
+  const orientationRaw = String(rawState['orientation'] || '');
+  const orientation: NotebookOrientation = orientationRaw === 'landscape' ? 'landscape' : 'portrait';
+
   return {
     version: 1,
     engine: 'weave-canvas',
@@ -146,7 +205,11 @@ export function normalizeCanvasScene(raw: unknown): CanvasSceneData {
       scrollX: typeof rawState['scrollX'] === 'number' && Number.isFinite(rawState['scrollX']) ? rawState['scrollX'] : 0,
       scrollY: typeof rawState['scrollY'] === 'number' && Number.isFinite(rawState['scrollY']) ? rawState['scrollY'] : 0,
       zoom: Number.isFinite(zoomValue) ? Math.min(4, Math.max(0.15, zoomValue)) : 1,
-      gridEnabled: rawState['gridEnabled'] === true,
+      gridEnabled: paperMode !== 'blank',
+      paperMode,
+      layoutMode,
+      pageSize,
+      orientation,
     },
   };
 }

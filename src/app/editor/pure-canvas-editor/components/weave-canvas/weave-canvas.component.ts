@@ -23,15 +23,21 @@ import { ThemeService } from '../../../../core/services/theme.service';
 import {
   ArrowRouting,
   CanvasElement,
+  CanvasLayoutMode,
+  CanvasPaperMode,
   CanvasSceneData,
   CanvasTool,
   FILL_PALETTE,
+  NOTEBOOK_PAGE_PRESETS,
+  NotebookOrientation,
+  NotebookPageSizeId,
   STROKE_PALETTE,
   StrokeStyle,
   cloneElements,
   createCanvasId,
   getElementBounds,
   getElementsBounds,
+  getNotebookDimensions,
   normalizeCanvasScene,
 } from '../../engine/canvas-model';
 import {
@@ -103,6 +109,7 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
 
   readonly strokePalette = STROKE_PALETTE;
   readonly fillPalette = FILL_PALETTE;
+  readonly notebookPagePresets = NOTEBOOK_PAGE_PRESETS;
   readonly strokeWidths = [1.5, 2.5, 4, 6] as const;
   readonly fontSizes = [14, 18, 24, 32] as const;
 
@@ -121,7 +128,11 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
   readonly zoom = signal<number>(1);
   readonly scrollX = signal<number>(0);
   readonly scrollY = signal<number>(0);
-  readonly gridEnabled = signal<boolean>(false);
+  readonly layoutMode = signal<CanvasLayoutMode>('infinite');
+  readonly pageSize = signal<NotebookPageSizeId>('letter');
+  readonly orientation = signal<NotebookOrientation>('portrait');
+  readonly paperMode = signal<CanvasPaperMode>('blank');
+  readonly showPaperMenu = signal<boolean>(false);
   readonly spacePressed = signal<boolean>(false);
 
   readonly selectedIds = signal<ReadonlySet<string>>(new Set());
@@ -209,11 +220,63 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
     this.elementCount.set(this.elements.length);
     this.canUndo.set(false);
     this.canRedo.set(false);
-    this.zoom.set(scene.appState.zoom ?? 1);
-    this.scrollX.set(scene.appState.scrollX ?? 0);
-    this.scrollY.set(scene.appState.scrollY ?? 0);
-    this.gridEnabled.set(scene.appState.gridEnabled === true);
+    const layout = scene.appState.layoutMode ?? 'infinite';
+    this.layoutMode.set(layout);
+    this.pageSize.set(scene.appState.pageSize ?? 'letter');
+    this.orientation.set(scene.appState.orientation ?? 'portrait');
+    this.paperMode.set(scene.appState.paperMode ?? 'blank');
+    const z = scene.appState.zoom ?? 1;
+    this.zoom.set(z);
+    if (layout === 'notebook') {
+      const clamped = this.clampNotebookViewport(
+        scene.appState.scrollX ?? 0,
+        scene.appState.scrollY ?? this.notebookTopPad() / z,
+        z,
+      );
+      this.scrollX.set(clamped.scrollX);
+      this.scrollY.set(clamped.scrollY);
+    } else {
+      this.scrollX.set(scene.appState.scrollX ?? 0);
+      this.scrollY.set(scene.appState.scrollY ?? 0);
+    }
     this.scheduleRender();
+  }
+
+  private notebookDims(): { width: number; baseHeight: number } {
+    return getNotebookDimensions(this.pageSize(), this.orientation());
+  }
+
+  private notebookTopPad(): number {
+    return this.compact ? 52 : 68;
+  }
+
+  private clampNotebookViewport(
+    nextScrollX: number,
+    nextScrollY: number,
+    zoom = this.zoom(),
+  ): { scrollX: number; scrollY: number } {
+    if (this.layoutMode() !== 'notebook') {
+      return { scrollX: nextScrollX, scrollY: nextScrollY };
+    }
+    const { width: sheetW } = this.notebookDims();
+    const padX = 36;
+    const padTop = this.notebookTopPad();
+
+    let scrollX: number;
+    if (sheetW * zoom + padX * 2 <= this.viewportWidth) {
+      // Cabe completo en el viewport: fijo y centrado horizontalmente
+      scrollX = (this.viewportWidth / zoom - sheetW) / 2;
+    } else {
+      // Con zoom cercano: permite scroll horizontal exactamente hasta el tope izquierdo y derecho de la hoja
+      const maxScrollX = padX / zoom;
+      const minScrollX = (this.viewportWidth - padX) / zoom - sheetW;
+      scrollX = Math.max(minScrollX, Math.min(maxScrollX, nextScrollX));
+    }
+
+    // Inicio fijo en la parte superior (y = 0) y crecimiento infinito hacia abajo
+    const maxScrollY = padTop / zoom;
+    const scrollY = Math.min(maxScrollY, nextScrollY);
+    return { scrollX, scrollY };
   }
 
   private measureHost(): void {
@@ -221,6 +284,11 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
     if (rect.width > 0 && rect.height > 0) {
       this.viewportWidth = rect.width;
       this.viewportHeight = rect.height;
+      if (this.layoutMode() === 'notebook') {
+        const clamped = this.clampNotebookViewport(this.scrollX(), this.scrollY(), this.zoom());
+        this.scrollX.set(clamped.scrollX);
+        this.scrollY.set(clamped.scrollY);
+      }
     }
   }
 
@@ -245,6 +313,7 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
           }
         : null;
 
+    const dims = this.notebookDims();
     renderCanvasScene(
       canvas,
       this.elements,
@@ -255,7 +324,10 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
         width: this.viewportWidth,
         height: this.viewportHeight,
         dark: this.themeService.isDark(),
-        gridEnabled: this.gridEnabled(),
+        paperMode: this.paperMode(),
+        layoutMode: this.layoutMode(),
+        notebookWidth: dims.width,
+        notebookBaseHeight: dims.baseHeight,
       },
       {
         selectedIds: this.selectedIds(),
@@ -286,7 +358,11 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
         scrollX: Math.round(this.scrollX() * 100) / 100,
         scrollY: Math.round(this.scrollY() * 100) / 100,
         zoom: Math.round(this.zoom() * 1000) / 1000,
-        gridEnabled: this.gridEnabled(),
+        gridEnabled: this.paperMode() !== 'blank',
+        paperMode: this.paperMode(),
+        layoutMode: this.layoutMode(),
+        pageSize: this.pageSize(),
+        orientation: this.orientation(),
       },
     });
   }
@@ -306,8 +382,49 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
     this.scheduleRender();
   }
 
-  toggleGrid(): void {
-    this.gridEnabled.update((v) => !v);
+  togglePaperMenu(): void {
+    this.showPaperMenu.update((v) => !v);
+  }
+
+  setLayoutMode(mode: CanvasLayoutMode): void {
+    this.layoutMode.set(mode);
+    if (mode === 'notebook') {
+      const { width: sheetW } = this.notebookDims();
+      const fitZoom = Math.min(1, Math.max(0.35, Math.round(((this.viewportWidth - 72) / sheetW) * 100) / 100));
+      this.zoom.set(fitZoom);
+      const clamped = this.clampNotebookViewport(0, this.notebookTopPad() / fitZoom, fitZoom);
+      this.scrollX.set(clamped.scrollX);
+      this.scrollY.set(clamped.scrollY);
+    }
+    this.scheduleRender();
+    if (!this.readOnly) this.emitSceneChange();
+  }
+
+  setPageSize(size: NotebookPageSizeId): void {
+    this.pageSize.set(size);
+    this.layoutMode.set('notebook');
+    const clamped = this.clampNotebookViewport(this.scrollX(), this.scrollY(), this.zoom());
+    this.scrollX.set(clamped.scrollX);
+    this.scrollY.set(clamped.scrollY);
+    this.scheduleRender();
+    if (!this.readOnly) this.emitSceneChange();
+  }
+
+  setOrientation(orientation: NotebookOrientation): void {
+    this.orientation.set(orientation);
+    this.layoutMode.set('notebook');
+    const { width: sheetW } = this.notebookDims();
+    const fitZoom = Math.min(1, Math.max(0.35, Math.round(((this.viewportWidth - 72) / sheetW) * 100) / 100));
+    this.zoom.set(fitZoom);
+    const clamped = this.clampNotebookViewport(0, this.scrollY(), fitZoom);
+    this.scrollX.set(clamped.scrollX);
+    this.scrollY.set(clamped.scrollY);
+    this.scheduleRender();
+    if (!this.readOnly) this.emitSceneChange();
+  }
+
+  setPaperMode(mode: CanvasPaperMode): void {
+    this.paperMode.set(mode);
     this.scheduleRender();
     if (!this.readOnly) this.emitSceneChange();
   }
@@ -325,6 +442,16 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
   }
 
   centerToContent(): void {
+    if (this.layoutMode() === 'notebook') {
+      const { width: sheetW } = this.notebookDims();
+      const fitZoom = Math.min(1, Math.max(0.35, Math.round(((this.viewportWidth - 72) / sheetW) * 100) / 100));
+      this.zoom.set(fitZoom);
+      const clamped = this.clampNotebookViewport(0, this.notebookTopPad() / fitZoom, fitZoom);
+      this.scrollX.set(clamped.scrollX);
+      this.scrollY.set(clamped.scrollY);
+      this.scheduleRender();
+      return;
+    }
     const bounds = getElementsBounds(this.elements);
     if (!bounds) {
       this.zoom.set(1);
@@ -354,17 +481,20 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
   }
 
   private zoomAtPoint(nextZoom: number, screenX: number, screenY: number): void {
-    const clamped = Math.min(4, Math.max(0.15, nextZoom));
+    const clampedZoom = Math.min(4, Math.max(0.15, nextZoom));
     const currentZoom = this.zoom();
-    if (clamped === currentZoom) return;
+    if (clampedZoom === currentZoom) return;
     const worldBefore = screenToWorld(screenX, screenY, {
       scrollX: this.scrollX(),
       scrollY: this.scrollY(),
       zoom: currentZoom,
     });
-    this.zoom.set(clamped);
-    this.scrollX.set(screenX / clamped - worldBefore.x);
-    this.scrollY.set(screenY / clamped - worldBefore.y);
+    this.zoom.set(clampedZoom);
+    const rawX = screenX / clampedZoom - worldBefore.x;
+    const rawY = screenY / clampedZoom - worldBefore.y;
+    const clamped = this.clampNotebookViewport(rawX, rawY, clampedZoom);
+    this.scrollX.set(clamped.scrollX);
+    this.scrollY.set(clamped.scrollY);
     this.scheduleRender();
   }
 
@@ -485,7 +615,9 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
       scrollY: this.scrollY(),
       zoom: this.zoom(),
     });
-    const created = createDiagramPreset(kind, center.x, center.y, this.strokeColor());
+    const targetX = this.layoutMode() === 'notebook' ? this.notebookDims().width / 2 : center.x;
+    const targetY = this.layoutMode() === 'notebook' ? Math.max(220, center.y) : center.y;
+    const created = createDiagramPreset(kind, targetX, targetY, this.strokeColor());
     this.pushUndoSnapshot();
     this.elements = [...this.elements, ...created];
     this.selectedIds.set(new Set(created.map((el) => el.id)));
@@ -606,7 +738,11 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
   }
 
   exportPng(): void {
-    const dataUrl = exportSceneToPngDataUrl(this.elements, this.themeService.isDark());
+    const notebook =
+      this.layoutMode() === 'notebook'
+        ? { ...this.notebookDims(), paperMode: this.paperMode() }
+        : undefined;
+    const dataUrl = exportSceneToPngDataUrl(this.elements, this.themeService.isDark(), 32, notebook);
     if (!dataUrl) return;
     const link = document.createElement('a');
     link.href = dataUrl;
@@ -635,6 +771,7 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
   onPointerDown(e: PointerEvent): void {
     this.canvasHostRef.nativeElement.parentElement?.focus({ preventScroll: true });
     if (this.showPresetsMenu()) this.showPresetsMenu.set(false);
+    if (this.showPaperMenu()) this.showPaperMenu.set(false);
     if (this.inlineEdit()) {
       this.commitInlineEdit();
     }
@@ -783,7 +920,7 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
     this.snapTargetId = startSnap?.id ?? null;
     this.pushUndoSnapshot();
     this.elements = [...this.elements, newEl];
-    this.selectedIds.set(new Set([id]));
+    this.selectedIds.set(tool === 'freedraw' ? new Set() : new Set([id]));
     this.interaction = { kind: 'draw', elementId: id, startX, startY };
     this.scheduleRender();
   }
@@ -794,8 +931,12 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
     if (this.interaction.kind === 'pan') {
       const dx = (sx - this.interaction.startScreenX) / this.zoom();
       const dy = (sy - this.interaction.startScreenY) / this.zoom();
-      this.scrollX.set(this.interaction.origScrollX + dx);
-      this.scrollY.set(this.interaction.origScrollY + dy);
+      const clamped = this.clampNotebookViewport(
+        this.interaction.origScrollX + dx,
+        this.interaction.origScrollY + dy,
+      );
+      this.scrollX.set(clamped.scrollX);
+      this.scrollY.set(clamped.scrollY);
       this.scheduleRender();
       return;
     }
@@ -1074,8 +1215,12 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
       this.zoomAtPoint(this.zoom() * factor, sx, sy);
     } else if (!this.compact) {
       e.preventDefault();
-      this.scrollX.update((x) => x - e.deltaX / this.zoom());
-      this.scrollY.update((y) => y - e.deltaY / this.zoom());
+      const clamped = this.clampNotebookViewport(
+        this.scrollX() - e.deltaX / this.zoom(),
+        this.scrollY() - e.deltaY / this.zoom(),
+      );
+      this.scrollX.set(clamped.scrollX);
+      this.scrollY.set(clamped.scrollY);
       this.scheduleRender();
     }
   }

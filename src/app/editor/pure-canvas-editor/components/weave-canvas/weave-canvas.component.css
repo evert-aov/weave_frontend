@@ -145,6 +145,55 @@
   background: var(--soft, #f1f5f9);
 }
 
+.preset-item.active {
+  background: color-mix(in srgb, var(--accent, #2563eb) 14%, transparent);
+  color: var(--accent, #2563eb);
+}
+
+.paper-menu-wrap {
+  position: relative;
+}
+
+.paper-dropdown {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  width: 236px;
+  padding: 10px;
+  border-radius: 11px;
+  background: var(--panel, #ffffff);
+  border: 1px solid var(--border, #e2e8f0);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 30;
+}
+
+.paper-menu-section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.paper-menu-title {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--faint, #64748b);
+}
+
+.size-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+}
+
+.pill-btn.gap-1 {
+  gap: 5px;
+}
+
 .weave-shortcut-hint {
   position: absolute;
   top: 58px;
