@@ -3,6 +3,7 @@ import { unwrapCodeFence } from '../../core/utils/ai-edit-text';
 import {
   Component,
   Input,
+  OnDestroy,
   OnInit,
   inject,
   signal,
@@ -11,17 +12,19 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
-import mermaid from 'mermaid';
-import DOMPurify from 'dompurify';
 import { Block } from '../../core/models/block.model';
 import { NotesService } from '../../core/services/notes.service';
 import { I18nService } from '../../core/services/i18n.service';
 import { ThemeService } from '../../core/services/theme.service';
+import { renderNativeDiagramSvg } from '../../shared/diagram/native-diagram-renderer';
+
+const DEFAULT_DIAGRAM =
+  'graph TD\n    A[Input tokens] --> B[Transformer Encoder]\n    B --> C[Attention Context]\n    C --> D[Output Projection]';
 
 /**
- * Bloque de Diagramas Mermaid.
- * Editor declarativo que genera y renderiza diagramas de flujo, mapas conceptuales
- * y secuencias preservando el árbol SVG y estilos completos sin sanitización destructiva.
+ * Bloque de diagramas declarativos (motor SVG nativo de Weave, sin Mermaid).
+ * Renderiza árboles jerárquicos, flujos, mapas mentales y secuencias básicas
+ * con layout propio adaptado al tema claro/oscuro.
  */
 @Component({
   selector: 'app-mermaid-block',
@@ -30,7 +33,7 @@ import { ThemeService } from '../../core/services/theme.service';
   templateUrl: './mermaid-block.component.html',
   styleUrl: './mermaid-block.component.css',
 })
-export class MermaidBlockComponent implements OnInit {
+export class MermaidBlockComponent implements OnInit, OnDestroy {
   @Input({ required: true }) block!: Block;
 
   readonly notesService = inject(NotesService);
@@ -42,17 +45,27 @@ export class MermaidBlockComponent implements OnInit {
   readonly svgOutput = signal<SafeHtml>('');
   chartText = '';
 
+  private aiOwner?: string;
+  private readonly aiDocuments = inject(AiDocumentService);
+  private readonly unregisterAi = this.aiDocuments.register({
+    owner: () => this.aiOwner,
+    fields: () => [{ id: `mermaid:${this.block.id}`, text: this.chartText }],
+    apply: (values) => {
+      const raw = values.get(`mermaid:${this.block.id}`);
+      if (raw !== undefined) {
+        const value = unwrapCodeFence(raw);
+        this.chartText = value;
+        this.notesService.updateBlockContent(this.block.id, { chart: value }, this.aiOwner);
+        this.renderChart(false);
+      }
+    },
+  });
+
   constructor() {
     effect(() => {
-      const isDark = this.themeService.isDark();
-      mermaid.initialize({
-        startOnLoad: false,
-        theme: isDark ? 'dark' : 'default',
-        securityLevel: 'strict',
-        fontFamily: '"DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-      });
+      this.themeService.isDark();
       if (this.chartText) {
-        this.renderChart();
+        this.renderChart(false);
       }
     });
   }
@@ -62,66 +75,52 @@ export class MermaidBlockComponent implements OnInit {
     this.isEditing.set(true);
   }
 
-  private aiOwner?: string;
-  private readonly aiDocuments = inject(AiDocumentService);
-  private readonly unregisterAi = this.aiDocuments.register({
-    owner: () => this.aiOwner,
-    fields: () => [{ id: `mermaid:${this.block.id}`, text: this.chartText }],
-    apply: values => {
-      const raw = values.get(`mermaid:${this.block.id}`);
-      if (raw !== undefined) { const value = unwrapCodeFence(raw); this.chartText = value;
-        this.notesService.updateBlockContent(this.block.id, { chart: value }, this.aiOwner); void this.renderChart(); }
-    },
-  });
-
-  ngOnDestroy(): void { this.unregisterAi(); }
+  ngOnDestroy(): void {
+    this.unregisterAi();
+  }
 
   ngOnInit(): void {
     this.aiOwner = this.notesService.currentNote()?._id;
-    this.chartText =
-      this.block.content?.['chart'] ||
-      'graph TD\n    A[Input tokens] --> B[Transformer Encoder]\n    B --> C[Attention Context]\n    C --> D[Output Projection]';
-
-    this.renderChart();
+    this.chartText = this.block.content?.['chart'] || DEFAULT_DIAGRAM;
+    this.renderChart(true);
   }
 
   toggleMode(): void {
     if (this.isEditing()) {
       this.isEditing.set(false);
-      this.renderChart();
+      this.renderChart(true);
     } else {
       this.isEditing.set(true);
     }
   }
 
-  async renderChart(): Promise<void> {
+  renderChart(persist = true): void {
     try {
-      const isDark = this.themeService.isDark();
-      mermaid.initialize({
-        startOnLoad: false,
-        theme: isDark ? 'dark' : 'default',
-        securityLevel: 'strict',
-        fontFamily: '"DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-      });
-
-      const uniqueId =
-        'mermaid-' + Math.random().toString(36).substring(2, 9) + '-' + Date.now();
       const codeToRender = (this.chartText || 'graph TD;\n    A-->B;').trim();
-      const { svg } = await mermaid.render(uniqueId, codeToRender);
-      const cleanSvg = DOMPurify.sanitize(svg, { USE_PROFILES: { svg: true, svgFilters: true } });
-
-      this.svgOutput.set(this.sanitizer.bypassSecurityTrustHtml(cleanSvg));
-
-      this.notesService.updateBlockContent(this.block.id, {
-        chart: this.chartText,
+      const svg = renderNativeDiagramSvg(codeToRender, {
+        dark: this.themeService.isDark(),
       });
+
+      this.svgOutput.set(this.sanitizer.bypassSecurityTrustHtml(svg));
+
+      if (persist && !this.notesService.isReadingMode() && this.block?.content?.['chart'] !== this.chartText) {
+        this.notesService.updateBlockContent(this.block.id, {
+          chart: this.chartText,
+        });
+      }
     } catch (err) {
-      console.error('Mermaid render error:', err);
-      const errorMsg = (err instanceof Error ? err.message : String(err)).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const errorMsg = (err instanceof Error ? err.message : String(err))
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+      const title =
+        this.i18n.currentLang() === 'es'
+          ? 'Error de sintaxis en diagrama'
+          : 'Syntax error in diagram';
       this.svgOutput.set(
         this.sanitizer.bypassSecurityTrustHtml(
           `<div class="mermaid-error-box">
-             <div class="error-title">${this.i18n.currentLang() === 'es' ? 'Error de sintaxis en diagrama Mermaid' : 'Syntax error in Mermaid diagram'}</div>
+             <div class="error-title">${title}</div>
              <pre>${errorMsg}</pre>
            </div>`,
         ),
