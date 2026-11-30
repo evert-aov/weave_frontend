@@ -86,11 +86,11 @@ describe('document reference interaction', () => {
     external.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     expect(fallback).toHaveBeenCalledOnce(); expect(open).not.toHaveBeenCalled();
   });
-  it('does not intercept Vim navigation in a Monaco EditContext element', () => {
-    const {root}=render();TestBed.inject(DocumentHistoryService).record('b');
-    const monaco=document.createElement('div');monaco.className='monaco-editor';
-    const editContext=document.createElement('div');editContext.tabIndex=0;monaco.appendChild(editContext);root.appendChild(monaco);
-    expect(key(editContext,'i').defaultPrevented).toBe(false);expect(back).not.toHaveBeenCalled();
+  it('does not intercept Vim navigation inside the native code editor', () => {
+    const { root } = render(); TestBed.inject(DocumentHistoryService).record('b');
+    const editor = document.createElement('div'); editor.className = 'weave-code-shell';
+    const inputArea = document.createElement('div'); inputArea.tabIndex = 0; editor.appendChild(inputArea); root.appendChild(editor);
+    expect(key(inputArea, 'i').defaultPrevented).toBe(false); expect(back).not.toHaveBeenCalled();
   });
   it('unregisters capture handlers when the workspace editor is destroyed', () => {
     const { fixture } = render(); TestBed.inject(DocumentHistoryService).record('b'); fixture.destroy();

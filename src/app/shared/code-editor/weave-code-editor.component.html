@@ -1,0 +1,47 @@
+<div
+  class="weave-code-shell"
+  [class.dark]="isDarkSurface()"
+  [class.fill]="fill"
+  [class.wrap]="wordWrap"
+  [class.readonly]="readOnly"
+  [style.height.px]="fill ? null : height"
+  [style.--code-font-size.px]="fontSize"
+  [style.--code-line-height.px]="lineHeight"
+>
+  @if (lineNumbers) {
+    <div #gutterEl class="line-gutter" aria-hidden="true">
+      @for (ln of lineList(); track ln) {
+        <div class="gutter-num" [class.active]="ln === activeLine()">{{ ln }}</div>
+      }
+    </div>
+  }
+
+  <div class="editor-viewport">
+    <pre
+      #highlightPre
+      class="code-highlight-layer"
+      aria-hidden="true"
+      [innerHTML]="highlightedHtml()"
+    ></pre>
+    <textarea
+      #textareaEl
+      class="code-input-layer"
+      appLatexAutocomplete
+      [appLatexAutocompleteEnabled]="latexAutocomplete"
+      [latexDocument]="latexDocument"
+      [value]="codeText()"
+      [readOnly]="readOnly"
+      [attr.aria-label]="ariaLabel"
+      [attr.maxlength]="maxLength"
+      spellcheck="false"
+      autocomplete="off"
+      autocapitalize="off"
+      autocorrect="off"
+      (input)="onNativeInput($event)"
+      (keydown)="onKeyDown($event)"
+      (keyup)="onKeyUpOrClick()"
+      (click)="onKeyUpOrClick()"
+      (scroll)="syncScroll()"
+    ></textarea>
+  </div>
+</div>

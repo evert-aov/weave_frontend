@@ -4,7 +4,7 @@
     <div class="lang-selector">
       <i class="lang-dot"></i>
       @if (!notesService.isReadingMode()) {
-        <select [(ngModel)]="currentLanguage" (change)="onLanguageChange()">
+        <select [ngModel]="currentLanguage()" (ngModelChange)="onLanguageChange($event)">
           <option value="python">Python</option>
           <option value="typescript">TypeScript</option>
           <option value="javascript">JavaScript</option>
@@ -14,7 +14,7 @@
           <option value="sql">SQL</option>
         </select>
       } @else {
-        <span class="lang-badge">{{ currentLanguage.toUpperCase() }}</span>
+        <span class="lang-badge">{{ currentLanguage().toUpperCase() }}</span>
       }
     </div>
     <button type="button" class="copy-btn" (click)="copyCode()">
@@ -22,8 +22,23 @@
     </button>
   </div>
 
-  <!-- Contenedor del editor Monaco -->
-  <div #monacoContainer class="monaco-mount" [style.height.px]="editorHeight()"></div>
+  <!-- Editor de código nativo -->
+  <div class="code-mount">
+    <app-weave-code-editor
+      [value]="codeValue()"
+      [language]="currentLanguage()"
+      [readOnly]="notesService.isReadingMode()"
+      [lineNumbers]="true"
+      [wordWrap]="false"
+      [fontSize]="12"
+      [lineHeight]="19"
+      [height]="editorHeight()"
+      theme="dark"
+      ariaLabel="Editor de bloque de código"
+      (valueChange)="onCodeChange($event)"
+      (cursorChange)="onCursorChange($event)"
+    ></app-weave-code-editor>
+  </div>
 
   <!-- Barra inferior de estado -->
   @if (!notesService.isReadingMode()) {

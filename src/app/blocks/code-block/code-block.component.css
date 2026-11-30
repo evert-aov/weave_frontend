@@ -64,7 +64,7 @@ select option {
   color: #ffffff;
   background: rgba(255, 255, 255, 0.08);
 }
-.monaco-mount {
+.code-mount {
   width: 100%;
   transition: height 0.1s ease;
 }

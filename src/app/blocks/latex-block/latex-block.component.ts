@@ -22,7 +22,7 @@ import { Block } from '../../core/models/block.model';
 import { NotesService } from '../../core/services/notes.service';
 import { I18nService } from '../../core/services/i18n.service';
 import { IconComponent } from '../../shared/components/icon/icon.component';
-import { MonacoLatexEditorComponent } from '../../shared/latex/monaco-latex-editor.component';
+import { NativeLatexEditorComponent } from '../../shared/latex/native-latex-editor.component';
 import { LatexPreviewComponent } from '../../shared/latex/latex-preview.component';
 import { isLatexDocument, LatexAlignment, normalizeLatexAlignment, splitLatexRows, reconcileLatexRowAlignments } from '../../shared/utils/latex';
 
@@ -51,13 +51,13 @@ export interface LatexCategory {
 @Component({
   selector: 'app-latex-block',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, MonacoLatexEditorComponent, LatexPreviewComponent],
+  imports: [CommonModule, FormsModule, IconComponent, NativeLatexEditorComponent, LatexPreviewComponent],
   templateUrl: './latex-block.component.html',
   styleUrl: './latex-block.component.css',
 })
 export class LatexBlockComponent implements OnInit, AfterViewInit, OnDestroy {
   @Input({ required: true }) block!: Block;
-  @ViewChild(MonacoLatexEditorComponent) sourceEditor?: MonacoLatexEditorComponent;
+  @ViewChild(NativeLatexEditorComponent) sourceEditor?: NativeLatexEditorComponent;
   @ViewChild('displayTarget') displayTarget?: ElementRef<HTMLDivElement>;
   @ViewChild('liveTarget') liveTarget?: ElementRef<HTMLDivElement>;
 

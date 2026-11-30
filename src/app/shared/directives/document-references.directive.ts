@@ -67,7 +67,7 @@ export class DocumentReferencesDirective implements OnDestroy {
   private readonly onKeyDown = (event: KeyboardEvent): void => {
     if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.isComposing) return;
     const target = event.target instanceof Element ? event.target : null;
-    if (!target || target.closest('input,textarea,[role="dialog"],.monaco-editor,.cm-editor')) return;
+    if (!target || target.closest('input,textarea,[role="dialog"],.weave-code-shell,.cm-editor')) return;
     if (!this.host.contains(target) && target !== document.body && !target.closest('.workspace-shell')) return;
     const key = event.key.toLowerCase();
     if (key === 'i' && this.history.canGoBack()) {

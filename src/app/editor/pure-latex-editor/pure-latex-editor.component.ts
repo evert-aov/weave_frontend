@@ -5,10 +5,10 @@ import { FullscreenPanelDirective } from '../../shared/directives/fullscreen-pan
 import { Note } from '../../core/models/note.model';
 import { NotesService } from '../../core/services/notes.service';
 import { IconComponent } from '../../shared/components/icon/icon.component';
-import { MonacoLatexEditorComponent } from '../../shared/latex/monaco-latex-editor.component';
+import { NativeLatexEditorComponent } from '../../shared/latex/native-latex-editor.component';
 import { LatexPreviewComponent } from '../../shared/latex/latex-preview.component';
 import { downloadLatexFile } from '../../shared/latex/latex-compiler.service';
-import { EditorKeybindingsService } from '../../shared/monaco/editor-keybindings.service';
+import { EditorKeybindingsService } from '../../shared/code-editor/editor-keybindings.service';
 
 const TEMPLATE = String.raw`\documentclass[10pt,a4paper]{article}
 \usepackage[utf8]{inputenc}
@@ -26,7 +26,7 @@ const TEMPLATE = String.raw`\documentclass[10pt,a4paper]{article}
 
 @Component({
   selector: 'app-pure-latex-editor', standalone: true,
-  imports: [FullscreenPanelDirective, IconComponent, MonacoLatexEditorComponent, LatexPreviewComponent],
+  imports: [FullscreenPanelDirective, IconComponent, NativeLatexEditorComponent, LatexPreviewComponent],
   templateUrl: './pure-latex-editor.component.html', styleUrl: './pure-latex-editor.component.css',
 })
 export class PureLatexEditorComponent implements OnChanges, OnDestroy {

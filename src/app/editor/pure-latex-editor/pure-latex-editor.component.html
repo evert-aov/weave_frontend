@@ -43,7 +43,7 @@
   <!-- Área de trabajo dividida: Editor a la izquierda, Separador redimensionable, Vista previa a la derecha -->
   <div class="latex-workspace">
     <div class="pane-editor" [style.width.%]="splitPercent()" appFullscreenPanel #fullscreen="fullscreenPanel">
-      <app-monaco-latex-editor
+      <app-native-latex-editor
         [value]="source"
         (valueChange)="change($event)"
         [documentMode]="true"

@@ -7,6 +7,7 @@ let nextId = 0;
 @Directive({ selector: 'textarea[appLatexAutocomplete]', standalone: true })
 export class LatexAutocompleteDirective implements OnDestroy {
   @Input() latexDocument = false;
+  @Input() appLatexAutocompleteEnabled = true;
   private readonly element = inject<ElementRef<HTMLTextAreaElement>>(ElementRef);
   private readonly renderer = inject(Renderer2);
   private readonly id = `latex-completions-${++nextId}`;
@@ -19,6 +20,7 @@ export class LatexAutocompleteDirective implements OnDestroy {
   private previousValue = '';
 
   @HostListener('input', ['$event']) onInput(event?: Event): void {
+    if (!this.appLatexAutocompleteEnabled) return;
     if ((event as InputEvent | undefined)?.isComposing) { this.close(); return; }
     const area = this.element.nativeElement;
     // Keep argument tab stops in sync as the user types inside a snippet.
@@ -32,7 +34,7 @@ export class LatexAutocompleteDirective implements OnDestroy {
     this.previousValue = area.value;
     this.refresh();
   }
-  @HostListener('click') onClick(): void { this.stops = []; this.refresh(); }
+  @HostListener('click') onClick(): void { this.stops = []; if (this.appLatexAutocompleteEnabled) this.refresh(); }
   @HostListener('scroll') onScroll(): void { this.close(); }
   @HostListener('window:resize') onResize(): void { this.close(); }
   @HostListener('blur') onBlur(): void { this.close(); this.stops = []; }
@@ -44,7 +46,7 @@ export class LatexAutocompleteDirective implements OnDestroy {
     area.removeAttribute('aria-expanded');
   }
   @HostListener('keydown', ['$event']) keydown(event: KeyboardEvent): void {
-    if (event.isComposing || this.element.nativeElement.readOnly) return;
+    if (!this.appLatexAutocompleteEnabled || event.isComposing || this.element.nativeElement.readOnly) return;
     if (event.key === 'Escape') { if (this.menu) { event.preventDefault(); event.stopPropagation(); this.close(); } this.stops = []; return; }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (this.items.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {

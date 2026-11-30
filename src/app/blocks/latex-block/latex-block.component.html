@@ -112,8 +112,8 @@
         </div>
       }
 
-      <!-- Textarea de edición directa -->
-      <app-monaco-latex-editor [value]="rawFormula" (valueChange)="onSourceChange($event)"
+      <!-- Editor LaTeX nativo -->
+      <app-native-latex-editor [value]="rawFormula" (valueChange)="onSourceChange($event)"
         [documentMode]="documentMode()" [readonly]="notesService.isReadingMode()" [height]="120" [compact]="true"
         label="Código LaTeX del bloque" (submitEditor)="saveAndPreview()" />
 

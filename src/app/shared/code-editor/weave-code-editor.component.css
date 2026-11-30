@@ -1,0 +1,157 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.weave-code-shell {
+  --ce-bg: var(--bg, #ffffff);
+  --ce-gutter-bg: var(--panel, #f8fafc);
+  --ce-gutter-text: var(--faint, #94a3b8);
+  --ce-gutter-active: var(--text, #0f172a);
+  --ce-text: var(--text, #1e293b);
+  --ce-border: var(--border, #e2e8f0);
+  --ce-caret: var(--accent, #2563eb);
+  --ce-sel: rgba(37, 99, 235, 0.18);
+  --ce-comment: #64748b;
+  --ce-string: #059669;
+  --ce-number: #d97706;
+  --ce-keyword: #2563eb;
+  --ce-type: #7c3aed;
+  --ce-fn: #0284c7;
+  --ce-op: #475569;
+  --ce-bracket: #64748b;
+  --ce-tag: #dc2626;
+  --ce-attr: #b45309;
+  --ce-delim: #db2777;
+
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-height: 80px;
+  background: var(--ce-bg);
+  color: var(--ce-text);
+  overflow: hidden;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.weave-code-shell.dark {
+  --ce-bg: var(--code, #151821);
+  --ce-gutter-bg: rgba(255, 255, 255, 0.025);
+  --ce-gutter-text: #64748b;
+  --ce-gutter-active: #cbd5e1;
+  --ce-text: #e2e8f0;
+  --ce-border: rgba(255, 255, 255, 0.08);
+  --ce-caret: #60a5fa;
+  --ce-sel: rgba(96, 165, 250, 0.25);
+  --ce-comment: #6b7280;
+  --ce-string: #34d399;
+  --ce-number: #fbbf24;
+  --ce-keyword: #60a5fa;
+  --ce-type: #c084fc;
+  --ce-fn: #38bdf8;
+  --ce-op: #94a3b8;
+  --ce-bracket: #94a3b8;
+  --ce-tag: #f87171;
+  --ce-attr: #f59e0b;
+  --ce-delim: #f472b6;
+}
+
+.weave-code-shell.fill {
+  height: 100%;
+  flex: 1;
+  min-height: 0;
+}
+
+.line-gutter {
+  flex: 0 0 auto;
+  min-width: 40px;
+  padding: 10px 8px 10px 10px;
+  background: var(--ce-gutter-bg);
+  border-right: 1px solid var(--ce-border);
+  text-align: right;
+  font-size: var(--code-font-size, 13px);
+  line-height: var(--code-line-height, 21px);
+  color: var(--ce-gutter-text);
+  user-select: none;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+
+.gutter-num {
+  height: var(--code-line-height, 21px);
+}
+
+.gutter-num.active {
+  color: var(--ce-gutter-active);
+  font-weight: 600;
+}
+
+.editor-viewport {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.code-highlight-layer,
+.code-input-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 10px 12px;
+  border: 0;
+  box-sizing: border-box;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: var(--code-font-size, 13px);
+  line-height: var(--code-line-height, 21px);
+  tab-size: 2;
+  letter-spacing: 0;
+  font-kerning: none;
+}
+
+.weave-code-shell.wrap .code-highlight-layer,
+.weave-code-shell.wrap .code-input-layer {
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+.weave-code-shell:not(.wrap) .code-highlight-layer,
+.weave-code-shell:not(.wrap) .code-input-layer {
+  white-space: pre;
+}
+
+.code-highlight-layer {
+  pointer-events: none;
+  overflow: hidden;
+  color: var(--ce-text);
+  background: transparent;
+}
+
+.code-input-layer {
+  resize: none;
+  outline: none;
+  overflow: auto;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--ce-caret);
+}
+
+.code-input-layer::selection {
+  background: var(--ce-sel);
+}
+
+:host ::ng-deep .tok-comment { color: var(--ce-comment); font-style: italic; }
+:host ::ng-deep .tok-string { color: var(--ce-string); }
+:host ::ng-deep .tok-number { color: var(--ce-number); }
+:host ::ng-deep .tok-keyword { color: var(--ce-keyword); font-weight: 500; }
+:host ::ng-deep .tok-type { color: var(--ce-type); }
+:host ::ng-deep .tok-function { color: var(--ce-fn); }
+:host ::ng-deep .tok-operator { color: var(--ce-op); }
+:host ::ng-deep .tok-bracket { color: var(--ce-bracket); }
+:host ::ng-deep .tok-tag { color: var(--ce-tag); }
+:host ::ng-deep .tok-attr { color: var(--ce-attr); }
+:host ::ng-deep .tok-delimiter { color: var(--ce-delim); font-weight: 600; }
