@@ -9,7 +9,7 @@ mediante un `@defer` por tipo. El shell y las notas comunes no importan sus moto
 | --- | --- | --- |
 | `doc` | `editor/pure-doc-editor` | Páginas, formato, tablas, imágenes, fórmulas, TOC y compatibilidad DOCX. |
 | `sheet` | `editor/pure-sheet-editor` | Cuadrícula Angular, fórmulas entre hojas, gráficos SVG, formatos y dibujo flotante. |
-| `canvas` | `editor/pure-canvas-editor` | Pizarra Excalidraw completa y adaptación React/Angular. |
+| `canvas` | `editor/pure-canvas-editor` | Pizarra completa HTML5 Canvas 2D nativa de Weave (`WeaveCanvasComponent`). |
 | `slide` | `editor/pure-slide-editor` | Aviso temporal de editor deshabilitado; conserva los documentos guardados. |
 
 ## Editor Word
@@ -54,9 +54,9 @@ se detallan en [Hojas de cálculo](18-HOJAS-DE-CALCULO.md).
 
 ## Pizarra
 
-Excalidraw recibe el snapshot de `note.docData`. Su adaptación convierte los eventos del motor
+`WeaveCanvasComponent` normaliza `note.docData` (escena nueva de Weave o escena heredada) y convierte las mutaciones
 en cambios de `NotesService`; no guarda directamente en MongoDB. La instancia pertenece al
-componente activo y se destruye al salir. `EditorStylesService` carga `canvas-vendor.css` al abrirla.
+componente activo y se destruye al salir.
 
 ## Presentaciones
 

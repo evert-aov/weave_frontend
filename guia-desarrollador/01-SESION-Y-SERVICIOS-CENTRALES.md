@@ -41,5 +41,5 @@ El estado documental real vive en el backend; estas preferencias no son una copi
 `I18nService` puede arrancar y cambiar de idioma aunque el almacenamiento local no esté disponible.
 
 Los textos nuevos deben añadirse a ambos diccionarios en
-[i18n.service.ts](../src/app/core/services/i18n.service.ts). Los editores de terceros pueden
-necesitar traducciones propias: PPTX usa además `TranslateService` y Univer sus locales.
+[i18n.service.ts](../src/app/core/services/i18n.service.ts). Todos los editores propios de Weave
+(Word, hojas, lienzo, código, LaTeX y diagramas) consumen directamente `I18nService`.

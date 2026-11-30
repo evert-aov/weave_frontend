@@ -31,7 +31,7 @@ El indicador de guardado habitual sigue siendo la confirmación de persistencia 
 
 | Documento | Operaciones disponibles |
 | --- | --- |
-| Bloques | Texto enriquecido y tablas (contenido de celdas), código, fórmulas LaTeX, Mermaid, celdas de hojas y nuevos bloques de texto. |
+| Bloques | Texto enriquecido y tablas (contenido de celdas), código, fórmulas LaTeX, diagramas, celdas de hojas y nuevos bloques de texto. |
 | Word | Texto existente y nuevos párrafos por página; conserva estilos, tablas e imágenes. Participa del flujo de páginas y del historial deshacer de Word. |
 | LaTeX | Reemplazos de código y adición de fuente; requiere recompilar para actualizar el PDF. |
 | Hoja de cálculo | Valores, fórmulas, estilos, hojas, filas/columnas, combinaciones, gráficos, tablas y configuración del libro mediante operaciones estructurales validadas con historial. |
@@ -57,8 +57,8 @@ está vacío. Los destinos `:append` añaden párrafos, bloques o cajas de texto
 `cell:<sheetId>:<cellId>`, por ejemplo `cell:sheet1:B3`. La fachada anterior mantiene el formato
 `cell:<sheetId>:<row>:<column>` con coordenadas desde 1. Nunca se inserta HTML crudo del modelo: Word y
 Tiptap convierten estructura Markdown residual en nodos DOM semánticos nativos, mientras que
-Excel, PowerPoint, LaTeX, código y Mermaid normalizan el contenido a su formato propio.
-Mermaid se renderiza con `securityLevel: strict`.
+Excel, PowerPoint, LaTeX, código y diagramas normalizan el contenido a su formato propio.
+Los diagramas se generan mediante el motor SVG nativo con escape XML estricto sin insertar HTML arbitrario.
 
 Antes de cambiar el primer destino se comprueba que todos existen, pertenecen al documento
 capturado, conservan su texto original, admiten un reemplazo único y no exceden los límites.
@@ -91,7 +91,7 @@ Las pruebas cubren cambio de chat con respuesta pendiente, aislamiento, edición
 conflictos, preservación de HTML/PPTX, escritura de celdas y pantalla completa sin recrear el DOM.
 Usan dobles para motores y HTTP; completar una comprobación manual con los motores reales:
 crear dos chats, editar en cada tipo, esperar Guardado, recargar, comprobar contenido y probar
-Escape dentro de Monaco y del visor PDF. No confundir pruebas con dobles con una llamada real
+Escape dentro del editor de código/LaTeX y del visor PDF. No confundir pruebas con dobles con una llamada real
 al proveedor o una prueba de fidelidad visual.
 
 ### Cobertura de capítulos y errores de generación

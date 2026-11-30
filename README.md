@@ -13,10 +13,10 @@ El diagnóstico y las mediciones del arranque están en
 - 🧩 **Arquitectura Modular por Bloques**:
   - **Texto Enriquecido**: Editor basado en [Tiptap](https://tiptap.dev/) con soporte de listas de tareas, encabezados tipográficos y estilos personalizados por bloque.
   - **Hojas de Cálculo Avanzadas**: Cuadrícula Angular con fórmulas financieras, búsquedas, matrices dinámicas y autocompletado; nombres, tablas y referencias entre hojas con rastreo. Importación/exportación XLSX, importación de gráficos compatibles, gráficos SVG configurables, dibujo flotante y pegado de tablas externas. Ver [la guía de hojas de cálculo](guia-desarrollador/18-HOJAS-DE-CALCULO.md).
-  - **Lienzo Gráfico y Pizarra**: Suite vectorial interactiva de [Excalidraw](https://excalidraw.com/) (React bridge), con persistencia de trazos y formas geométricas.
+  - **Lienzo Gráfico y Pizarra**: Motor HTML5 Canvas 2D propio de Weave con formas conectables, nodos ramificados, pegado de imágenes, modo cuaderno y persistencia compatible.
   - **Fórmulas Matemáticas**: Renderizado instantáneo de expresiones LaTeX complejas mediante [KaTeX](https://katex.org/).
-  - **Editor de Código Fuente**: Potenciado por [Monaco Editor](https://microsoft.github.io/monaco-editor/) (el motor de VS Code) con resaltado para múltiples lenguajes.
-  - **Diagramas de Flujo y Mapas**: Renderizado de especificaciones declarativas con [Mermaid](https://mermaid.js.org/).
+  - **Editor de Código Fuente**: Motor nativo propio de Weave (`WeaveCodeEditorComponent`) sin dependencias externas, con resaltado sintáctico para múltiples lenguajes, numeración de líneas y soporte Vim opcional.
+  - **Diagramas de Flujo y Árboles**: Motor SVG nativo propio de Weave para especificaciones declarativas (árboles, flujos, mapas mentales y secuencias) sin dependencias externas.
   - **Imágenes y Multimedia**: Bloque de carga de imágenes con arrastrar y soltar (drag & drop) y previsualización.
 
 - 📖 **Modos de Trabajo**:
@@ -30,7 +30,7 @@ El diagnóstico y las mediciones del arranque están en
 
 - 🖨️ **Motor de Exportación Triple**:
   - **Imprimir (Vectorial Nativo)**: Utiliza `window.print()` con reglas CSS Paged Media avanzadas (`@page`), márgenes precisos (`16mm 18mm 20mm 18mm`) y supresión de encabezados/pies automáticos del navegador.
-  - **Descargar PDF Directo**: Paginación inteligente con `jsPDF` y `html2canvas`, cortes de página calculados en tiempo real para evitar elementos partidos por la mitad, encabezados huérfanos prevenidos y márgenes simétricos en cada página.
+  - **Descargar PDF Directo**: Generador PDF 1.4 nativo (`NativePdfDocument`) y rasterizador HTML propio sin librerías externas, con paginación calculada en tiempo real para evitar cortes y encabezados huérfanos.
   - **Descargar HTML**: Documento completamente autónomo con fuentes web y hojas de estilo optimizadas.
 
 - 🌗 **Diseño y Personalización**:
@@ -68,10 +68,10 @@ src/app/
 ├── blocks/                    # Componentes de cada tipo de bloque
 │   ├── text-block/            # Editor de texto enriquecido (Tiptap)
 │   ├── sheet-block/           # Cuadrícula Angular con modelo de celdas compartido
-│   ├── canvas-block/          # Pizarra y bocetos vectoriales (Excalidraw)
+│   ├── canvas-block/          # Bloque de pizarra HTML5 Canvas 2D propio de Weave
 │   ├── latex-block/           # Fórmulas matemáticas (KaTeX)
-│   ├── code-block/            # Editor de código fuente (Monaco Editor)
-│   ├── mermaid-block/         # Diagramas declarativos (Mermaid)
+│   ├── code-block/            # Editor de código fuente nativo
+│   ├── mermaid-block/         # Diagramas declarativos (motor SVG nativo)
 │   └── image-block/           # Carga y renderizado de imágenes
 │
 ├── editor/                    # Núcleo del editor de notas
@@ -80,7 +80,7 @@ src/app/
 │   ├── slash-menu/            # Menú emergente de inserción rápida de bloques (/)
 │   ├── pure-doc-editor/       # Editor Word y servicios de compatibilidad
 │   ├── pure-sheet-editor/     # Libro Angular, fórmulas, gráficos SVG y objetos flotantes
-│   ├── pure-canvas-editor/    # Pizarra completa con Excalidraw
+│   ├── pure-canvas-editor/    # Pizarra completa HTML5 Canvas 2D propio de Weave
 │   └── pure-slide-editor/     # Presentaciones PPTX
 │
 ├── export/                    # Lógica de exportación de notas
@@ -108,15 +108,14 @@ src/app/
 | Área | Tecnología |
 |---|---|
 | **Framework Base** | Angular 22 (Signals, Standalone Components) |
-| **Integración React** | React 19 y ReactDOM Client (para Excalidraw) |
 | **Estilos** | SCSS con variables CSS semánticas y diseño adaptable |
 | **Texto Enriquecido** | Tiptap Core + Starter Kit + Task List |
 | **Hojas de Cálculo** | Cuadrícula Angular, evaluador propio y gráficos SVG |
-| **Pizarra Vectorial** | `@excalidraw/excalidraw` |
-| **Resaltado de Código**| `monaco-editor` |
+| **Pizarra y Lienzo** | Motor HTML5 Canvas 2D nativo (`WeaveCanvasComponent`) |
+| **Resaltado de Código**| Motor nativo propio (`WeaveCodeEditorComponent`) |
 | **Fórmulas Matemáticas** | `katex` |
-| **Diagramación** | `mermaid` |
-| **PDF y Captura** | `jspdf` y `html2canvas` |
+| **Diagramación** | Motor SVG nativo propio (`native-diagram-renderer`) |
+| **Exportación XLSX y PDF** | Motores OOXML y PDF 1.4 nativos sobre `fflate` |
 | **Pruebas** | `vitest` |
 
 ---

@@ -27,26 +27,17 @@
               {
                 "glob": "**/*",
                 "input": "public"
-              },
-              {
-                "glob": "**/*",
-                "input": "node_modules/monaco-editor/min/vs",
-                "output": "assets/monaco/vs"
               }
             ],
             "styles": [
               "src/styles.css"
             ],
             "allowedCommonJsDependencies": [
-              "mermaid",
               "async-lock",
               "ot-json1",
               "fast-diff",
               "@braintree/sanitize-url",
               "dayjs",
-              "elkjs",
-              "cytoscape-cose-bilkent",
-              "cytoscape-fcose",
               "fastdom",
               "png-chunks-extract",
               "png-chunk-text",
@@ -57,8 +48,6 @@
               "core-js",
               "raf",
               "rgbcolor",
-              "exceljs",
-              "html2canvas",
               "saxes"
             ]
           },
@@ -107,11 +96,6 @@
         "serve": {
           "builder": "@angular/build:dev-server",
           "options": {
-            "prebundle": {
-              "exclude": [
-                "mermaid"
-              ]
-            },
             "port": 5000,
             "proxyConfig": "proxy.conf.json"
           },

@@ -29,12 +29,12 @@ En documentos por bloques:
 
 ## Autocompletado compartido
 
-Ambos editores usan [Monaco compartido](../src/app/shared/latex/monaco-latex-editor.component.ts),
-con carga diferida, resaltado de sintaxis, autocompletado y opción Vim. El
+Ambos editores usan el [editor LaTeX nativo compartido](../src/app/shared/latex/native-latex-editor.component.ts)
+sobre [`WeaveCodeEditorComponent`](../src/app/shared/code-editor/weave-code-editor.component.ts),
+con montaje síncrono, resaltado de sintaxis propio, autocompletado nativo mediante directiva y modo Vim nativo opcional. El
 [catálogo](../src/app/shared/latex/latex-completions.ts) contiene comandos, símbolos y
-plantillas de entornos. Un textarea conserva la edición mientras carga Monaco o si falla;
-en ese respaldo se usa la directiva de autocompletado nativo. Ver
-[configuración y pruebas de Monaco/Vim](14-MONACO-Y-VIM.md).
+plantillas de entornos con navegación por argumentos mediante `Tab`. Ver
+[configuración del editor nativo y Vim](14-MONACO-Y-VIM.md).
 
 1. Escribir `\fr` propone `\frac`.
 2. **Tab** inserta `\frac{}{}` y coloca el cursor en el primer argumento.

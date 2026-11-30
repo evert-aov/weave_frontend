@@ -53,7 +53,7 @@ redirigir las rutas SPA al `index.html`. La SPA no lee el `.env` privado de Nest
 ## Reglas de dependencia
 
 - `core/models` define contratos sin importar componentes del editor.
-- `core/services` concentra estado y HTTP; no importa Univer, Excalidraw, PPTX ni motores PDF.
+- `core/services` concentra estado y HTTP; no importa editores especializados, PPTX ni motores PDF.
 - `layout` administra navegación y paneles. Las herramientas grandes se difieren en sus plantillas.
 - `editor/document-editor` selecciona un editor o tipo de bloque; cada implementación conserva su dominio.
 - `shared` contiene controles e interacciones reutilizables.

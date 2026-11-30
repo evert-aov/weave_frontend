@@ -11,11 +11,11 @@ orquesta selección, reordenamiento, inserción y renderizado. Su plantilla deci
 | `text` | `blocks/text-block` | Tiptap, listas, tablas y texto enriquecido. |
 | `image` | `blocks/image-block` | Subida, cámara y pie de imagen. |
 | `file` | `blocks/file-block` | Adjuntos y previsualización de PDF. |
-| `canvas` | `blocks/canvas-block` | Excalidraw mediante React. |
+| `canvas` | `blocks/canvas-block` | Lienzo HTML5 Canvas 2D nativo (`WeaveCanvasComponent`). |
 | `sheet` | `blocks/sheet-block` | Cuadrícula Angular y evaluador compartido con el editor de hojas. |
-| `code` | `blocks/code-block` | Monaco y selección de lenguaje. |
+| `code` | `blocks/code-block` | Editor nativo propio (`WeaveCodeEditorComponent`) y selección de lenguaje. |
 | `latex` | `blocks/latex-block` | Edición y renderizado KaTeX. |
-| `mermaid` | `blocks/mermaid-block` | Diagramas declarativos. |
+| `mermaid` | `blocks/mermaid-block` | Diagramas declarativos con motor SVG nativo (árboles, flujos, mindmap y secuencias). |
 
 Los bloques con motores grandes están dentro de `@defer (on immediate)` en su caso concreto.
 El disparador se activa cuando existe ese bloque en la plantilla; no descarga todos los tipos

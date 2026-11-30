@@ -51,7 +51,7 @@ Siempre usa el ID de la nota propietaria, aunque ya se haya seleccionado otro do
 La integración anterior de CodeMirror queda fuera del flujo del workspace. No se monta el
 componente Markdown ni se solicitan su runtime o su adaptador Vim; se retiró su import map del
 arranque. Los archivos de esa integración y los assets locales generados previamente no se
-borran. LaTeX mantiene su editor Monaco independiente, descrito en la guía 14.
+borran. LaTeX utiliza el editor nativo compartido descrito en la guía 14.
 
 ## Alineación por línea en fórmulas
 

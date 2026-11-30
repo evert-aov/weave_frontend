@@ -28,12 +28,14 @@ JavaScript** en el grafo estático. La reducción del tamaño inicial es de apro
 96,8 %. Son tamaños de artefactos de producción, no tiempos de primera pintura medidos
 en un navegador; volver a medir al cambiar dependencias.
 
-Actualización de noviembre de 2026: se retiraron `pptx-angular-viewer`, `pptx-viewer-core`,
-sus assets y el proveedor global `@ngx-translate/core` (117 paquetes eliminados). El tipo de
-presentación conserva los documentos almacenados y muestra un aviso hasta incorporar el próximo editor.
-Excalidraw genera `canvas-vendor.css` con `inject: false`; sus editores, completo y por bloques,
-esperan a `EditorStylesService` antes de montar el motor. `sheet-vendor.scss` conserva un archivo
-de compatibilidad sin estilos de Univer: la cuadrícula de hojas actual usa Angular y SCSS propios.
+Actualización de noviembre de 2026: se retiraron `@excalidraw/excalidraw`, React/ReactDOM, `pptx-angular-viewer`, `pptx-viewer-core`,
+`@ngx-translate/core`, `exceljs`, `jspdf`, `html2canvas`, `monaco-editor`, `@monaco-editor/loader` y `mermaid`.
+Los editores y exportadores actuales usan motores nativos propios de Weave: `WeaveCanvasComponent` sobre
+HTML5 Canvas 2D, cuadrícula Angular/Canvas con OOXML nativo (`fflate` + `saxes`), generador PDF 1.4
+y rasterizador HTML propios, editor nativo de código/LaTeX (`WeaveCodeEditorComponent` + `NativeVimController`)
+y motor SVG nativo para diagramas (`renderNativeDiagramSvg`). El tipo de presentación conserva los documentos
+almacenados y muestra un aviso hasta incorporar el próximo editor.
+`sheet-vendor.scss` conserva un archivo de compatibilidad sin estilos externos: la cuadrícula de hojas usa Angular y SCSS propios.
 KaTeX sigue global porque se comparte con texto y fórmulas.
 
 La medición de producción registrada tras retirar el visor PPTX dio **438,62 kB iniciales** (JS + CSS), frente a **731,21 kB** antes de estos
@@ -84,8 +86,8 @@ npm run check:startup
 
 `npm run build` crea `dist/frontend/browser-stats.json`. Su hook `postbuild` ejecuta
 [check-startup-bundle.mjs](../scripts/check-startup-bundle.mjs), que recorre imports estáticos
-de `src/main.ts` y falla si encuentra JavaScript de Excalidraw, PPTX, CodeMirror, Monaco, Mermaid
-o motores de exportación. Las hojas CSS globales no se confunden con motores JavaScript.
+de `src/main.ts` y falla si encuentra JavaScript de PPTX, CodeMirror, `fflate`
+u otros motores diferidos. Las hojas CSS globales no se confunden con motores JavaScript.
 
 El presupuesto inicial de producción avisa a 750 kB y falla a 1 MB, en lugar de tolerar
 decenas de MB. El reporte del build incluye JS y CSS iniciales; el verificador informa el
@@ -112,7 +114,7 @@ Las cifras de bundle anteriores son mediciones históricas; volver a medir produ
 1. Esperar a que `npm start` termine de compilar antes de medir una navegación.
 2. En Network, desactivar caché y recargar `/login` sin sesión: no deben descargarse motores especializados.
 3. Con sesión, verificar una petición de espacios, un listado resumido y el detalle seleccionado.
-4. Abrir una hoja o pizarra: su componente debe cargarse en ese momento; la pizarra carga además su CSS de proveedor.
+4. Abrir una hoja o pizarra: su componente debe cargarse en ese momento bajo demanda.
 5. Capturar Performance en una máquina y conexión representativas si se requiere un tiempo de primera pintura.
 
 Para comparar producción, servir `dist/frontend/browser` con compresión y fallback SPA. El

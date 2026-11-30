@@ -58,7 +58,7 @@ Consultar [chats y edición](16-CHATS-Y-EDICION-IA.md) y
 ## Exportación
 
 El modal de exportación se descarga mediante `@defer` al abrirlo desde la cabecera. De ese
-modo jsPDF, html2canvas y sus dependencias no retrasan la apertura de la aplicación.
+modo `fflate`, el generador PDF 1.4 nativo y el rasterizador HTML propio no retrasan la apertura de la aplicación.
 
 [ExportService](../src/app/export/services/export.service.ts) registra estrategias para PDF,
 Markdown y HTML. Cada implementación define formato, metadatos y `export(note, options)`.
@@ -78,7 +78,7 @@ imágenes, fórmulas y saltos de página. Las pruebas de estado no verifican fid
 La exportación toma una copia de las hojas visibles con estilos calculados, incluyendo tamaños
 reales de filas, columnas y párrafos. El zoom del workspace no cambia las dimensiones físicas:
 se convierten píxeles CSS a puntos PDF (72/96). No se agregan márgenes ni padding a las tablas.
-`word-pdf-export.ts` carga jsPDF al exportar; el render utiliza SVG foreignObject
+`word-pdf-export.ts` carga el generador PDF 1.4 nativo al exportar; el render utiliza el rasterizador HTML propio (canvas y SVG `foreignObject`)
 para conservar la composición del texto y bordes del navegador. El PDF contiene imágenes de
 las hojas, no texto seleccionable.
 

@@ -10,7 +10,6 @@
     "test:startup": "node --test scripts/check-startup-bundle.spec.mjs",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
-    "vendor:vim": "node scripts/vendor-monaco-vim.mjs",
     "vendor:codemirror": "node scripts/vendor-codemirror.mjs",
     "test:sheets": "ng test --watch=false --runner-config=vitest-spreadsheet.config.mts --include=\"**/pure-sheet-editor/**/*.spec.ts\""
   },
@@ -23,7 +22,6 @@
     "@angular/forms": "^22.1.0",
     "@angular/platform-browser": "^22.1.0",
     "@angular/router": "^22.1.0",
-    "@monaco-editor/loader": "^1.7.0",
     "@ng-icons/core": "^35.0.1",
     "@ng-icons/lucide": "^35.0.1",
     "@tiptap/core": "^3.31.4",
@@ -34,17 +32,12 @@
     "@tiptap/starter-kit": "^3.31.4",
     "@types/katex": "^0.16.8",
     "dompurify": "3.4.16",
-    "exceljs": "^4.4.0",
-    "html2canvas": "^1.4.1",
-    "jspdf": "^4.2.1",
+    "fflate": "0.8.3",
     "katex": "^0.19.0",
     "marked": "16.4.2",
-    "mermaid": "^12.1.0",
-    "monaco-editor": "^0.57.0",
     "rxjs": "~7.8.0",
-    "tslib": "^2.3.0",
-    "fflate": "0.8.3",
-    "saxes": "6.0.0"
+    "saxes": "6.0.0",
+    "tslib": "^2.3.0"
   },
   "devDependencies": {
     "@angular/build": "^22.1.6",

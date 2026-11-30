@@ -44,7 +44,7 @@ expone las operaciones privadas compartidas con callbacks y getters que leen el 
 El componente conserva las entradas de la plantilla y los `HostListener`, y delega la ejecución.
 Las cachés, historial y temporizadores pertenecen a su controlador; el ciclo de destrucción
 del componente sigue cancelando guardados, reproducción y registro de IA. XLSX continúa mediante
-imports dinámicos y Worker: separar responsabilidades no adelanta la carga de ExcelJS.
+imports dinámicos y Worker: separar responsabilidades no adelanta la carga del motor OOXML (`fflate` + `saxes`).
 
 ## Modelo y persistencia
 
@@ -401,7 +401,7 @@ y permite deshacer la operación completa. No reemplaza las hojas existentes. Lo
 reciben un sufijo y las referencias internas del archivo se actualizan al nombre importado.
 Archivo → Exportar XLSX descarga todas las hojas del libro en un archivo Excel.
 
-La conversión vive en [services/xlsx.service.ts](../src/app/editor/pure-sheet-editor/services/xlsx.service.ts) y usa [ExcelJS](https://github.com/exceljs/exceljs#readme). Tanto el servicio como ExcelJS se cargan mediante
+La conversión vive en [services/xlsx.service.ts](../src/app/editor/pure-sheet-editor/services/xlsx.service.ts) junto al motor OOXML nativo ([services/xlsx-ooxml-workbook.ts](../src/app/editor/pure-sheet-editor/services/xlsx-ooxml-workbook.ts) sobre `fflate` y `saxes`). Tanto el servicio como las utilidades OOXML se cargan mediante
 `import()` al usar estas acciones; el motor queda fuera del arranque. La lectura ocurre en un Web Worker mediante `services/xlsx-import.ts` y `services/xlsx.worker.ts`,
 sin subir el archivo a un servicio externo. En entornos sin Worker se utiliza la lectura local directa. Se aceptan `.xlsx` sin contraseña de hasta 100 MB y
 2.000.000 de celdas con contenido o formato. Los errores se muestran sin modificar el libro existente.
@@ -495,9 +495,9 @@ editor Word completo al arranque. No agregar motores de documentos a imports est
 
 ### Capacidad y compatibilidad del lector XLSX
 
-Los límites de importación se centralizan en `xlsx-limits.ts`: 100 MB comprimidos, 2.000.000 de celdas con contenido/formato y 512 MB de expansión ZIP. Se verifica el tamaño declarado de las entradas antes de que ExcelJS descomprima el libro. Estos límites de importación no cambian el límite de materialización de matrices del calculador ni garantizan igual consumo de memoria para todos los libros.
+Los límites de importación se centralizan en `xlsx-limits.ts`: 100 MB comprimidos, 2.000.000 de celdas con contenido/formato y 512 MB de expansión ZIP. Se verifica el tamaño declarado de las entradas antes de que el lector OOXML nativo descomprima el libro. Estos límites de importación no cambian el límite de materialización de matrices del calculador ni garantizan igual consumo de memoria para todos los libros.
 
-ExcelJS compara nombres XML cualificados en los dibujos y puede fallar con `wsDr` en el espacio de nombres predeterminado (por ejemplo, archivos generados por otros productores XLSX). Se normalizan los prefijos en una copia de lectura; los metadatos de gráficos continúan leyéndose del archivo original. El aviso de error distingue límites de archivo, celdas y expansión; un fallo genérico ya no afirma que el archivo supera 250.000 celdas.
+El parser OOXML normaliza espacios de nombres y prefijos (como `wsDr` en el espacio de nombres predeterminado generado por distintos productores XLSX) para leer y conservar estilos, propiedades y dibujos sin dependencias de terceros. El aviso de error distingue límites de archivo, celdas y expansión; un fallo genérico ya no afirma que el archivo supera 250.000 celdas.
 
 `xlsx-charts.ts` soporta series orientadas tanto por columnas (verticales, p. ej. `$C$26:$C$33`) como por filas (horizontales, p. ej. `$C$38:$G$38` con categorías en `$C$37:$G$37` y títulos en columna como `B38`). Para gráficos orientados a filas, se almacena `orientation: 'row'`, `xRow`, `seriesRows` y `seriesColumns` dentro de `ChartDataConfig`. El renderizador `ExcelChartRendererComponent` extrae las categorías desde las columnas del renglón `xRow` y cada serie desde su fila en `seriesRows`, asignando colores e ítems de leyenda con claves `row:${fila}`. Asimismo, en gráficos de dispersión (`scatterChart`), se reconocen automáticamente las líneas y marcadores presentes en cada `<ser>` para asignar subtipos como `scatterStraightLinesMarkers`.
 
@@ -540,7 +540,7 @@ El modelo disperso `SheetGrid`, el evaluador y el historial del libro ya existen
 | Formas e iconos flotantes | `ExcelFloatingArtworkComponent` monta un div por objeto, iconos SVG o `innerHTML` SVG, con manejadores HTML. | Backend Canvas para las formas/iconos, recursos y selección/resize del modelo. Unificar zoom, recorte y orden de capas con gráficos/tinta. |
 | Objetos fuera de pantalla | `pure-sheet-editor.component.html` recorre TODOS los gráficos y artwork de la hoja; la capa de tinta recorre todos los trazos. La virtualización de celdas no se extiende a esos objetos. | Filtrar por intersección con viewport o usar una escena Canvas con culling espacial, conservando los objetos completos en el modelo. |
 | Edición visual de celda | La celda activa se edita con un `input` visible superpuesto. La barra de fórmulas también es HTML. El cursor y la selección del texto pertenecen al control nativo. | Si se requiere una superficie íntegramente Canvas, usar el input como proxy IME/portapapeles y dibujar texto/caret/selección sobre la celda. El input por sí mismo no es un fallo: es una parte legítima de un enfoque híbrido. |
-| PDF/impresión | El botón abre el exportador genérico, que reconstruye HTML y rasteriza mediante html2canvas. No consume el frame del renderer de hojas ni una escena conjunta de objetos. Las líneas de salto visibles no son un motor completo de impresión. | Renderizar por áreas/páginas del libro desde el mismo modelo y geometría, incluyendo gráficos, tinta y objetos fuera de pantalla, escalado/orientación y todas las hojas solicitadas. |
+| PDF/impresión | El botón abre el exportador genérico, que reconstruye HTML y rasteriza mediante el motor HTML/PDF nativo. No consume el frame del renderer de hojas ni una escena conjunta de objetos. Las líneas de salto visibles no son un motor completo de impresión. | Renderizar por áreas/páginas del libro desde el mismo modelo y geometría, incluyendo gráficos, tinta y objetos fuera de pantalla, escalado/orientación y todas las hojas solicitadas. |
 | Accesibilidad | Hay una base `role=grid` con número total de filas/columnas y una celda activa anunciada; no hay una proyección semántica completa de las filas/celdas visibles y rangos seleccionados. | Ampliar el espejo accesible y el anuncio de selección, combinaciones, encabezados, fórmulas y errores, conservando un DOM acotado. Validar con lector de pantalla real. |
 | Hoja insertada como bloque | `src/app/blocks/sheet-block/sheet-block.component.html` sigue usando una tabla HTML con filas/celdas. Comparte datos/evaluador, no la superficie Canvas principal. | Reutilizar la superficie/renderer Canvas con un adaptador reducido si el alcance incluye también las hojas dentro de documentos por bloques. |
 
@@ -768,7 +768,7 @@ comentario/nota.
 
 1. **Ida y vuelta de capacidades de Etapas 1–3**:
    [xlsx.service.ts](file:///mnt/datos/personal_projects/weave/frontend/src/app/editor/pure-sheet-editor/services/xlsx.service.ts)
-   exporta e importa sobre ExcelJS (`writeXlsx` / `readXlsx`):
+   exporta e importa mediante el lector/escritor OOXML nativo (`writeXlsx` / `readXlsx`):
    - **Color de pestaña** (`Sheet.tabColor` <-> `ws.properties.tabColor`).
    - **Filas y columnas ocultas** (`Sheet.hiddenCols`, `Sheet.hiddenRows`), asignando altura explícita en filas vacías ocultas para conservar el atributo `hidden="1"` en XML.
    - **Notas/comentarios por celda** (`Sheet.comments` <-> `cell.note`, texto plano o rich text).
