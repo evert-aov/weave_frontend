@@ -105,7 +105,7 @@ export class MarkdownExportStrategy implements ExportStrategy {
       }
 
       case 'canvas': {
-        return `> 🎨 *[Pizarra de dibujo Excalidraw interactiva]*`;
+        return `> *[Lienzo de dibujo interactivo]*`;
       }
 
       default:
@@ -238,7 +238,7 @@ export class MarkdownExportStrategy implements ExportStrategy {
 
     if (docType === 'canvas') {
       const count = docData.elements?.length || 0;
-      return `> 🎨 *[Pizarra de dibujo Excalidraw interactiva - ${count} elementos vectoriales]*`;
+      return `> *[Lienzo de dibujo interactivo - ${count} elementos]*`;
     }
 
     if (docType === 'slide') {

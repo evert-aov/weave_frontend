@@ -1,16 +1,23 @@
+import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
 import { readXlsx, writeXlsx, excelFormula } from './xlsx.service';
 import { Sheet } from '../models/excel.model';
 
 describe('XLSX workbook interoperability', () => {
   it('preserves merged perimeter styles without copying the master content into covered cells', async () => {
-    const { Workbook } = await import('exceljs');
-    const book = new Workbook(), ws = book.addWorksheet('Bordes');
-    ws.getCell('A1').value = { formula: 'SUM(1,2)', result: 3 };
-    ws.mergeCellsWithoutStyle('A1:C2');
-    ws.getCell('A1').border = { top: { style: 'medium', color: { argb: 'FF123456' } } };
-    ws.getCell('C1').border = { right: { style: 'thick', color: { argb: 'FF654321' } } };
-    ws.getCell('A2').border = { bottom: { style: 'double', color: { argb: 'FFABCDEF' } } };
-    const imported = await readXlsx(await book.xlsx.writeBuffer() as ArrayBuffer);
+    const sheets: Sheet[] = [
+      {
+        id: 'bordes',
+        name: 'Bordes',
+        type: 'grid',
+        merges: [{ startCol: 0, startRow: 0, endCol: 2, endRow: 1 }],
+        data: {
+          A1: { raw: '=SUM(1,2)', style: { borders: { top: { style: 'medium', color: '#123456' } } } },
+          C1: { raw: '', style: { borders: { right: { style: 'thick', color: '#654321' } } } },
+          A2: { raw: '', style: { borders: { bottom: { style: 'double', color: '#ABCDEF' } } } },
+        },
+      },
+    ];
+    const imported = await readXlsx((await writeXlsx(sheets)).buffer as ArrayBuffer);
     const assertBorders = (sheet: Sheet) => {
       expect(sheet.data['A1'].raw).toBe('=SUM(1,2)');
       expect(sheet.data['C1'].raw).toBe('');
@@ -66,17 +73,16 @@ describe('XLSX workbook interoperability', () => {
       { id: 'a', name: 'Congelada', type: 'grid', data: { A1: { raw: 'Col' } }, freezePanes: { rows: 2, cols: 1 } },
     ];
     const bytes = await writeXlsx(sheets);
-    const { Workbook } = await import('exceljs');
-    const book = new Workbook();
-    await book.xlsx.load(bytes.buffer as any);
-    const views = book.worksheets[0].views || [];
-    expect(views.some(v => v.state === 'frozen')).toBe(false);
+    const files = unzipSync(bytes);
+    const sheetXml = strFromU8(files['xl/worksheets/sheet1.xml']);
+    expect(sheetXml).not.toContain('state="frozen"');
 
-    const frozenBook = new Workbook();
-    const ws = frozenBook.addWorksheet('FrozenInput');
-    ws.getCell('A1').value = 'Dato';
-    ws.views = [{ state: 'frozen', xSplit: 1, ySplit: 2 }];
-    const imported = await readXlsx(await frozenBook.xlsx.writeBuffer() as ArrayBuffer);
+    // Simulate an external XLSX containing frozen panes on import
+    files['xl/worksheets/sheet1.xml'] = strToU8(
+      sheetXml.replace('<sheetView workbookViewId="0"/>', '<sheetView workbookViewId="0"><pane xSplit="1" ySplit="2" topLeftCell="B3" activePane="bottomRight" state="frozen"/></sheetView>'),
+    );
+    const frozenZip = zipSync(files);
+    const imported = await readXlsx(frozenZip.buffer as ArrayBuffer);
     expect(imported[0].freezePanes).toBeUndefined();
   });
 

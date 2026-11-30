@@ -1,10 +1,10 @@
 import {
-  CanvasPageRenderer,
   type PageDisplayList,
   type PdfInternalLinkRect,
   type PdfOutlineHeading,
 } from '../engine/canvas-page-renderer';
 import { resolvePageDynamicTokens } from '../utils/page-section-layout';
+import { NativePdfDocument } from '../../../shared/pdf/native-pdf-writer';
 
 /** Snapshot the laid out sheets without changing the editor's DOM or scroll position. */
 export function snapshotWordSheets(sheets: HTMLElement[]): HTMLElement[] {
@@ -96,8 +96,7 @@ export async function renderWordPdf(
 ): Promise<Blob> {
   if (!sheets.length) throw new Error('No hay hojas listas para exportar.');
   progress('Preparando el generador PDF…');
-  const { jsPDF } = await pdfDeadline(import('jspdf'), 'carga del generador PDF');
-  const pdf = new jsPDF({ unit: 'pt', format: [1, 1], compress: true });
+  const pdf = new NativePdfDocument({ unit: 'pt', format: [1, 1], compress: true });
   for (let index = 0; index < sheets.length; index++) {
     const sheet = sheets[index];
     const width = parseFloat(sheet.style.width), height = parseFloat(sheet.style.height);
@@ -108,7 +107,7 @@ export async function renderWordPdf(
     try {
       const widthPt = width * 0.75, heightPt = height * 0.75;
       pdf.addPage([widthPt, heightPt], width > height ? 'landscape' : 'portrait');
-      pdf.addImage(canvas, 'PNG', 0, 0, widthPt, heightPt, undefined, 'FAST');
+      pdf.addImage(canvas, 'PNG', 0, 0, widthPt, heightPt);
     } finally { canvas.width = canvas.height = 0; }
     // Timers also advance when the tab is in the background, unlike animation frames.
     await new Promise<void>(resolve => setTimeout(resolve, 0));
@@ -639,35 +638,33 @@ function parseCssColorToRgb(raw?: string): ParsedRgb | null {
   return null;
 }
 
-async function loadPdfImageAsset(src: string): Promise<{ dataUrl: string; format: 'PNG' | 'JPEG' } | null> {
+async function loadPdfImageAsset(src: string): Promise<{ source: string | HTMLCanvasElement; format: 'PNG' | 'JPEG' } | null> {
   if (!src) return null;
   if (src.startsWith('data:image/jpeg') || src.startsWith('data:image/jpg')) {
-    return { dataUrl: src, format: 'JPEG' };
+    return { source: src, format: 'JPEG' };
   }
-  if (src.startsWith('data:image/png')) {
-    return { dataUrl: src, format: 'PNG' };
-  }
-  try {
-    const response = await pdfDeadline(fetch(src), 'carga de imagen');
-    if (response.ok) {
-      const blob = await response.blob();
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
-        reader.onerror = () => reject(new Error('No se pudo leer la imagen'));
-        reader.readAsDataURL(blob);
-      });
-      if (dataUrl.startsWith('data:image/jpeg') || dataUrl.startsWith('data:image/jpg')) {
-        return { dataUrl, format: 'JPEG' };
+  let resolvedSrc = src;
+  if (!src.startsWith('data:')) {
+    try {
+      const response = await pdfDeadline(fetch(src), 'carga de imagen');
+      if (response.ok) {
+        const blob = await response.blob();
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+          reader.onerror = () => reject(new Error('No se pudo leer la imagen'));
+          reader.readAsDataURL(blob);
+        });
+        if (dataUrl.startsWith('data:image/jpeg') || dataUrl.startsWith('data:image/jpg')) {
+          return { source: dataUrl, format: 'JPEG' };
+        }
+        if (dataUrl) resolvedSrc = dataUrl;
       }
-      if (dataUrl.startsWith('data:image/png')) {
-        return { dataUrl, format: 'PNG' };
-      }
+    } catch {
+      // Fall back to HTMLImageElement + canvas conversion
     }
-  } catch {
-    // Fall back to HTMLImageElement + canvas conversion (e.g. WebP/GIF/SVG or test stub)
   }
-  const img = await loadCanvasAsset(src);
+  const img = await loadCanvasAsset(resolvedSrc);
   if (!img) return null;
   const htmlImg = img as HTMLImageElement;
   const w = htmlImg.naturalWidth || 1;
@@ -678,9 +675,7 @@ async function loadPdfImageAsset(src: string): Promise<{ dataUrl: string; format
   const ctx = temp.getContext('2d');
   if (!ctx) return null;
   ctx.drawImage(img, 0, 0, w, h);
-  const dataUrl = typeof temp.toDataURL === 'function' ? temp.toDataURL('image/png') : '';
-  temp.width = temp.height = 0;
-  return typeof dataUrl === 'string' && dataUrl.startsWith('data:image/png') ? { dataUrl, format: 'PNG' } : null;
+  return { source: temp, format: 'PNG' };
 }
 
 function drawVectorPdfDecorations(
@@ -983,20 +978,19 @@ export async function renderWordCanvasPdf(
   if (!(width > 0 && height > 0)) throw new Error('La hoja no tiene dimensiones válidas para PDF.');
   progress('Preparando el generador PDF…');
   await new Promise<void>(resolve => setTimeout(resolve, 0));
-  const { jsPDF } = await pdfDeadline(import('jspdf'), 'carga del generador PDF');
-  const pdf: any = new jsPDF({ unit: 'pt', format: [1, 1], compress: true });
+  const pdf = new NativePdfDocument({ unit: 'pt', format: [1, 1], compress: true });
   progress('Cargando tipografías UTF-8…');
   const loadedEmbeddedFonts = await loadDocumentPdfFonts(pdf, displayLists);
-  const assetCache = new Map<string, { dataUrl: string; format: 'PNG' | 'JPEG' } | null>();
+  const assetCache = new Map<string, { source: string | HTMLCanvasElement; format: 'PNG' | 'JPEG' } | null>();
 
   const isBgRect = (cmd: PageDisplayList['commands'][number]): boolean =>
     cmd.kind === 'rect' && cmd.width > 4 && cmd.height > 4;
 
   const drawRect = (x: number, y: number, w: number, h: number, color: string) => {
-    if (w <= 0 || h <= 0 || typeof pdf.rect !== 'function') return;
+    if (w <= 0 || h <= 0) return;
     const rgb = parseCssColorToRgb(color);
     if (!rgb) return;
-    if (typeof pdf.setFillColor === 'function') pdf.setFillColor(rgb.r, rgb.g, rgb.b);
+    pdf.setFillColor(rgb.r, rgb.g, rgb.b);
     pdf.rect(x * PDF_PT_PER_PX, y * PDF_PT_PER_PX, w * PDF_PT_PER_PX, h * PDF_PT_PER_PX, 'F');
   };
 
@@ -1036,14 +1030,13 @@ export async function renderWordCanvasPdf(
       const asset = assetCache.get(cmd.assetId);
       if (asset) {
         pdf.addImage(
-          asset.dataUrl,
+          asset.source,
           asset.format,
           cmd.x * PDF_PT_PER_PX,
           cmd.y * PDF_PT_PER_PX,
           cmd.width * PDF_PT_PER_PX,
           cmd.height * PDF_PT_PER_PX,
           cmd.assetId,
-          'MEDIUM',
         );
       }
     }

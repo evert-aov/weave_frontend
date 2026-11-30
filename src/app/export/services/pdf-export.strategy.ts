@@ -1,8 +1,8 @@
 import { renderFormula } from '../../shared/latex/render-formula';
 import { Injectable, inject } from '@angular/core';
 import { DialogService } from '../../core/services/dialog.service';
-import { jsPDF } from 'jspdf';
-import html2canvas from 'html2canvas';
+import { NativePdfDocument } from '../../shared/pdf/native-pdf-writer';
+import { createNativeHtmlRasterizer } from '../../shared/pdf/native-html-rasterizer';
 import { Note } from '../../core/models/note.model';
 import { Block } from '../../core/models/block.model';
 import { ExportOptions, ExportStrategy } from '../models/export.model';
@@ -43,7 +43,7 @@ export class PdfExportStrategy implements ExportStrategy {
   ): Promise<void> {
     const format = (options.pageSize || 'a4').toLowerCase();
     const orientation = options.orientation || 'portrait';
-    const pdf = new jsPDF({
+    const pdf = new NativePdfDocument({
       orientation,
       unit: 'mm',
       format,
@@ -102,15 +102,9 @@ export class PdfExportStrategy implements ExportStrategy {
       }
       await new Promise((resolve) => setTimeout(resolve, 150));
 
-      const fullCanvas = await html2canvas(renderContainer, {
-        scale: 2,
-        useCORS: true,
-        logging: false,
-        backgroundColor: '#ffffff',
-        windowWidth: contentWidthPx,
-      });
-
-      const maxPageHeightPx = Math.round((contentHeightMm * fullCanvas.width) / contentWidthMm);
+      const scale = 2;
+      const rasterizer = await createNativeHtmlRasterizer(renderContainer, contentWidthPx);
+      const maxPageHeightCssPx = (contentHeightMm * contentWidthPx) / contentWidthMm;
 
       const containerRect = renderContainer.getBoundingClientRect();
       const breakableNodes = Array.from(
@@ -123,76 +117,59 @@ export class PdfExportStrategy implements ExportStrategy {
         .map((el) => {
           const r = el.getBoundingClientRect();
           return {
-            top: (r.top - containerRect.top) * 2,
-            bottom: (r.bottom - containerRect.top) * 2,
+            top: r.top - containerRect.top,
+            bottom: r.bottom - containerRect.top,
             isHeading: ['H1', 'H2', 'H3', 'H4', 'H5', 'H6'].includes(el.tagName),
           };
         })
         .filter((b) => b.bottom > b.top);
 
       let currentY = 0;
-      const totalHeightPx = fullCanvas.height;
+      const totalHeightCssPx = rasterizer.totalHeightCssPx;
       let pageIndex = 0;
 
-      while (currentY < totalHeightPx) {
-        const theoreticalBottom = currentY + maxPageHeightPx;
+      while (currentY < totalHeightCssPx) {
+        const theoreticalBottom = currentY + maxPageHeightCssPx;
         let breakY = theoreticalBottom;
 
-        if (theoreticalBottom < totalHeightPx) {
+        if (theoreticalBottom < totalHeightCssPx) {
           // Si un elemento queda partido por la mitad al final de la página, cortar antes de él
           const crossing = elementBounds.find(
             (b) => b.top < theoreticalBottom && b.bottom > theoreticalBottom
           );
 
-          if (crossing && crossing.top > currentY + 120) {
+          if (crossing && crossing.top > currentY + 60) {
             breakY = crossing.top;
           } else {
             // Evitar encabezados huérfanos al pie de página
             const orphanHeading = elementBounds.find(
-              (b) => b.isHeading && b.top < theoreticalBottom && b.top > theoreticalBottom - 140
+              (b) => b.isHeading && b.top < theoreticalBottom && b.top > theoreticalBottom - 70
             );
-            if (orphanHeading && orphanHeading.top > currentY + 120) {
+            if (orphanHeading && orphanHeading.top > currentY + 60) {
               breakY = orphanHeading.top;
             }
           }
         } else {
-          breakY = totalHeightPx;
+          breakY = totalHeightCssPx;
         }
 
         if (breakY <= currentY) {
-          breakY = Math.min(currentY + maxPageHeightPx, totalHeightPx);
+          breakY = Math.min(currentY + maxPageHeightCssPx, totalHeightCssPx);
         }
 
-        const sliceHeightPx = breakY - currentY;
-        const sliceHeightMm = (sliceHeightPx * contentWidthMm) / fullCanvas.width;
+        const sliceHeightCssPx = breakY - currentY;
+        const sliceHeightMm = (sliceHeightCssPx * contentWidthMm) / contentWidthPx;
+        const pageCanvas = await rasterizer.renderSlice(currentY, sliceHeightCssPx, scale);
 
-        const pageCanvas = document.createElement('canvas');
-        pageCanvas.width = fullCanvas.width;
-        pageCanvas.height = sliceHeightPx;
-        const pageCtx = pageCanvas.getContext('2d');
-
-        if (pageCtx) {
-          pageCtx.fillStyle = '#ffffff';
-          pageCtx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
-          pageCtx.drawImage(
-            fullCanvas,
-            0,
-            currentY,
-            fullCanvas.width,
-            sliceHeightPx,
-            0,
-            0,
-            pageCanvas.width,
-            sliceHeightPx,
-          );
-
+        try {
           if (pageIndex > 0) {
             pdf.addPage(format, orientation);
           }
-
           const imgData = pageCanvas.toDataURL('image/jpeg', 0.98);
           pdf.addImage(imgData, 'JPEG', marginLeftMm, marginTopMm, contentWidthMm, sliceHeightMm);
           pageIndex++;
+        } finally {
+          pageCanvas.width = pageCanvas.height = 0;
         }
 
         currentY = breakY;
@@ -586,14 +563,14 @@ export class PdfExportStrategy implements ExportStrategy {
           return `
             <div class="pdf-block pdf-canvas-block page-break-avoid">
               <div class="pdf-canvas-card">
-                <img src="${dataUrl}" alt="Pizarra Excalidraw" class="pdf-canvas-img" />
+                <img src="${dataUrl}" alt="Lienzo de dibujo" class="pdf-canvas-img" />
               </div>
             </div>
           `;
         }
         return `
           <div class="pdf-block pdf-canvas-placeholder page-break-avoid">
-            <div class="pdf-canvas-badge">🎨 Pizarra Vectorial Excalidraw</div>
+            <div class="pdf-canvas-badge">Lienzo Vectorial</div>
             <div class="pdf-canvas-note">Contenido interactivo sincronizado en Weave</div>
           </div>
         `;
@@ -605,7 +582,7 @@ export class PdfExportStrategy implements ExportStrategy {
   }
 
   /**
-   * Captura en vivo los trazos vectoriales del lienzo Excalidraw montado en el DOM,
+   * Captura en vivo los trazos del lienzo montado en el DOM,
    * exportándolo a una imagen PNG de alta resolución.
    */
   private getCanvasBlockImage(blockId: string): string | null {
@@ -1281,8 +1258,8 @@ export class PdfExportStrategy implements ExportStrategy {
       }
       return `
         <div class="pdf-block pdf-canvas-placeholder page-break-avoid">
-          <div class="pdf-canvas-badge">🎨 Pizarra Vectorial Excalidraw</div>
-          <div class="pdf-canvas-note">${docData.elements?.length || 0} elementos vectoriales guardados en Weave</div>
+          <div class="pdf-canvas-badge">Lienzo Vectorial</div>
+          <div class="pdf-canvas-note">${docData.elements?.length || 0} elementos guardados en Weave</div>
         </div>
       `;
     }
