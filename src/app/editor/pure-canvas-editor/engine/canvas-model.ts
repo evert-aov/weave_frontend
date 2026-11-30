@@ -1,6 +1,6 @@
 /**
  * Modelo de datos ligero del motor Canvas 2D propio de Weave.
- * Mantiene compatibilidad directa con escenas previas de Excalidraw
+ * Mantiene compatibilidad directa con escenas heredadas
  * (`{ elements, appState }`) para no perder ningún lienzo guardado.
  */
 
@@ -23,7 +23,8 @@ export type CanvasElementType =
   | 'arrow'
   | 'line'
   | 'freedraw'
-  | 'text';
+  | 'text'
+  | 'image';
 
 export type StrokeStyle = 'solid' | 'dashed' | 'dotted';
 
@@ -58,6 +59,10 @@ export interface CanvasElement {
   fontSize?: number;
   fontFamily?: string;
   textAlign?: 'left' | 'center' | 'right';
+  /** URL o Data URL de la imagen (solo para elementos `image`) */
+  imageUrl?: string;
+  naturalWidth?: number;
+  naturalHeight?: number;
   isDeleted?: boolean;
 }
 
@@ -149,7 +154,7 @@ export function createCanvasId(): string {
 }
 
 /**
- * Normaliza cualquier payload persistido (escena nueva de Weave, escena previa de Excalidraw
+ * Normaliza cualquier payload persistido (escena nueva de Weave, escena heredada
  * o bloque con `snapshot`) a un `CanvasSceneData` limpio y tipado.
  */
 export function normalizeCanvasScene(raw: unknown): CanvasSceneData {
@@ -237,6 +242,7 @@ const VALID_TYPES = new Set<CanvasElementType>([
   'line',
   'freedraw',
   'text',
+  'image',
 ]);
 
 function normalizeElement(raw: unknown): CanvasElement | null {
@@ -247,6 +253,17 @@ function normalizeElement(raw: unknown): CanvasElement | null {
   const rawType = String(el['type'] || '');
   if (!VALID_TYPES.has(rawType as CanvasElementType)) return null;
   const type = rawType as CanvasElementType;
+
+  const imageUrl = typeof el['imageUrl'] === 'string' && el['imageUrl'].trim() ? el['imageUrl'].trim() : undefined;
+  if (type === 'image' && !imageUrl) return null;
+  const naturalWidth =
+    typeof el['naturalWidth'] === 'number' && Number.isFinite(el['naturalWidth']) && el['naturalWidth'] > 0
+      ? el['naturalWidth']
+      : undefined;
+  const naturalHeight =
+    typeof el['naturalHeight'] === 'number' && Number.isFinite(el['naturalHeight']) && el['naturalHeight'] > 0
+      ? el['naturalHeight']
+      : undefined;
 
   const x = typeof el['x'] === 'number' && Number.isFinite(el['x']) ? el['x'] : 0;
   const y = typeof el['y'] === 'number' && Number.isFinite(el['y']) ? el['y'] : 0;
@@ -288,9 +305,19 @@ function normalizeElement(raw: unknown): CanvasElement | null {
     y,
     width,
     height,
-    strokeColor: typeof el['strokeColor'] === 'string' && el['strokeColor'] ? el['strokeColor'] : '#1e293b',
+    strokeColor:
+      typeof el['strokeColor'] === 'string' && el['strokeColor']
+        ? el['strokeColor']
+        : type === 'image'
+          ? 'transparent'
+          : '#1e293b',
     backgroundColor: typeof el['backgroundColor'] === 'string' ? el['backgroundColor'] : 'transparent',
-    strokeWidth: typeof el['strokeWidth'] === 'number' && el['strokeWidth'] > 0 ? el['strokeWidth'] : 2,
+    strokeWidth:
+      typeof el['strokeWidth'] === 'number' && el['strokeWidth'] >= 0
+        ? el['strokeWidth']
+        : type === 'image'
+          ? 0
+          : 2,
     strokeStyle,
     opacity: Math.max(5, Math.min(100, opacityRaw)),
     roundness: typeof el['roundness'] === 'number' ? el['roundness'] : type === 'rectangle' ? 8 : 0,
@@ -304,6 +331,9 @@ function normalizeElement(raw: unknown): CanvasElement | null {
     ...(el['textAlign'] === 'left' || el['textAlign'] === 'center' || el['textAlign'] === 'right'
       ? { textAlign: el['textAlign'] }
       : {}),
+    ...(imageUrl ? { imageUrl } : {}),
+    ...(naturalWidth ? { naturalWidth } : {}),
+    ...(naturalHeight ? { naturalHeight } : {}),
   };
 }
 

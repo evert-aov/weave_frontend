@@ -7,8 +7,82 @@ import {
   getElementsBounds,
 } from './canvas-model';
 import { BranchDirection, isConnectableShape } from './canvas-graph';
+import { environment } from '../../../../environments/environment';
 
 export type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
+
+interface ImageCacheEntry {
+  img: HTMLImageElement;
+  status: 'loading' | 'loaded' | 'error';
+  listeners: Set<() => void>;
+}
+
+const imageCache = new Map<string, ImageCacheEntry>();
+
+export function resolveCanvasImageUrl(url: string): string {
+  const trimmed = url.trim();
+  if (!trimmed) return '';
+  if (/^(data:|blob:|https?:\/\/)/i.test(trimmed)) return trimmed;
+  const base = environment.serverBaseUrl?.replace(/\/+$/, '') || '';
+  if (!base) return trimmed;
+  return `${base}${trimmed.startsWith('/') ? trimmed : '/' + trimmed}`;
+}
+
+export function registerCachedCanvasImage(url: string, img: HTMLImageElement): void {
+  const src = resolveCanvasImageUrl(url);
+  if (!src || !img.complete || img.naturalWidth <= 0) return;
+  imageCache.set(src, { img, status: 'loaded', listeners: new Set() });
+}
+
+function getCachedCanvasImage(url: string, onLoad?: () => void): ImageCacheEntry | null {
+  const src = resolveCanvasImageUrl(url);
+  if (!src) return null;
+  const existing = imageCache.get(src);
+  if (existing) {
+    if (existing.status === 'loading' && onLoad) {
+      existing.listeners.add(onLoad);
+    }
+    return existing;
+  }
+
+  const isRemoteHttp = /^https?:\/\//i.test(src);
+  const entry: ImageCacheEntry = {
+    img: new Image(),
+    status: 'loading',
+    listeners: new Set(onLoad ? [onLoad] : []),
+  };
+  imageCache.set(src, entry);
+
+  const notify = () => {
+    const callbacks = Array.from(entry.listeners);
+    entry.listeners.clear();
+    for (const cb of callbacks) cb();
+  };
+
+  let retriedWithoutCors = false;
+  const startLoad = (withCors: boolean) => {
+    const img = new Image();
+    if (withCors) img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      entry.img = img;
+      entry.status = 'loaded';
+      notify();
+    };
+    img.onerror = () => {
+      if (withCors && !retriedWithoutCors) {
+        retriedWithoutCors = true;
+        startLoad(false);
+        return;
+      }
+      entry.status = 'error';
+      notify();
+    };
+    img.src = src;
+  };
+
+  startLoad(isRemoteHttp);
+  return entry;
+}
 
 export interface RenderViewport {
   scrollX: number;
@@ -79,6 +153,7 @@ export function drawElement(
   el: CanvasElement,
   dark: boolean,
   hideText = false,
+  onImageLoad?: () => void,
 ): void {
   ctx.save();
   ctx.globalAlpha = Math.max(0.05, Math.min(1, (el.opacity ?? 100) / 100));
@@ -229,6 +304,57 @@ export function drawElement(
     for (let i = 0; i < lines.length; i++) {
       ctx.fillText(lines[i], anchorX, el.y + i * lineHeight);
     }
+  } else if (el.type === 'image') {
+    const b = getElementBounds(el);
+    const r = Math.min(el.roundness ?? 0, b.width / 2, b.height / 2);
+    const entry = el.imageUrl ? getCachedCanvasImage(el.imageUrl, onImageLoad) : null;
+
+    ctx.save();
+    ctx.beginPath();
+    if (r > 0 && typeof ctx.roundRect === 'function') {
+      ctx.roundRect(b.minX, b.minY, b.width, b.height, r);
+    } else {
+      ctx.rect(b.minX, b.minY, b.width, b.height);
+    }
+    ctx.clip();
+
+    if (entry && entry.status === 'loaded' && entry.img.naturalWidth > 0) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(entry.img, b.minX, b.minY, b.width, b.height);
+    } else {
+      ctx.fillStyle = dark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(148, 163, 184, 0.14)';
+      ctx.fillRect(b.minX, b.minY, b.width, b.height);
+      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = dark ? 'rgba(148, 163, 184, 0.35)' : 'rgba(100, 116, 139, 0.38)';
+      ctx.lineWidth = 1.25;
+      ctx.strokeRect(b.minX + 1, b.minY + 1, Math.max(1, b.width - 2), Math.max(1, b.height - 2));
+      if (entry?.status === 'error') {
+        const cx = b.minX + b.width / 2;
+        const cy = b.minY + b.height / 2;
+        const arm = Math.min(12, Math.min(b.width, b.height) * 0.25);
+        ctx.setLineDash([]);
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx - arm, cy - arm);
+        ctx.lineTo(cx + arm, cy + arm);
+        ctx.moveTo(cx + arm, cy - arm);
+        ctx.lineTo(cx - arm, cy + arm);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+
+    if (el.strokeWidth > 0 && el.strokeColor && el.strokeColor !== 'transparent') {
+      ctx.beginPath();
+      if (r > 0 && typeof ctx.roundRect === 'function') {
+        ctx.roundRect(b.minX, b.minY, b.width, b.height, r);
+      } else {
+        ctx.rect(b.minX, b.minY, b.width, b.height);
+      }
+      ctx.stroke();
+    }
   }
 
   ctx.restore();
@@ -264,6 +390,7 @@ export function renderCanvasScene(
   elements: readonly CanvasElement[],
   vp: RenderViewport,
   overlay: RenderOverlayState,
+  onImageLoad?: () => void,
 ): void {
   const ctx = canvas.getContext('2d');
   if (!ctx || vp.width <= 0 || vp.height <= 0) return;
@@ -338,7 +465,7 @@ export function renderCanvasScene(
   ctx.translate(vp.scrollX, vp.scrollY);
 
   for (const el of elements) {
-    drawElement(ctx, el, vp.dark, overlay.editingElementId === el.id);
+    drawElement(ctx, el, vp.dark, overlay.editingElementId === el.id, onImageLoad);
   }
 
   ctx.restore();
@@ -368,7 +495,7 @@ export function renderCanvasScene(
     if (selBounds) {
       const singleConnectable =
         selectedElements.length === 1 && !overlay.readOnly && isConnectableShape(selectedElements[0]);
-      drawSelectionOverlay(ctx, selBounds, vp, selectedElements.length === 1, singleConnectable);
+      drawSelectionOverlay(ctx, selBounds, vp, !overlay.readOnly, singleConnectable);
     }
   }
 
@@ -631,8 +758,9 @@ export function hitTestResizeHandle(
   selectedElements: readonly CanvasElement[],
   vp: Pick<RenderViewport, 'scrollX' | 'scrollY' | 'zoom'>,
 ): ResizeHandle | null {
-  if (selectedElements.length !== 1) return null;
-  const bounds = getElementBounds(selectedElements[0]);
+  if (selectedElements.length === 0) return null;
+  const bounds = getElementsBounds(selectedElements);
+  if (!bounds) return null;
   const handles = getSelectionHandleCoords(bounds, vp);
   const hitRadius = HANDLE_SIZE + 2;
   for (const [key, pt] of Object.entries(handles) as [ResizeHandle, { x: number; y: number }][]) {
@@ -688,7 +816,7 @@ export function hitTestElement(
       wy >= b.minY - tolerance &&
       wy <= b.maxY + tolerance
     ) {
-      if (el.type === 'text') return el;
+      if (el.type === 'text' || el.type === 'image') return el;
       const hasFill = Boolean(el.backgroundColor && el.backgroundColor !== 'transparent');
       if (hasFill || el.text) return el;
       // Also allow clicking inside small shapes or near border
@@ -782,7 +910,11 @@ export function exportSceneToPngDataUrl(
     for (const el of elements) {
       drawElement(ctx, el, dark, false);
     }
-    return offscreen.toDataURL('image/png');
+    try {
+      return offscreen.toDataURL('image/png');
+    } catch {
+      return null;
+    }
   }
 
   if (!bounds) return null;
@@ -801,5 +933,9 @@ export function exportSceneToPngDataUrl(
   for (const el of elements) {
     drawElement(ctx, el, dark, false);
   }
-  return offscreen.toDataURL('image/png');
+  try {
+    return offscreen.toDataURL('image/png');
+  } catch {
+    return null;
+  }
 }

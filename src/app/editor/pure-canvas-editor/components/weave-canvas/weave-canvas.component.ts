@@ -18,10 +18,13 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { firstValueFrom } from 'rxjs';
 import { I18nService } from '../../../../core/services/i18n.service';
+import { NotesService } from '../../../../core/services/notes.service';
 import { ThemeService } from '../../../../core/services/theme.service';
 import {
   ArrowRouting,
+  CanvasBounds,
   CanvasElement,
   CanvasLayoutMode,
   CanvasPaperMode,
@@ -58,6 +61,7 @@ import {
   hitTestBranchHandle,
   hitTestElement,
   hitTestResizeHandle,
+  registerCachedCanvasImage,
   renderCanvasScene,
   screenToWorld,
   worldToScreen,
@@ -80,7 +84,14 @@ type InteractionMode =
   | { kind: 'pan'; startScreenX: number; startScreenY: number; origScrollX: number; origScrollY: number }
   | { kind: 'draw'; elementId: string; startX: number; startY: number }
   | { kind: 'move'; startX: number; startY: number; originals: Map<string, CanvasElement>; moved: boolean }
-  | { kind: 'resize'; elementId: string; handle: ResizeHandle; startX: number; startY: number; original: CanvasElement }
+  | {
+      kind: 'resize';
+      handle: ResizeHandle;
+      startX: number;
+      startY: number;
+      groupBounds: CanvasBounds;
+      originals: Map<string, CanvasElement>;
+    }
   | { kind: 'marquee'; startX: number; startY: number; currentX: number; currentY: number }
   | { kind: 'erase'; erasedAny: boolean };
 
@@ -106,6 +117,7 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
 
   readonly i18n = inject(I18nService);
   readonly themeService = inject(ThemeService);
+  private readonly notesService = inject(NotesService, { optional: true });
 
   readonly strokePalette = STROKE_PALETTE;
   readonly fillPalette = FILL_PALETTE;
@@ -148,6 +160,13 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
     const id = sel.values().next().value;
     const el = this.elements.find((item) => item.id === id);
     return Boolean(el && isConnectableShape(el));
+  });
+
+  readonly hasOnlyImagesSelected = computed(() => {
+    const sel = this.selectedIds();
+    if (sel.size === 0) return false;
+    const selectedEls = this.elements.filter((item) => sel.has(item.id));
+    return selectedEls.length > 0 && selectedEls.every((item) => item.type === 'image');
   });
 
   readonly showInspector = computed(() => {
@@ -336,6 +355,7 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
         snapTargetId: this.snapTargetId,
         readOnly: this.readOnly,
       },
+      () => this.scheduleRender(),
     );
   }
 
@@ -848,17 +868,24 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
         return;
       }
       const handle = hitTestResizeHandle(sx, sy, selectedEls, vpNow);
-      if (handle && selectedEls.length === 1) {
-        this.pushUndoSnapshot();
-        this.interaction = {
-          kind: 'resize',
-          elementId: selectedEls[0].id,
-          handle,
-          startX: wx,
-          startY: wy,
-          original: cloneElements([selectedEls[0]])[0],
-        };
-        return;
+      if (handle && selectedEls.length > 0) {
+        const groupBounds = getElementsBounds(selectedEls);
+        if (groupBounds) {
+          this.pushUndoSnapshot();
+          const originals = new Map<string, CanvasElement>();
+          for (const el of selectedEls) {
+            originals.set(el.id, cloneElements([el])[0]);
+          }
+          this.interaction = {
+            kind: 'resize',
+            handle,
+            startX: wx,
+            startY: wy,
+            groupBounds,
+            originals,
+          };
+          return;
+        }
       }
 
       const hit = hitTestElement(wx, wy, this.elements, this.zoom());
@@ -1073,50 +1100,124 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
 
     if (this.interaction.kind === 'resize') {
       const resize = this.interaction;
-      const idx = this.elements.findIndex((el) => el.id === resize.elementId);
-      if (idx < 0) return;
-      const orig = resize.original;
-      const ob = getElementBounds(orig);
+      const gb = resize.groupBounds;
       const dx = wx - resize.startX;
       const dy = wy - resize.startY;
-      let minX = ob.minX;
-      let minY = ob.minY;
-      let maxX = ob.maxX;
-      let maxY = ob.maxY;
       const h = resize.handle;
-      if (h.includes('w')) minX = Math.min(ob.maxX - 8, ob.minX + dx);
-      if (h.includes('e')) maxX = Math.max(ob.minX + 8, ob.maxX + dx);
-      if (h.includes('n')) minY = Math.min(ob.maxY - 8, ob.minY + dy);
-      if (h.includes('s')) maxY = Math.max(ob.minY + 8, ob.maxY + dy);
+      const minDim = 12;
 
-      const newW = Math.max(8, maxX - minX);
-      const newH = Math.max(8, maxY - minY);
+      let minX = gb.minX;
+      let minY = gb.minY;
+      let maxX = gb.maxX;
+      let maxY = gb.maxY;
 
-      if ((orig.type === 'freedraw' || orig.type === 'line' || orig.type === 'arrow') && orig.points?.length) {
-        const scaleX = newW / Math.max(1, ob.width);
-        const scaleY = newH / Math.max(1, ob.height);
-        const scaledPoints = orig.points.map(([px, py]) => [
-          (orig.x + px - ob.minX) * scaleX,
-          (orig.y + py - ob.minY) * scaleY,
-        ] as [number, number]);
-        this.elements[idx] = {
-          ...orig,
-          x: minX,
-          y: minY,
-          width: newW,
-          height: newH,
-          points: scaledPoints,
-        };
-      } else {
-        this.elements[idx] = {
-          ...orig,
-          x: minX,
-          y: minY,
-          width: newW,
-          height: newH,
-        };
+      if (h.includes('w')) minX = Math.min(gb.maxX - minDim, gb.minX + dx);
+      if (h.includes('e')) maxX = Math.max(gb.minX + minDim, gb.maxX + dx);
+      if (h.includes('n')) minY = Math.min(gb.maxY - minDim, gb.minY + dy);
+      if (h.includes('s')) maxY = Math.max(gb.minY + minDim, gb.maxY + dy);
+
+      const isCorner = (h.includes('n') || h.includes('s')) && (h.includes('e') || h.includes('w'));
+      const isSingleImage =
+        resize.originals.size === 1 && resize.originals.values().next().value?.type === 'image';
+      const lockAspect = isCorner && (isSingleImage ? !e.shiftKey : e.shiftKey);
+
+      if (lockAspect) {
+        const origW = Math.max(1, gb.width);
+        const origH = Math.max(1, gb.height);
+        const rawW = Math.max(minDim, maxX - minX);
+        const rawH = Math.max(minDim, maxY - minY);
+        const scale = Math.max(minDim / origW, minDim / origH, Math.max(rawW / origW, rawH / origH));
+        const lockedW = origW * scale;
+        const lockedH = origH * scale;
+        if (h.includes('w')) {
+          minX = gb.maxX - lockedW;
+          maxX = gb.maxX;
+        } else {
+          minX = gb.minX;
+          maxX = gb.minX + lockedW;
+        }
+        if (h.includes('n')) {
+          minY = gb.maxY - lockedH;
+          maxY = gb.maxY;
+        } else {
+          minY = gb.minY;
+          maxY = gb.minY + lockedH;
+        }
       }
-      this.elements = syncBoundArrows(this.elements);
+
+      const newW = Math.max(minDim, maxX - minX);
+      const newH = Math.max(minDim, maxY - minY);
+      const scaleX = newW / Math.max(1, gb.width);
+      const scaleY = newH / Math.max(1, gb.height);
+      const isMulti = resize.originals.size > 1;
+      const uniformScale = Math.sqrt(scaleX * scaleY);
+
+      this.elements = syncBoundArrows(
+        this.elements.map((el) => {
+          const orig = resize.originals.get(el.id);
+          if (!orig) return el;
+
+          const ob = getElementBounds(orig);
+          const elMinX = minX + (ob.minX - gb.minX) * scaleX;
+          const elMinY = minY + (ob.minY - gb.minY) * scaleY;
+
+          if ((orig.type === 'freedraw' || orig.type === 'line' || orig.type === 'arrow') && orig.points?.length) {
+            const elW = Math.max(1, ob.width * scaleX);
+            const elH = Math.max(1, ob.height * scaleY);
+            const scaledPoints = orig.points.map(([px, py]) => [
+              (orig.x + px - ob.minX) * scaleX,
+              (orig.y + py - ob.minY) * scaleY,
+            ] as [number, number]);
+            return {
+              ...orig,
+              x: elMinX,
+              y: elMinY,
+              width: elW,
+              height: elH,
+              points: scaledPoints,
+            };
+          }
+
+          const elW = Math.max(8, ob.width * scaleX);
+          const elH = Math.max(8, ob.height * scaleY);
+
+          if (orig.type === 'text') {
+            const scaleFont = isCorner || h === 'n' || h === 's';
+            const fontFactor = isCorner ? uniformScale : scaleY;
+            const nextFontSize = scaleFont
+              ? Math.max(8, Math.min(200, Math.round((orig.fontSize || 18) * fontFactor)))
+              : orig.fontSize;
+            return {
+              ...orig,
+              x: elMinX,
+              y: elMinY,
+              width: elW,
+              height: elH,
+              ...(nextFontSize ? { fontSize: nextFontSize } : {}),
+            };
+          }
+
+          if (isMulti && orig.text && isCorner) {
+            const nextFontSize = Math.max(10, Math.min(96, Math.round((orig.fontSize || 16) * uniformScale)));
+            return {
+              ...orig,
+              x: elMinX,
+              y: elMinY,
+              width: elW,
+              height: elH,
+              fontSize: nextFontSize,
+            };
+          }
+
+          return {
+            ...orig,
+            x: elMinX,
+            y: elMinY,
+            width: elW,
+            height: elH,
+          };
+        }),
+      );
       this.scheduleRender();
       return;
     }
@@ -1343,25 +1444,6 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
       this.duplicateSelected();
       return;
     }
-    if (ctrl && key === 'c' && this.selectedIds().size > 0) {
-      this.clipboard = cloneElements(this.elements.filter((el) => this.selectedIds().has(el.id)));
-      return;
-    }
-    if (ctrl && key === 'v' && this.clipboard.length > 0 && !this.readOnly) {
-      e.preventDefault();
-      const pasted = this.clipboard.map((el) => ({
-        ...cloneElements([el])[0],
-        id: createCanvasId(),
-        x: el.x + 24,
-        y: el.y + 24,
-      }));
-      this.pushUndoSnapshot();
-      this.elements = [...this.elements, ...pasted];
-      this.selectedIds.set(new Set(pasted.map((p) => p.id)));
-      this.scheduleRender();
-      this.emitSceneChange();
-      return;
-    }
     if (ctrl && key === 'a' && !this.readOnly) {
       e.preventDefault();
       this.selectedIds.set(new Set(this.elements.map((el) => el.id)));
@@ -1438,6 +1520,269 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
     }
   }
 
+  private isEditableTarget(target: EventTarget | null): boolean {
+    const el = target as HTMLElement | null;
+    if (!el) return false;
+    return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable;
+  }
+
+  private canHandleClipboardEvent(e: ClipboardEvent): boolean {
+    if (this.inlineEdit()) return false;
+    if (this.isEditableTarget(e.target) || this.isEditableTarget(document.activeElement)) return false;
+    if (this.compact && !this.canvasHostRef.nativeElement.parentElement?.contains(document.activeElement)) {
+      return false;
+    }
+    return true;
+  }
+
+  @HostListener('window:copy', ['$event'])
+  onCopy(e: ClipboardEvent): void {
+    if (!this.canHandleClipboardEvent(e) || this.selectedIds().size === 0) return;
+    this.clipboard = cloneElements(this.elements.filter((el) => this.selectedIds().has(el.id)));
+    if (e.clipboardData) {
+      e.clipboardData.setData('application/x-weave-canvas', '1');
+      e.preventDefault();
+    }
+  }
+
+  @HostListener('window:paste', ['$event'])
+  onPaste(e: ClipboardEvent): void {
+    if (this.readOnly || !this.canHandleClipboardEvent(e)) return;
+
+    const dt = e.clipboardData;
+    const hasInternalMarker = dt?.getData('application/x-weave-canvas') === '1';
+
+    const imageFiles: File[] = [];
+    if (!hasInternalMarker && dt) {
+      if (dt.items) {
+        for (let i = 0; i < dt.items.length; i++) {
+          const item = dt.items[i];
+          if (item.kind === 'file' && item.type.startsWith('image/')) {
+            const file = item.getAsFile();
+            if (file) imageFiles.push(file);
+          }
+        }
+      }
+      if (imageFiles.length === 0 && dt.files?.length) {
+        for (let i = 0; i < dt.files.length; i++) {
+          const file = dt.files[i];
+          if (file.type.startsWith('image/')) imageFiles.push(file);
+        }
+      }
+    }
+
+    if (imageFiles.length > 0) {
+      e.preventDefault();
+      void this.insertImageFiles(imageFiles);
+      return;
+    }
+
+    if (this.clipboard.length > 0 && (hasInternalMarker || !dt?.getData('text/plain'))) {
+      e.preventDefault();
+      const idMap = new Map<string, string>();
+      for (const el of this.clipboard) {
+        idMap.set(el.id, createCanvasId());
+      }
+      const pasted = this.clipboard.map((el) => {
+        const cloned = cloneElements([el])[0];
+        const nextStart = cloned.startBinding
+          ? idMap.has(cloned.startBinding.elementId)
+            ? { elementId: idMap.get(cloned.startBinding.elementId)! }
+            : null
+          : undefined;
+        const nextEnd = cloned.endBinding
+          ? idMap.has(cloned.endBinding.elementId)
+            ? { elementId: idMap.get(cloned.endBinding.elementId)! }
+            : null
+          : undefined;
+        return {
+          ...cloned,
+          id: idMap.get(el.id)!,
+          x: el.x + 24,
+          y: el.y + 24,
+          ...(nextStart !== undefined ? { startBinding: nextStart } : {}),
+          ...(nextEnd !== undefined ? { endBinding: nextEnd } : {}),
+        };
+      });
+      this.pushUndoSnapshot();
+      this.elements = syncBoundArrows([...this.elements, ...pasted]);
+      this.selectedIds.set(new Set(pasted.map((p) => p.id)));
+      this.syncInspectorFromSelection();
+      this.scheduleRender();
+      this.emitSceneChange();
+    }
+  }
+
+  onDragOver(e: DragEvent): void {
+    if (this.readOnly) return;
+    if (e.dataTransfer?.types?.includes('Files')) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+    }
+  }
+
+  onDrop(e: DragEvent): void {
+    if (this.readOnly) return;
+    const files = e.dataTransfer?.files;
+    if (!files || files.length === 0) return;
+    const imageFiles: File[] = [];
+    for (let i = 0; i < files.length; i++) {
+      if (files[i].type.startsWith('image/')) imageFiles.push(files[i]);
+    }
+    if (imageFiles.length === 0) return;
+    e.preventDefault();
+    const rect = this.canvasHostRef.nativeElement.getBoundingClientRect();
+    const world = screenToWorld(e.clientX - rect.left, e.clientY - rect.top, {
+      scrollX: this.scrollX(),
+      scrollY: this.scrollY(),
+      zoom: this.zoom(),
+    });
+    void this.insertImageFiles(imageFiles, world);
+  }
+
+  private async insertImageFiles(files: File[], dropWorldPos?: { x: number; y: number }): Promise<void> {
+    if (this.readOnly || files.length === 0) return;
+    this.commitInlineEdit();
+
+    const viewportCenter = dropWorldPos ?? screenToWorld(this.viewportWidth / 2, this.viewportHeight / 2, {
+      scrollX: this.scrollX(),
+      scrollY: this.scrollY(),
+      zoom: this.zoom(),
+    });
+    const isNotebook = this.layoutMode() === 'notebook';
+    const sheetW = this.notebookDims().width;
+    const maxW = isNotebook
+      ? Math.max(180, Math.min(540, sheetW - 80))
+      : Math.max(220, Math.min(560, (this.viewportWidth - 120) / this.zoom()));
+    const maxH = Math.max(180, Math.min(480, (this.viewportHeight - 120) / this.zoom()));
+
+    const prepared: Array<{ file: File; dataUrl: string; img: HTMLImageElement; element: CanvasElement }> = [];
+
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      try {
+        const dataUrl = await this.readFileAsDataUrl(file);
+        const img = await this.decodeImage(dataUrl);
+        const nw = img.naturalWidth || 320;
+        const nh = img.naturalHeight || 240;
+        const ratio = Math.min(1, maxW / nw, maxH / nh);
+        const w = Math.max(32, Math.round(nw * ratio));
+        const h = Math.max(32, Math.round(nh * ratio));
+        const offset = i * 24;
+        const x =
+          isNotebook && !dropWorldPos
+            ? Math.round((sheetW - w) / 2) + offset
+            : Math.round(viewportCenter.x - w / 2) + offset;
+        const y = isNotebook
+          ? Math.max(36, Math.round(viewportCenter.y - h / 2) + offset)
+          : Math.round(viewportCenter.y - h / 2) + offset;
+
+        registerCachedCanvasImage(dataUrl, img);
+        const element: CanvasElement = {
+          id: createCanvasId(),
+          type: 'image',
+          x,
+          y,
+          width: w,
+          height: h,
+          strokeColor: 'transparent',
+          backgroundColor: 'transparent',
+          strokeWidth: 0,
+          strokeStyle: 'solid',
+          opacity: 100,
+          roundness: 0,
+          imageUrl: dataUrl,
+          naturalWidth: nw,
+          naturalHeight: nh,
+        };
+        prepared.push({ file, dataUrl, img, element });
+      } catch (err) {
+        console.warn('[WeaveCanvas] Could not decode pasted image:', err);
+      }
+    }
+
+    if (prepared.length === 0) return;
+
+    this.pushUndoSnapshot();
+    this.elements = [...this.elements, ...prepared.map((p) => p.element)];
+    this.selectedIds.set(new Set(prepared.map((p) => p.element.id)));
+    this.activeTool.set('select');
+    this.syncInspectorFromSelection();
+    this.scheduleRender();
+
+    // Persistir en servidor (assets/R2) para no inflar el documento con base64; fallback comprimido si falla
+    for (const item of prepared) {
+      let finalUrl = item.dataUrl;
+      if (this.notesService) {
+        try {
+          const uploadFile =
+            item.file.name && item.file.name.trim()
+              ? item.file
+              : new File([item.file], `canvas-paste-${Date.now()}.png`, {
+                  type: item.file.type || 'image/png',
+                });
+          const res = await firstValueFrom(this.notesService.uploadImage(uploadFile));
+          if (res?.url) {
+            finalUrl = res.url;
+            registerCachedCanvasImage(finalUrl, item.img);
+          }
+        } catch {
+          finalUrl = this.compressDataUrlIfLarge(item.img, item.dataUrl);
+        }
+      } else {
+        finalUrl = this.compressDataUrlIfLarge(item.img, item.dataUrl);
+      }
+
+      if (finalUrl !== item.dataUrl) {
+        this.replaceElementImageUrl(item.element.id, finalUrl);
+      }
+    }
+
+    this.scheduleRender();
+    this.emitSceneChange();
+  }
+
+  private replaceElementImageUrl(elementId: string, nextUrl: string): void {
+    this.elements = this.elements.map((el) => (el.id === elementId ? { ...el, imageUrl: nextUrl } : el));
+    this.undoStack = this.undoStack.map((snap) =>
+      snap.map((el) => (el.id === elementId ? { ...el, imageUrl: nextUrl } : el)),
+    );
+  }
+
+  private readFileAsDataUrl(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(reader.error || new Error('Failed to read image file'));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  private decodeImage(src: string): Promise<HTMLImageElement> {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('Failed to decode image'));
+      img.src = src;
+    });
+  }
+
+  private compressDataUrlIfLarge(img: HTMLImageElement, originalDataUrl: string): string {
+    if (originalDataUrl.length <= 450_000) return originalDataUrl;
+    const maxDim = 1600;
+    const nw = img.naturalWidth || 1;
+    const nh = img.naturalHeight || 1;
+    const scale = Math.min(1, maxDim / Math.max(nw, nh));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(nw * scale));
+    canvas.height = Math.max(1, Math.round(nh * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return originalDataUrl;
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const compressed = canvas.toDataURL('image/jpeg', 0.85);
+    return compressed.length < originalDataUrl.length ? compressed : originalDataUrl;
+  }
+
   private syncInspectorFromSelection(): void {
     const sel = this.selectedIds();
     const selectedShapes = this.elements.filter((item) => sel.has(item.id) && isConnectableShape(item));
@@ -1450,11 +1795,12 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
     if (sel.size !== 1) return;
     const el = this.elements.find((item) => sel.has(item.id));
     if (!el) return;
+    this.opacity.set(el.opacity);
+    if (el.type === 'image') return;
     this.strokeColor.set(el.strokeColor);
     this.backgroundColor.set(el.backgroundColor);
     this.strokeWidth.set(el.strokeWidth);
     this.strokeStyle.set(el.strokeStyle);
-    this.opacity.set(el.opacity);
     if (el.fontSize) this.fontSize.set(el.fontSize);
     if (el.routing) this.arrowRouting.set(el.routing);
   }

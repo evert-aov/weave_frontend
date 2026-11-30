@@ -397,7 +397,7 @@ export class NotesService {
       block: 'Untitled note',
       sheet: 'Nueva Hoja de Cálculo',
       doc: 'Nuevo Documento',
-      canvas: 'Nueva Pizarra Excalidraw',
+      canvas: 'Nuevo Lienzo',
       slide: 'Nueva Presentación PowerPoint',
       latex: 'Nuevo documento LaTeX',
     };

@@ -1,4 +1,4 @@
-<div class="excalidraw-block-container" [class.reading-mode]="notesService.isReadingMode()">
+<div class="canvas-block-container" [class.reading-mode]="notesService.isReadingMode()">
   <div class="canvas-toolbar-strip" [class.reading-mode]="notesService.isReadingMode()">
     <div class="canvas-info-group">
       <app-icon name="canvas" [size]="16" class="text-accent"></app-icon>
@@ -10,7 +10,7 @@
 
   <div class="canvas-mount-wrapper">
     <app-weave-canvas
-      class="excalidraw-mount-point"
+      class="canvas-mount-point"
       [sceneKey]="block.id"
       [sceneData]="block.content"
       [readOnly]="notesService.isReadingMode()"

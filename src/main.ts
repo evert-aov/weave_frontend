@@ -1,4 +1,4 @@
-// Polyfills globales requeridos para librerías basadas en React/Node/Vue (Excalidraw, CollabEditor)
+// Polyfills globales requeridos para dependencias CommonJS/Node en navegador
 if (typeof window !== 'undefined') {
   (window as any).global = window;
   (window as any).process = (window as any).process || {

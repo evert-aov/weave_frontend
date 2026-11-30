@@ -9,6 +9,8 @@
     (pointerup)="onPointerUp($event)"
     (dblclick)="onDoubleClick($event)"
     (wheel)="onWheel($event)"
+    (dragover)="onDragOver($event)"
+    (drop)="onDrop($event)"
   >
     <canvas #canvasEl class="weave-canvas-surface"></canvas>
 
@@ -237,104 +239,106 @@
   <!-- Panel flotante de propiedades (color, relleno, grosor, capas) -->
   @if (showInspector()) {
     <aside class="weave-inspector" (pointerdown)="$event.stopPropagation()">
-      <div class="inspector-section">
-        <span class="inspector-label">{{ i18n.currentLang() === 'es' ? 'Trazo' : 'Stroke' }}</span>
-        <div class="swatch-row">
-          @for (c of strokePalette; track c) {
-            <button
-              type="button"
-              class="swatch"
-              [class.selected]="strokeColor() === c"
-              [style.background]="c"
-              (click)="applyStrokeColor(c)"
-              [title]="c"
-            ></button>
-          }
+      @if (!hasOnlyImagesSelected()) {
+        <div class="inspector-section">
+          <span class="inspector-label">{{ i18n.currentLang() === 'es' ? 'Trazo' : 'Stroke' }}</span>
+          <div class="swatch-row">
+            @for (c of strokePalette; track c) {
+              <button
+                type="button"
+                class="swatch"
+                [class.selected]="strokeColor() === c"
+                [style.background]="c"
+                (click)="applyStrokeColor(c)"
+                [title]="c"
+              ></button>
+            }
+          </div>
         </div>
-      </div>
 
-      <div class="inspector-section">
-        <span class="inspector-label">{{ i18n.currentLang() === 'es' ? 'Relleno' : 'Fill' }}</span>
-        <div class="swatch-row">
-          @for (c of fillPalette; track c) {
-            <button
-              type="button"
-              class="swatch"
-              [class.transparent-swatch]="c === 'transparent'"
-              [class.selected]="backgroundColor() === c"
-              [style.background]="c === 'transparent' ? '' : c"
-              (click)="applyBackgroundColor(c)"
-              [title]="c === 'transparent' ? 'Sin relleno' : c"
-            ></button>
-          }
+        <div class="inspector-section">
+          <span class="inspector-label">{{ i18n.currentLang() === 'es' ? 'Relleno' : 'Fill' }}</span>
+          <div class="swatch-row">
+            @for (c of fillPalette; track c) {
+              <button
+                type="button"
+                class="swatch"
+                [class.transparent-swatch]="c === 'transparent'"
+                [class.selected]="backgroundColor() === c"
+                [style.background]="c === 'transparent' ? '' : c"
+                (click)="applyBackgroundColor(c)"
+                [title]="c === 'transparent' ? 'Sin relleno' : c"
+              ></button>
+            }
+          </div>
         </div>
-      </div>
 
-      <div class="inspector-section">
-        <span class="inspector-label">{{ i18n.currentLang() === 'es' ? 'Grosor' : 'Width' }}</span>
-        <div class="pill-row">
-          @for (w of strokeWidths; track w) {
+        <div class="inspector-section">
+          <span class="inspector-label">{{ i18n.currentLang() === 'es' ? 'Grosor' : 'Width' }}</span>
+          <div class="pill-row">
+            @for (w of strokeWidths; track w) {
+              <button
+                type="button"
+                class="pill-btn"
+                [class.selected]="strokeWidth() === w"
+                (click)="applyStrokeWidth(w)"
+              >
+                <span class="width-preview" [style.height.px]="w"></span>
+              </button>
+            }
+          </div>
+        </div>
+
+        <div class="inspector-section">
+          <span class="inspector-label">{{ i18n.currentLang() === 'es' ? 'Estilo' : 'Style' }}</span>
+          <div class="pill-row">
+            <button type="button" class="pill-btn" [class.selected]="strokeStyle() === 'solid'" (click)="applyStrokeStyle('solid')" title="Sólido">───</button>
+            <button type="button" class="pill-btn" [class.selected]="strokeStyle() === 'dashed'" (click)="applyStrokeStyle('dashed')" title="Discontinuo">- -</button>
+            <button type="button" class="pill-btn" [class.selected]="strokeStyle() === 'dotted'" (click)="applyStrokeStyle('dotted')" title="Punteado">···</button>
+          </div>
+        </div>
+
+        <div class="inspector-section">
+          <span class="inspector-label">{{ i18n.currentLang() === 'es' ? 'Conector' : 'Connector' }}</span>
+          <div class="pill-row">
             <button
               type="button"
               class="pill-btn"
-              [class.selected]="strokeWidth() === w"
-              (click)="applyStrokeWidth(w)"
-            >
-              <span class="width-preview" [style.height.px]="w"></span>
-            </button>
-          }
-        </div>
-      </div>
-
-      <div class="inspector-section">
-        <span class="inspector-label">{{ i18n.currentLang() === 'es' ? 'Estilo' : 'Style' }}</span>
-        <div class="pill-row">
-          <button type="button" class="pill-btn" [class.selected]="strokeStyle() === 'solid'" (click)="applyStrokeStyle('solid')" title="Sólido">───</button>
-          <button type="button" class="pill-btn" [class.selected]="strokeStyle() === 'dashed'" (click)="applyStrokeStyle('dashed')" title="Discontinuo">- -</button>
-          <button type="button" class="pill-btn" [class.selected]="strokeStyle() === 'dotted'" (click)="applyStrokeStyle('dotted')" title="Punteado">···</button>
-        </div>
-      </div>
-
-      <div class="inspector-section">
-        <span class="inspector-label">{{ i18n.currentLang() === 'es' ? 'Conector' : 'Connector' }}</span>
-        <div class="pill-row">
-          <button
-            type="button"
-            class="pill-btn"
-            [class.selected]="arrowRouting() === 'straight'"
-            (click)="applyArrowRouting('straight')"
-            [title]="i18n.currentLang() === 'es' ? 'Línea recta' : 'Straight'"
-          >╱</button>
-          <button
-            type="button"
-            class="pill-btn"
-            [class.selected]="arrowRouting() === 'curved'"
-            (click)="applyArrowRouting('curved')"
-            [title]="i18n.currentLang() === 'es' ? 'Curva (Mapa mental)' : 'Curved (Mind Map)'"
-          >∿</button>
-          <button
-            type="button"
-            class="pill-btn"
-            [class.selected]="arrowRouting() === 'elbow'"
-            (click)="applyArrowRouting('elbow')"
-            [title]="i18n.currentLang() === 'es' ? 'Codo ortogonal (Árbol / Flujo)' : 'Elbow (Tree / Flowchart)'"
-          >┐</button>
-        </div>
-      </div>
-
-      <div class="inspector-section">
-        <span class="inspector-label">{{ i18n.currentLang() === 'es' ? 'Texto' : 'Font' }}</span>
-        <div class="pill-row">
-          @for (fs of fontSizes; track fs) {
+              [class.selected]="arrowRouting() === 'straight'"
+              (click)="applyArrowRouting('straight')"
+              [title]="i18n.currentLang() === 'es' ? 'Línea recta' : 'Straight'"
+            >╱</button>
             <button
               type="button"
-              class="pill-btn text-xs"
-              [class.selected]="fontSize() === fs"
-              (click)="applyFontSize(fs)"
-            >{{ fs }}</button>
-          }
+              class="pill-btn"
+              [class.selected]="arrowRouting() === 'curved'"
+              (click)="applyArrowRouting('curved')"
+              [title]="i18n.currentLang() === 'es' ? 'Curva (Mapa mental)' : 'Curved (Mind Map)'"
+            >∿</button>
+            <button
+              type="button"
+              class="pill-btn"
+              [class.selected]="arrowRouting() === 'elbow'"
+              (click)="applyArrowRouting('elbow')"
+              [title]="i18n.currentLang() === 'es' ? 'Codo ortogonal (Árbol / Flujo)' : 'Elbow (Tree / Flowchart)'"
+            >┐</button>
+          </div>
         </div>
-      </div>
+
+        <div class="inspector-section">
+          <span class="inspector-label">{{ i18n.currentLang() === 'es' ? 'Texto' : 'Font' }}</span>
+          <div class="pill-row">
+            @for (fs of fontSizes; track fs) {
+              <button
+                type="button"
+                class="pill-btn text-xs"
+                [class.selected]="fontSize() === fs"
+                (click)="applyFontSize(fs)"
+              >{{ fs }}</button>
+            }
+          </div>
+        </div>
+      }
 
       <div class="inspector-section">
         <div class="inspector-row-between">

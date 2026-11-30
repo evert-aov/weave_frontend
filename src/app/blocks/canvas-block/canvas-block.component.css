@@ -1,4 +1,4 @@
-.excalidraw-block-container {
+.canvas-block-container {
   width: 100%;
   position: relative;
   border-radius: 10px;
@@ -9,7 +9,7 @@
   margin: 10px 0;
   transition: border-color 0.15s ease;
 }
-.excalidraw-block-container.reading-mode {
+.canvas-block-container.reading-mode {
   box-shadow: none;
   margin: 6px 0;
 }
@@ -33,81 +33,9 @@
   align-items: center;
   gap: 8px;
 }
-.badge-icon {
-  font-size: 13px;
-}
 .badge-title {
   font-weight: 600;
   color: var(--text);
-}
-.badge-subtitle {
-  color: var(--muted);
-  font-size: 10.5px;
-}
-.canvas-zoom-controls {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.zoom-action-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  color: var(--text);
-  font-size: 11px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.12s ease;
-}
-.zoom-action-btn:hover {
-  background: var(--soft);
-  color: var(--accent);
-  border-color: var(--accent);
-}
-.zoom-action-btn:active {
-  transform: scale(0.95);
-}
-.zoom-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 5px;
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.12s ease;
-}
-.zoom-btn:hover {
-  background: var(--soft);
-  color: var(--text);
-}
-.zoom-btn:active {
-  transform: scale(0.92);
-}
-.zoom-display-btn {
-  padding: 2px 7px;
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text);
-  font-size: 10.5px;
-  font-weight: 600;
-  font-family: 'JetBrains Mono', monospace;
-  cursor: pointer;
-  border-radius: 5px;
-  transition: background 0.12s ease;
-}
-.zoom-display-btn:hover {
-  background: var(--soft);
-  color: var(--accent);
 }
 .canvas-mount-wrapper {
   position: relative;
@@ -117,25 +45,13 @@
   overflow: hidden;
   transition: height 0.18s ease;
 }
-.excalidraw-block-container.reading-mode .canvas-mount-wrapper {
+.canvas-block-container.reading-mode .canvas-mount-wrapper {
   height: 520px;
 }
-.excalidraw-mount-point {
+.canvas-mount-point {
   width: 100%;
   height: 100%;
   position: absolute;
   top: 0;
   left: 0;
-}
-::ng-deep .excalidraw {
-  height: 100% !important;
-  width: 100% !important;
-}
-/* Modo Lectura: Ocultar barra de herramientas de dibujo y controles redundantes */
-::ng-deep .excalidraw-block-container.reading-mode .App-toolbar,
-::ng-deep .excalidraw-block-container.reading-mode .layer-ui__wrapper .zen-mode-transition,
-::ng-deep .excalidraw-block-container.reading-mode .App-bottom-bar,
-::ng-deep .excalidraw-block-container.reading-mode .help-icon,
-::ng-deep .excalidraw-block-container.reading-mode .dropdown-menu-button {
-  display: none !important;
 }

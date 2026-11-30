@@ -47,10 +47,19 @@ describe('AI attachments',()=>{
   const docx=zipSync({'word/document.xml':strToU8('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Documento adjunto</w:t></w:r></w:p></w:body></w:document>')});
   const document=await readAiAttachment({name:'a.docx',size:docx.length,arrayBuffer:async()=>docx.buffer} as File);
   expect(document.text).toBe('Documento adjunto');
-  const ExcelJS=(await import('exceljs')).default,book=new ExcelJS.Workbook();
-  const sheet=book.addWorksheet('Ventas');sheet.getCell('A1').value='Importe';sheet.getCell('A2').value={formula:'SUM(B1:B2)',result:120};
-  const bytes=await book.xlsx.writeBuffer();
-  const xlsx=await readAiAttachment({name:'a.xlsx',size:bytes.byteLength,arrayBuffer:async()=>bytes} as File);
+  const { writeXlsx } = await import('../../editor/pure-sheet-editor/services/xlsx-ooxml-workbook');
+  const bytes = await writeXlsx([
+    {
+      id: 's1',
+      name: 'Ventas',
+      type: 'grid',
+      data: {
+        A1: { raw: 'Importe' },
+        A2: { raw: '=SUM(B1:B2)' },
+      },
+    },
+  ]);
+  const xlsx=await readAiAttachment({name:'a.xlsx',size:bytes.byteLength,arrayBuffer:async()=>bytes.buffer as ArrayBuffer} as File);
   expect(xlsx.text).toContain('[Hoja: Ventas]');expect(xlsx.text).toContain('=SUM(B1:B2)');
  });
 

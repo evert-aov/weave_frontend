@@ -89,20 +89,31 @@ export async function readAiAttachment(file: File): Promise<AiAttachment> {
     if (doc.querySelector('parsererror')) throw Error('No se pudo leer el documento Word.');
     text = Array.from(doc.getElementsByTagName('w:p')).map((p) => Array.from(p.getElementsByTagName('w:t')).map((n) => n.textContent).join('')).join('\n');
   } else if (extension === 'xlsx') {
-    const { unzipSync } = await import('fflate');
-    let expanded = 0;
-    unzipSync(bytes, { filter: (entry) => { expanded += entry.originalSize; if (expanded > 32 * 1024 * 1024) throw Error('El libro es demasiado grande para adjuntarlo.'); return false; } });
-    const ExcelJS = (await import('exceljs')).default;
-    const book = new ExcelJS.Workbook();
-    await book.xlsx.load(bytes.buffer as ArrayBuffer);
-    for (const sheet of book.worksheets) {
+    const [{ readXlsx }, { parseCellId }] = await Promise.all([
+      import('../../editor/pure-sheet-editor/services/xlsx-ooxml-workbook'),
+      import('../../editor/pure-sheet-editor/services/formula-engine.service'),
+    ]);
+    const sheets = await readXlsx(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
+    for (const sheet of sheets) {
       text += `\n[Hoja: ${sheet.name}]\n`;
-      sheet.eachRow((row, index) => {
-        if (text.length > MAX_ATTACHMENT_TEXT) return;
-        const cells: string[] = [];
-        row.eachCell((cell, col) => { cells.push(`${col}:${cell.formula ? '=' + cell.formula : cell.text}`); });
-        text += `${index}\t${cells.join('\t')}\n`;
-      });
+      const rows = new Map<number, Array<{ col: number; val: string }>>();
+      for (const [address, cell] of Object.entries(sheet.data)) {
+        const val = cell.raw ?? '';
+        if (!val) continue;
+        const pos = parseCellId(address);
+        if (!pos) continue;
+        const list = rows.get(pos.row + 1) || [];
+        list.push({ col: pos.col + 1, val });
+        rows.set(pos.row + 1, list);
+      }
+      for (const rowIndex of Array.from(rows.keys()).sort((a, b) => a - b)) {
+        if (text.length > MAX_ATTACHMENT_TEXT) break;
+        const cells = rows
+          .get(rowIndex)!
+          .sort((a, b) => a.col - b.col)
+          .map(c => `${c.col}:${c.val}`);
+        text += `${rowIndex}\t${cells.join('\t')}\n`;
+      }
     }
   } else if (['txt', 'md', 'csv', 'json', 'tsv'].includes(extension || '')) {
     text = new TextDecoder().decode(bytes);
