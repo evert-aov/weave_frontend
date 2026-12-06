@@ -1,0 +1,47 @@
+<div class="kg-backdrop" (click)="close.emit()">
+  <div class="kg-dialog" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+    <header class="kg-header">
+      <div class="kg-title">
+        <app-icon name="network" [size]="16"></app-icon>
+        <h3>{{ i18n.t('graph.title') }}</h3>
+        <span class="kg-count">{{ simNodes().length }} · {{ edges().length }}</span>
+      </div>
+      <div class="kg-controls">
+        <button type="button" class="kg-btn" (click)="zoom.set(1); pan.set({ x: 0, y: 0 }); draw()">
+          100%
+        </button>
+        <button type="button" class="kg-close" (click)="close.emit()">
+          <app-icon name="close" [size]="14"></app-icon>
+        </button>
+      </div>
+    </header>
+
+    <div class="kg-body">
+      @if (isLoading()) {
+        <p class="kg-empty">{{ i18n.t('loading.editor') }}</p>
+      } @else if (simNodes().length === 0) {
+        <p class="kg-empty">{{ i18n.t('graph.empty') }}</p>
+      } @else {
+        <canvas
+          #graphCanvas
+          width="860"
+          height="520"
+          class="kg-canvas"
+          (wheel)="onCanvasWheel($event)"
+          (mousedown)="onCanvasMouseDown($event)"
+          (mousemove)="onCanvasMouseMove($event)"
+          (mouseup)="onCanvasMouseUp($event)"
+        ></canvas>
+      }
+    </div>
+
+    <footer class="kg-legend">
+      <span><i style="background:#2563eb"></i> Bloques</span>
+      <span><i style="background:#0ea5e9"></i> Word</span>
+      <span><i style="background:#10b981"></i> Excel</span>
+      <span><i style="background:#8b5cf6"></i> LaTeX</span>
+      <span><i style="background:#f59e0b"></i> Canvas</span>
+      <span><i style="background:#ec4899"></i> Slides</span>
+    </footer>
+  </div>
+</div>

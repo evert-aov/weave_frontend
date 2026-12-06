@@ -27,7 +27,9 @@ import { SheetBlockComponent } from '../../blocks/sheet-block/sheet-block.compon
 import { CodeBlockComponent } from '../../blocks/code-block/code-block.component';
 import { MermaidBlockComponent } from '../../blocks/mermaid-block/mermaid-block.component';
 import { FileBlockComponent } from '../../blocks/file-block/file-block.component';
+import { LiveEmbedBlockComponent } from '../../blocks/live-embed-block/live-embed-block.component';
 import { BlockType } from '../../core/models/block.model';
+import type { NoteSummary } from '../../core/models/note.model';
 import { LazyLoadStateComponent } from '../../shared/components/lazy-load-state/lazy-load-state.component';
 import { WorkspaceActionsService } from '../../core/services/workspace-actions.service';
 
@@ -61,6 +63,7 @@ import { PureSlideEditorComponent } from '../pure-slide-editor/pure-slide-editor
     CodeBlockComponent,
     MermaidBlockComponent,
     FileBlockComponent,
+    LiveEmbedBlockComponent,
     LazyLoadStateComponent,
     PureLatexEditorComponent,
     PureSheetEditorComponent,
@@ -78,11 +81,20 @@ export class DocumentEditorComponent {
 
   private readonly aiDocuments = inject(AiDocumentService);
   readonly wordSessions = signal<Note[]>([]);
+  readonly backlinks = signal<NoteSummary[]>([]);
   constructor() {
     effect(() => {
       const current = this.notesService.currentNote();
       const openIds = new Set(this.notesService.openTabs().map(tab => tab.noteId));
       this.wordSessions.update(previous => retainWordSessions(previous, current, openIds));
+      if (current?._id && (!current.docType || current.docType === 'block')) {
+        this.notesService.getBacklinks(current._id).subscribe({
+          next: (rows) => this.backlinks.set(rows),
+          error: () => this.backlinks.set([]),
+        });
+      } else {
+        this.backlinks.set([]);
+      }
     });
     inject(DestroyRef).onDestroy(this.aiDocuments.register({
       owner: () => { const note = this.notesService.currentNote(); return note && (!note.docType || note.docType === 'block') ? note._id : undefined; },
@@ -103,6 +115,44 @@ export class DocumentEditorComponent {
   readonly insertAfterIndex = signal<number | null>(null);
   readonly isBottomSlash = signal<boolean>(false);
   readonly activeBlockIndex = signal<number | null>(null);
+  readonly newTagText = signal<string>('');
+  readonly showTagInput = signal<boolean>(false);
+
+  toggleFavorite(): void {
+    const id = this.notesService.currentNote()?._id;
+    if (id) this.notesService.toggleFavorite(id).subscribe();
+  }
+
+  onStatusChange(status: string): void {
+    const id = this.notesService.currentNote()?._id;
+    if (id && (status === 'draft' || status === 'review' || status === 'final')) {
+      this.notesService.setStatus(id, status).subscribe();
+    }
+  }
+
+  addTag(): void {
+    const tag = this.newTagText().trim().replace(/^#+/, '');
+    const note = this.notesService.currentNote();
+    if (!tag || !note) {
+      this.showTagInput.set(false);
+      this.newTagText.set('');
+      return;
+    }
+    const existing = note.tags ?? [];
+    if (!existing.includes(tag)) {
+      this.notesService.updateMeta({ tags: [...existing, tag] });
+    }
+    this.newTagText.set('');
+    this.showTagInput.set(false);
+  }
+
+  removeTag(tag: string): void {
+    const note = this.notesService.currentNote();
+    if (!note) return;
+    this.notesService.updateMeta({
+      tags: (note.tags ?? []).filter((t) => t !== tag),
+    });
+  }
 
   // Estados reactivos de arrastrar y soltar (Drag and Drop)
   readonly draggedBlockIndex = signal<number | null>(null);

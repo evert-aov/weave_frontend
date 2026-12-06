@@ -1,0 +1,53 @@
+<div class="diff-modal-backdrop" (click)="discard.emit()" role="dialog" aria-modal="true" [attr.aria-label]="i18n.t('ai.diff_title')">
+  <div class="diff-modal-panel" (click)="$event.stopPropagation()">
+    <header class="diff-modal-header">
+      <div class="diff-modal-title-wrap">
+        <app-icon name="pen" [size]="18"></app-icon>
+        <div>
+          <h2>{{ i18n.t('ai.diff_title') }}</h2>
+          <p class="diff-modal-subtitle">{{ review.docTitle }} — {{ review.edits.length }} cambio(s)</p>
+        </div>
+      </div>
+      <button type="button" class="diff-close-btn" (click)="discard.emit()" [attr.aria-label]="i18n.t('ai.diff_discard')">
+        <app-icon name="close" [size]="17"></app-icon>
+      </button>
+    </header>
+
+    <div class="diff-modal-toolbar">
+      <button type="button" class="diff-toolbar-btn" (click)="toggleSelectAll()">
+        <app-icon name="check" [size]="14"></app-icon>
+        <span>{{ i18n.t('ai.diff_select_all') }} ({{ selectedCount() }}/{{ review.edits.length }})</span>
+      </button>
+    </div>
+
+    <div class="diff-edits-list">
+      @for (edit of review.edits; track $index) {
+        <section class="diff-edit-card" [class.unselected]="!isSelected($index)">
+          <label class="diff-edit-card-header">
+            <input type="checkbox" [checked]="isSelected($index)" (change)="toggleEdit($index)" />
+            <app-icon name="file-text" [size]="14"></app-icon>
+            <code class="diff-target-id">{{ edit.target }}</code>
+          </label>
+          <div class="diff-lines">
+            @for (line of diffLinesFor($index); track $index) {
+              <div class="diff-line" [class.removed]="line.type === 'removed'" [class.added]="line.type === 'added'" [class.context]="line.type === 'context'">
+                <span class="diff-gutter">{{ line.type === 'removed' ? '−' : line.type === 'added' ? '+' : ' ' }}</span>
+                <pre class="diff-code">{{ line.text || ' ' }}</pre>
+              </div>
+            }
+          </div>
+        </section>
+      }
+    </div>
+
+    <footer class="diff-modal-footer">
+      <button type="button" class="diff-btn secondary" (click)="discard.emit()">
+        {{ i18n.t('ai.diff_discard') }}
+      </button>
+      <button type="button" class="diff-btn primary" [disabled]="selectedCount() === 0" (click)="confirmApply()">
+        <app-icon name="check" [size]="15"></app-icon>
+        <span>{{ i18n.t('ai.diff_apply') }} ({{ selectedCount() }})</span>
+      </button>
+    </footer>
+  </div>
+</div>

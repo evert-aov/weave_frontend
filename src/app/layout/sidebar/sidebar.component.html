@@ -43,6 +43,15 @@
       @if (searchQuery) {
         <button type="button" class="clear-search" (click)="searchQuery = ''">×</button>
       }
+      <button
+        type="button"
+        class="palette-trigger-btn"
+        (click)="layout.commandPaletteOpen.set(true)"
+        [title]="i18n.t('nav.command_palette')"
+        [attr.aria-label]="i18n.t('nav.command_palette')"
+      >
+        <app-icon name="command" [size]="12"></app-icon>
+      </button>
     </div>
     <button type="button" class="new-document-btn" (click)="createNoteInActiveSpace()">
       <app-icon name="plus" [size]="16"></app-icon>
@@ -50,11 +59,11 @@
     </button>
   }
 
-  <!-- Navegación primaria: Todas las notas -->
+  <!-- Navegación primaria: Todas las notas, Favoritos, Papelera -->
   <nav class="nav-primary">
     <button
       type="button"
-      [class.active]="!notesService.activeSpace() || notesService.activeSpace() === 'all'"
+      [class.active]="layout.sidebarViewMode() === 'all' && (!notesService.activeSpace() || notesService.activeSpace() === 'all')"
       (click)="showAllNotes()"
       [title]="i18n.t('nav.all_documents')"
     >
@@ -64,11 +73,134 @@
         <small class="count-badge">{{ totalNotesCount() }}</small>
       }
     </button>
+    <button
+      type="button"
+      [class.active]="layout.sidebarViewMode() === 'favorites'"
+      (click)="showFavorites()"
+      [title]="i18n.t('nav.favorites')"
+    >
+      <app-icon name="star" [size]="15"></app-icon>
+      @if (!notesService.isSidebarCollapsed()) {
+        <span>{{ i18n.t('nav.favorites') }}</span>
+        <small class="count-badge">{{ favoritesCount() }}</small>
+      }
+    </button>
+    <button
+      type="button"
+      [class.active]="layout.sidebarViewMode() === 'trash'"
+      (click)="showTrash()"
+      [title]="i18n.t('nav.trash')"
+    >
+      <app-icon name="trash" [size]="15"></app-icon>
+      @if (!notesService.isSidebarCollapsed()) {
+        <span>{{ i18n.t('nav.trash') }}</span>
+        @if (notesService.trashList().length > 0) {
+          <small class="count-badge">{{ notesService.trashList().length }}</small>
+        }
+      }
+    </button>
+    <button
+      type="button"
+      [class.active]="layout.knowledgeGraphOpen()"
+      (click)="layout.knowledgeGraphOpen.set(true)"
+      [title]="i18n.t('graph.title')"
+    >
+      <app-icon name="network" [size]="15"></app-icon>
+      @if (!notesService.isSidebarCollapsed()) {
+        <span>{{ i18n.t('graph.open') }}</span>
+      }
+    </button>
+    <button
+      type="button"
+      [class.active]="layout.bibliographyOpen()"
+      (click)="layout.bibliographyOpen.set(true)"
+      [title]="i18n.t('bib.title')"
+    >
+      <app-icon name="book" [size]="15"></app-icon>
+      @if (!notesService.isSidebarCollapsed()) {
+        <span>{{ i18n.t('bib.open') }}</span>
+      }
+    </button>
   </nav>
 
-  <!-- Sección de Espacios / Jerarquía de Directorios -->
+  <!-- Sección de Papelera o Espacios / Jerarquía de Directorios -->
   @if (!notesService.isSidebarCollapsed()) {
+    @if (layout.sidebarViewMode() === 'trash') {
+      <section class="sidebar-section" aria-labelledby="trash-heading">
+        <div class="section-label">
+          <span id="trash-heading">{{ i18n.t('nav.trash') }}</span>
+          @if (notesService.trashList().length > 0) {
+            <button
+              type="button"
+              (click)="emptyTrash()"
+              [title]="i18n.t('nav.trash_empty')"
+              [attr.aria-label]="i18n.t('nav.trash_empty')"
+            >
+              <app-icon name="trash" [size]="13"></app-icon>
+            </button>
+          }
+        </div>
+        <div class="trash-list">
+          @for (item of notesService.trashList(); track item._id) {
+            <div class="trash-row">
+              <div class="trash-info">
+                <app-icon [name]="getNoteIcon(item.docType)" [size]="13"></app-icon>
+                <span class="trash-title">{{ item.title || 'Untitled' }}</span>
+              </div>
+              <div class="trash-actions">
+                <button
+                  type="button"
+                  (click)="restoreFromTrash(item._id)"
+                  [title]="i18n.t('nav.trash_restore')"
+                >
+                  <app-icon name="rotate-ccw" [size]="13"></app-icon>
+                </button>
+                <button
+                  type="button"
+                  class="danger"
+                  (click)="permanentlyDeleteFromTrash(item)"
+                  [title]="i18n.t('nav.trash_delete_permanent')"
+                >
+                  <app-icon name="close" [size]="13"></app-icon>
+                </button>
+              </div>
+            </div>
+          } @empty {
+            <div class="empty-space-hint">
+              <small>{{ i18n.t('nav.trash_empty_state') }}</small>
+            </div>
+          }
+        </div>
+      </section>
+    } @else {
     <section class="sidebar-section" aria-labelledby="spaces-heading">
+      <!-- Filtros compactos por estado y etiqueta -->
+      <div class="sidebar-filters">
+        <select
+          class="sidebar-filter-select"
+          [ngModel]="statusFilter()"
+          (ngModelChange)="statusFilter.set($event)"
+          [attr.aria-label]="i18n.t('status.all')"
+        >
+          <option value="all">{{ i18n.t('status.all') }}</option>
+          <option value="draft">{{ i18n.t('status.draft') }}</option>
+          <option value="review">{{ i18n.t('status.review') }}</option>
+          <option value="final">{{ i18n.t('status.final') }}</option>
+        </select>
+        @if (availableTags().length > 0) {
+          <select
+            class="sidebar-filter-select"
+            [ngModel]="tagFilter()"
+            (ngModelChange)="tagFilter.set($event)"
+          >
+            <option value="">#{{ i18n.currentLang() === 'es' ? 'Etiquetas' : 'Tags' }}</option>
+            @for (tag of availableTags(); track tag) {
+              <option [value]="tag">#{{ tag }}</option>
+            }
+          </select>
+        }
+      </div>
+
       <div class="section-label">
         <span id="spaces-heading">{{ i18n.t('nav.spaces') }}</span>
         <button
@@ -106,6 +238,7 @@
         }
       </div>
     </section>
+    }
   }
 
   <!-- Plantilla recursiva para renderizar cada carpeta y sus subdirectorios/notas -->
@@ -185,6 +318,12 @@
               >
                 <app-icon [name]="getNoteIcon(note.docType)" [size]="13" [ngClass]="note.docType || 'block'"></app-icon>
                 <span class="note-tree-title">{{ note.title || 'Untitled' }}</span>
+                @if (note.isFavorite) {
+                  <app-icon name="star" [size]="11" class="note-fav-icon"></app-icon>
+                }
+                @if (note.status && note.status !== 'draft') {
+                  <span class="note-status-dot" [ngClass]="note.status" [title]="i18n.t('status.' + note.status)"></span>
+                }
               </button>
 
               <app-sidebar-item-actions
@@ -319,10 +458,13 @@
             <span class="user-menu-email">{{ authService.currentUser()?.email || '' }}</span>
           </div>
           <div class="user-menu-divider"></div>
-          <button type="button" class="user-menu-item logout-item" (click)="logout()">
+          <button type="button" class="user-menu-item logout-item" [disabled]="loggingOut()" (click)="logout()">
             <app-icon name="close" [size]="13"></app-icon>
             <span>{{ i18n.t('nav.logout') }}</span>
           </button>
+          @if (logoutFailed()) {
+            <p role="alert">{{ i18n.currentLang() === 'es' ? 'No se pudo cerrar la sesión. Inténtalo de nuevo.' : 'Sign-out failed. Please try again.' }}</p>
+          }
         </div>
       }
     </div>

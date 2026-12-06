@@ -29,6 +29,24 @@ export interface GeneratedAiImage {
   data: string;
 }
 
+export interface RagChunkHit {
+  noteId: string;
+  title: string;
+  docType: string;
+  space: string;
+  snippet: string;
+  score: number;
+}
+
+export interface RagIndexResult {
+  indexedDocuments: number;
+  indexedChunks: number;
+}
+
+export interface RagQueryResult {
+  hits: RagChunkHit[];
+}
+
 export interface AiChatMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -36,6 +54,7 @@ export interface AiChatMessage {
   timestamp: Date;
   error?: boolean;
   images?: GeneratedAiImage[];
+  citations?: RagChunkHit[];
 }
 
 export interface DocumentContextPayload {

@@ -7,6 +7,7 @@ import { ExportFormat, ExportOptions, ExportStrategy } from '../models/export.mo
 import { PdfExportStrategy } from './pdf-export.strategy';
 import { MarkdownExportStrategy } from './markdown-export.strategy';
 import { HtmlExportStrategy } from './html-export.strategy';
+import { JsonExportStrategy } from './json-export.strategy';
 
 /**
  * Servicio Central de Exportación de Documentos de Weave.
@@ -21,6 +22,7 @@ export class ExportService {
   private readonly pdfStrategy = inject(PdfExportStrategy);
   private readonly markdownStrategy = inject(MarkdownExportStrategy);
   private readonly htmlStrategy = inject(HtmlExportStrategy);
+  private readonly jsonStrategy = inject(JsonExportStrategy);
 
   private readonly strategies = new Map<ExportFormat, ExportStrategy>();
 
@@ -28,6 +30,7 @@ export class ExportService {
     this.registerStrategy(this.pdfStrategy);
     this.registerStrategy(this.markdownStrategy);
     this.registerStrategy(this.htmlStrategy);
+    this.registerStrategy(this.jsonStrategy);
   }
 
   /**

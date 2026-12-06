@@ -39,7 +39,7 @@
       <div
         class="tab-item"
         [class.active]="notesService.currentNote()?._id === tab.noteId"
-        (click)="onTabClick(tab)"
+        (click)="onTabClick(tab, $event)"
         (auxclick)="onAuxClick(tab, $event)"
         [title]="tab.title || (i18n.currentLang() === 'es' ? 'Nueva pestaña' : 'New tab')"
       >
@@ -75,8 +75,69 @@
     </div>
   </div>
 
-  <!-- Grupo de Acciones / Recuadros: Save, IA, Export, Settings, Delete -->
+  <!-- Grupo de Acciones / Recuadros: Offline, Search, Split, Save, IA, Export, Settings, Delete -->
   <div class="header-action-boxes">
+    @if (!offlineSync.isOnline() || offlineSync.pendingCount() > 0) {
+      <span
+        class="offline-pill"
+        [title]="offlineSync.isSyncing()
+          ? i18n.t('offline.syncing')
+          : i18n.t('offline.banner', { count: offlineSync.pendingCount() })"
+      >
+        <app-icon name="wifi-off" [size]="12"></app-icon>
+        <span>{{ offlineSync.pendingCount() }}</span>
+      </span>
+    }
+
+    <button
+      type="button"
+      class="action-box"
+      (click)="layout.commandPaletteOpen.set(true)"
+      [title]="i18n.t('nav.command_palette')"
+      [attr.aria-label]="i18n.t('nav.command_palette')"
+    >
+      <app-icon name="search" [size]="13"></app-icon>
+      <span class="box-label">Ctrl+K</span>
+    </button>
+
+    <button
+      type="button"
+      class="action-box"
+      [class.active]="layout.commentsDrawerOpen()"
+      [disabled]="!notesService.currentNote()"
+      (click)="layout.commentsDrawerOpen.set(!layout.commentsDrawerOpen())"
+      [title]="i18n.t('comments.title')"
+      [attr.aria-label]="i18n.t('comments.title')"
+    >
+      <app-icon name="comment" [size]="13"></app-icon>
+      <span class="box-label">{{ i18n.t('comments.open') }}</span>
+    </button>
+
+    <button
+      type="button"
+      class="action-box"
+      [class.active]="layout.shareModalOpen()"
+      [disabled]="!notesService.currentNote()"
+      (click)="layout.shareModalOpen.set(true)"
+      [title]="i18n.t('share.title')"
+      [attr.aria-label]="i18n.t('share.title')"
+    >
+      <app-icon name="share" [size]="13"></app-icon>
+      <span class="box-label">{{ i18n.t('share.button') }}</span>
+    </button>
+
+    <button
+      type="button"
+      class="action-box"
+      [class.active]="splitView.isOpen()"
+      (click)="splitView.toggleSplit()"
+      [title]="i18n.t('split.toggle')"
+      [attr.aria-label]="i18n.t('split.toggle')"
+    >
+      <app-icon name="columns" [size]="13"></app-icon>
+      <span class="box-label">Split</span>
+    </button>
+
     <!-- 1. Save (al inicio antes de la IA) -->
     <button
       type="button"
@@ -158,6 +219,53 @@
             <span>{{ isCopiedLink() ? (i18n.currentLang() === 'es' ? '¡Enlace copiado!' : 'Link copied!') : (i18n.currentLang() === 'es' ? 'Copiar enlace' : 'Copy link') }}</span>
           </button>
 
+          @if (notesService.currentNote(); as activeDoc) {
+            <button type="button" class="settings-item" (click)="openVersionHistory()">
+              <app-icon name="history" [size]="14"></app-icon>
+              <span>{{ i18n.t('versions.title') }}</span>
+            </button>
+
+            <button type="button" class="settings-item" (click)="openBacklinksNotice()">
+              <app-icon name="link" [size]="14"></app-icon>
+              <span>{{ i18n.t('backlinks.title') }}</span>
+            </button>
+
+            @if (activeDoc.docType === 'doc') {
+              <button type="button" class="settings-item" (click)="syncLiveTablesInWord()">
+                <app-icon name="refresh" [size]="14"></app-icon>
+                <span>{{ i18n.t('live_embed.sync') }}</span>
+              </button>
+            }
+
+            <button type="button" class="settings-item" (click)="toggleFavoriteCurrent()">
+              <app-icon name="star" [size]="14"></app-icon>
+              <span>{{ activeDoc.isFavorite ? i18n.t('nav.remove_favorite') : i18n.t('nav.add_favorite') }}</span>
+            </button>
+
+            <div class="settings-status-row">
+              @for (st of ['draft', 'review', 'final']; track st) {
+                <button
+                  type="button"
+                  class="status-pill-btn"
+                  [class.active]="(activeDoc.status || 'draft') === st"
+                  (click)="setCurrentStatus($any(st))"
+                >{{ i18n.t('status.' + st) }}</button>
+              }
+            </div>
+          }
+
+          <div class="settings-divider"></div>
+
+          <button type="button" class="settings-item" (click)="exportWorkspaceBackup()">
+            <app-icon name="archive" [size]="14"></app-icon>
+            <span>{{ i18n.t('backup.export') }}</span>
+          </button>
+
+          <button type="button" class="settings-item" (click)="triggerImportBackup()">
+            <app-icon name="upload" [size]="14"></app-icon>
+            <span>{{ i18n.t('backup.import') }}</span>
+          </button>
+
           <!-- Pantalla completa -->
           <button type="button" class="settings-item" (click)="toggleFullscreen()">
             <app-icon [name]="isFullscreen() ? 'minimize' : 'maximize'" [size]="14"></app-icon>
@@ -204,3 +312,26 @@
     <app-lazy-load-state [failed]="true"></app-lazy-load-state>
   }
 }
+
+<!-- Modal de historial de versiones -->
+@if (layout.versionHistoryOpen() && notesService.currentNote(); as current) {
+  @defer (on immediate) {
+    <app-version-history-modal
+      [note]="current"
+      (close)="layout.versionHistoryOpen.set(false)"
+      (restored)="layout.versionHistoryOpen.set(false)"
+    ></app-version-history-modal>
+  } @loading (after 100ms) {
+    <app-lazy-load-state></app-lazy-load-state>
+  } @error {
+    <app-lazy-load-state [failed]="true"></app-lazy-load-state>
+  }
+}
+
+<input
+  #backupFileInput
+  type="file"
+  accept=".json,application/json"
+  style="display: none"
+  (change)="onBackupFileSelected($event)"
+/>

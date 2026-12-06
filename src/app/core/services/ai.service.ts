@@ -13,7 +13,11 @@ import {
   AiChatRequest,
   AiChatResponse,
   DocumentContextPayload,
+  DocumentEdit,
   AiHistoryPage,
+  RagChunkHit,
+  RagIndexResult,
+  RagQueryResult,
   StoredAiMessage,
 } from '../models/ai.model';
 import { environment } from '../../../environments/environment';
@@ -22,7 +26,16 @@ const STORAGE_KEY_OPEN = 'weave_ai_sidebar_open';
 const STORAGE_KEY_INCLUDE_DOC = 'weave_ai_include_doc';
 const STORAGE_KEY_PIN_ATTACHMENTS = 'weave_ai_pin_attachments';
 const STORAGE_KEY_WORKSPACE_INDEX = 'weave_ai_workspace_index';
+const STORAGE_KEY_DIFF_REVIEW = 'weave_ai_diff_review';
+const STORAGE_KEY_RAG_MODE = 'weave_ai_rag_mode';
 const MAX_CHAT_ATTACHMENTS = 10;
+
+export interface PendingAiEditReview {
+  snapshot: EditSnapshot;
+  edits: DocumentEdit[];
+  docTitle: string;
+  reply: string;
+}
 
 @Injectable({
   providedIn: 'root',
@@ -52,6 +65,20 @@ export class AiService {
   readonly includeWorkspaceIndex = signal<boolean>(
     this.readPreference(STORAGE_KEY_WORKSPACE_INDEX, true)
   );
+
+  // Visual diff preview antes de aplicar cambios propuestos por IA
+  readonly reviewBeforeApply = signal<boolean>(
+    this.readPreference(STORAGE_KEY_DIFF_REVIEW, false)
+  );
+
+  // Modo RAG semántico por espacio (consulta fragmentos relevantes del espacio en MongoDB IA)
+  readonly ragSpaceMode = signal<boolean>(
+    this.readPreference(STORAGE_KEY_RAG_MODE, false)
+  );
+
+  readonly isIndexingRag = signal<boolean>(false);
+  readonly ragStatus = signal<string>('');
+  readonly pendingEditReview = signal<PendingAiEditReview | null>(null);
 
   // Estado de generación en curso
   readonly isGenerating = signal<boolean>(false);
@@ -218,6 +245,63 @@ export class AiService {
     const next = !this.includeWorkspaceIndex();
     this.includeWorkspaceIndex.set(next);
     this.savePreference(STORAGE_KEY_WORKSPACE_INDEX, next);
+  }
+
+  toggleReviewBeforeApply(): void {
+    const next = !this.reviewBeforeApply();
+    this.reviewBeforeApply.set(next);
+    this.savePreference(STORAGE_KEY_DIFF_REVIEW, next);
+  }
+
+  toggleRagSpaceMode(): void {
+    const next = !this.ragSpaceMode();
+    this.ragSpaceMode.set(next);
+    this.savePreference(STORAGE_KEY_RAG_MODE, next);
+  }
+
+  async indexCurrentSpaceRag(): Promise<RagIndexResult | null> {
+    if (this.isIndexingRag()) return null;
+    this.isIndexingRag.set(true);
+    this.ragStatus.set('');
+    try {
+      const space = this.notesService.activeSpace?.() || 'all';
+      const result = await firstValueFrom(
+        this.http.post<RagIndexResult>(`${this.apiUrl}/rag/index-space`, { space })
+      );
+      this.ragStatus.set(
+        `RAG listo: ${result.indexedDocuments} doc(s), ${result.indexedChunks} fragmento(s).`
+      );
+      return result;
+    } catch {
+      this.ragStatus.set('No se pudo indexar el espacio en RAG.');
+      return null;
+    } finally {
+      this.isIndexingRag.set(false);
+    }
+  }
+
+  applyPendingEdits(selectedIndices?: number[]): void {
+    const pending = this.pendingEditReview();
+    if (!pending) return;
+    const chosen = selectedIndices
+      ? pending.edits.filter((_, idx) => selectedIndices.includes(idx))
+      : pending.edits;
+    if (!chosen.length) {
+      this.discardPendingEdits();
+      return;
+    }
+    try {
+      this.documents.apply(pending.snapshot, chosen);
+      this.editStatus.set(`${chosen.length} cambio(s) aplicado(s). El autoguardado del documento está en curso.`);
+      this.pendingEditReview.set(null);
+    } catch (error) {
+      this.editStatus.set(error instanceof Error ? error.message : 'No se pudieron aplicar los cambios.');
+    }
+  }
+
+  discardPendingEdits(): void {
+    this.pendingEditReview.set(null);
+    this.editStatus.set('Cambios propuestos descartados.');
   }
 
   pinAttachments(items: AiAttachment[]): void {
@@ -484,6 +568,82 @@ export class AiService {
     };
 
     if (editSnapshot?.truncated) this.documentContextTruncated.set(true);
+    if (this.ragSpaceMode()) {
+      void this.dispatchRagEnhancedChat(
+        version,
+        userMsgId,
+        trimmed,
+        effectiveAttachments,
+        requestPayload,
+        docContext,
+        editSnapshot,
+      );
+      return true;
+    }
+    this.dispatchChatRequest(version, userMsgId, requestPayload, docContext, editSnapshot, []);
+    return true;
+  }
+
+  private async dispatchRagEnhancedChat(
+    version: number,
+    userMsgId: string,
+    trimmed: string,
+    effectiveAttachments: AiAttachment[],
+    requestPayload: AiChatRequest,
+    docContext: DocumentContextPayload | undefined,
+    editSnapshot: EditSnapshot | undefined,
+  ): Promise<void> {
+    let ragHits: RagChunkHit[] = [];
+    let finalPayload = requestPayload;
+
+    try {
+      const space = this.notesService.activeSpace?.();
+      const ragRes = await firstValueFrom(
+        this.http.post<RagQueryResult>(`${this.apiUrl}/rag/query`, {
+          query: trimmed.slice(0, 3500),
+          ...(space && space !== 'all' ? { space } : {}),
+          limit: 6,
+        })
+      );
+      ragHits = ragRes?.hits || [];
+      if (ragHits.length) {
+        const ragAttachments: AiAttachment[] = [];
+        const existingNames = new Set(effectiveAttachments.map((a) => a.name));
+        for (const hit of ragHits) {
+          if (effectiveAttachments.length + ragAttachments.length >= MAX_CHAT_ATTACHMENTS) break;
+          const name = `[RAG] ${hit.title} (${hit.space})`.slice(0, 240);
+          if (existingNames.has(name)) continue;
+          existingNames.add(name);
+          ragAttachments.push({
+            name,
+            mimeType: 'text/plain',
+            text: `Documento: ${hit.title} (${hit.docType}, espacio: ${hit.space}, relevancia: ${hit.score})\n${hit.snippet}`,
+          });
+        }
+        const merged = this.mergeUniqueAttachments(effectiveAttachments, ragAttachments);
+        finalPayload = { ...requestPayload, attachments: merged };
+      }
+    } catch {
+      if (version === this.sessionVersion) {
+        this.ragStatus.set('RAG no disponible en este turno; usando contexto estándar.');
+      }
+    }
+
+    if (version !== this.sessionVersion || this.cancelledInFlight) {
+      this.isGenerating.set(false);
+      return;
+    }
+    this.dispatchChatRequest(version, userMsgId, finalPayload, docContext, editSnapshot, ragHits);
+  }
+
+  private dispatchChatRequest(
+    version: number,
+    userMsgId: string,
+    requestPayload: AiChatRequest,
+    docContext: DocumentContextPayload | undefined,
+    editSnapshot: EditSnapshot | undefined,
+    citations: RagChunkHit[],
+  ): void {
     this.chatSubscription = this.http
       .post<AiChatResponse>(`${this.apiUrl}/chat`, requestPayload)
       .pipe(
@@ -491,17 +651,31 @@ export class AiService {
           if (version !== this.sessionVersion) return;
           if (res.model) this.activeModel.set(res.model);
           if (res.edits?.length && editSnapshot) {
-            try {
-              this.documents.apply(editSnapshot, res.edits);
-              this.editStatus.set(`${res.edits.length} cambio(s) aplicado(s). El autoguardado del documento está en curso.`);
-            } catch (error) { this.editStatus.set(error instanceof Error ? error.message : 'No se pudieron aplicar los cambios.'); }
+            if (this.reviewBeforeApply()) {
+              this.pendingEditReview.set({
+                snapshot: editSnapshot,
+                edits: res.edits,
+                docTitle: docContext?.title || 'Documento',
+                reply: res.reply,
+              });
+              this.editStatus.set(`${res.edits.length} cambio(s) listos para revisión visual.`);
+            } else {
+              try {
+                this.documents.apply(editSnapshot, res.edits);
+                this.editStatus.set(`${res.edits.length} cambio(s) aplicado(s). El autoguardado del documento está en curso.`);
+              } catch (error) { this.editStatus.set(error instanceof Error ? error.message : 'No se pudieron aplicar los cambios.'); }
+            }
           } else if (editSnapshot) this.editStatus.set('La respuesta no contiene cambios para aplicar.');
           if (this.conversationsReady()) this.loadConversations();
-          const assistantMsg = res.assistantMessage ? this.toViewMessage(res.assistantMessage) : {
+          const assistantMsg = res.assistantMessage ? {
+            ...this.toViewMessage(res.assistantMessage),
+            ...(citations.length ? { citations } : {}),
+          } : {
             id: `assistant-${Date.now()}-${++this.messageSequence}`,
             role: 'assistant' as const, content: res.reply,
             timestamp: new Date(res.timestamp || Date.now()),
             ...(res.images?.length ? { images: res.images } : {}),
+            ...(citations.length ? { citations } : {}),
           };
           this.messages.update((previous) => [
             ...previous.map((message) => message.id === userMsgId && res.userMessage
@@ -540,7 +714,6 @@ export class AiService {
         })
       )
       .subscribe();
-    return true;
   }
 
   /** Expone diagnósticos de validación del API, que solo incluyen campos y reglas, nunca valores. */

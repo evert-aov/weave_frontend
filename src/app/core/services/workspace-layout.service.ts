@@ -9,6 +9,13 @@ export class WorkspaceLayoutService {
   readonly assistantMaxWidth = 440;
   readonly navigationWidth = signal(this.readWidth('weave_navigation_width', 288, 240, 440));
   readonly assistantWidth = signal(this.readWidth('weave_assistant_width', 336, 300, 440));
+  readonly commandPaletteOpen = signal<boolean>(false);
+  readonly versionHistoryOpen = signal<boolean>(false);
+  readonly knowledgeGraphOpen = signal<boolean>(false);
+  readonly bibliographyOpen = signal<boolean>(false);
+  readonly shareModalOpen = signal<boolean>(false);
+  readonly commentsDrawerOpen = signal<boolean>(false);
+  readonly sidebarViewMode = signal<'all' | 'favorites' | 'trash'>('all');
 
   setNavigationWidth(width: number): void {
     this.saveWidth('weave_navigation_width', this.navigationWidth, width, 240, 440);

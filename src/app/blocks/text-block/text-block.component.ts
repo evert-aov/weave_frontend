@@ -25,6 +25,7 @@ import { handlePaste as pasteTableCells } from '@tiptap/pm/tables';
 import { NotesService } from '../../core/services/notes.service';
 import { AuthService } from '../../core/services/auth.service';
 import { Block } from '../../core/models/block.model';
+import { NoteSummary } from '../../core/models/note.model';
 import { I18nService } from '../../core/services/i18n.service';
 import { IconComponent } from '../../shared/components/icon/icon.component';
 import { clipboardTableHtml } from '../../shared/utils/clipboard-table';
@@ -137,6 +138,10 @@ export class TextBlockComponent implements OnInit, OnDestroy {
   readonly showStylePanel = signal<boolean>(false);
   readonly activeTab = signal<'customize' | 'templates'>('customize');
   readonly selectedElement = signal<StyleTargetElement>('p');
+  readonly wikiMenuOpen = signal<boolean>(false);
+  readonly wikiSuggestions = signal<NoteSummary[]>([]);
+  readonly wikiSelectedIndex = signal<number>(0);
+  private wikiRange: { from: number; to: number } | null = null;
 
   readonly targetElements: StyleTargetElement[] = ['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
 
@@ -249,6 +254,32 @@ export class TextBlockComponent implements OnInit, OnDestroy {
       content: initialContent,
       onTransaction: () => this.editorRevision.update((revision) => revision + 1),
       editorProps: {
+        handleKeyDown: (_view, event) => {
+          if (!this.wikiMenuOpen()) return false;
+          const suggestions = this.wikiSuggestions();
+          if (event.key === 'ArrowDown' && suggestions.length > 0) {
+            event.preventDefault();
+            this.wikiSelectedIndex.update((i) => (i + 1) % suggestions.length);
+            return true;
+          }
+          if (event.key === 'ArrowUp' && suggestions.length > 0) {
+            event.preventDefault();
+            this.wikiSelectedIndex.update((i) => (i - 1 + suggestions.length) % suggestions.length);
+            return true;
+          }
+          if ((event.key === 'Enter' || event.key === 'Tab') && suggestions.length > 0) {
+            event.preventDefault();
+            const chosen = suggestions[this.wikiSelectedIndex()];
+            if (chosen) this.selectWikiSuggestion(chosen);
+            return true;
+          }
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            this.closeWikiMenu();
+            return true;
+          }
+          return false;
+        },
         handleClick: (_view, _position, event) => {
           const target = event.target instanceof Element ? event.target : null;
           const link = target?.closest('a[href]');
@@ -271,6 +302,7 @@ export class TextBlockComponent implements OnInit, OnDestroy {
         },
       },
       onUpdate: () => {
+        this.updateWikiTrigger();
         clearTimeout(this.updateDebounceTimer);
         this.updateDebounceTimer = setTimeout(() => this.flushContent(), 500);
       },
@@ -488,6 +520,68 @@ export class TextBlockComponent implements OnInit, OnDestroy {
     } catch {
       // Ignorar error
     }
+  }
+
+  selectWikiSuggestion(target: NoteSummary): void {
+    const editor = this.editor;
+    const range = this.wikiRange;
+    this.closeWikiMenu();
+    if (!editor || editor.isDestroyed || !editor.isEditable || !range) return;
+    const href = documentHref(target._id);
+    editor
+      .chain()
+      .focus()
+      .deleteRange(range)
+      .insertContent({
+        type: 'text',
+        text: target.title || 'Untitled',
+        marks: [{ type: 'link', attrs: { href, target: null } }],
+      })
+      .unsetMark('link', { extendEmptyMarkRange: false })
+      .run();
+    this.flushContent(true);
+  }
+
+  closeWikiMenu(): void {
+    this.wikiMenuOpen.set(false);
+    this.wikiSuggestions.set([]);
+    this.wikiRange = null;
+  }
+
+  private updateWikiTrigger(): void {
+    const editor = this.editor;
+    if (!editor || !editor.isEditable) {
+      this.closeWikiMenu();
+      return;
+    }
+    const { from, empty, $from } = editor.state.selection;
+    if (!empty) {
+      this.closeWikiMenu();
+      return;
+    }
+    const textBefore = $from.parent.textBetween(0, $from.parentOffset, '\0', '\0');
+    const match = /\[\[([^\]\[\n]{0,40})$/.exec(textBefore);
+    if (!match) {
+      this.closeWikiMenu();
+      return;
+    }
+    const query = match[1].trim().toLowerCase();
+    const currentId = this.notesService.currentNote()?._id;
+    const list = this.notesService
+      .notesList()
+      .filter((n) => n._id !== currentId)
+      .filter(
+        (n) =>
+          !query ||
+          (n.title || '').toLowerCase().includes(query) ||
+          (n.space || '').toLowerCase().includes(query),
+      )
+      .slice(0, 8);
+
+    this.wikiRange = { from: from - match[0].length, to: from };
+    this.wikiSuggestions.set(list);
+    this.wikiSelectedIndex.set(0);
+    this.wikiMenuOpen.set(true);
   }
 
   private saveBlockStyles(): void {

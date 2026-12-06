@@ -66,6 +66,7 @@
                 }
               ],
               "outputHashing": "all",
+              "sourceMap": false,
               "optimization": {
                 "scripts": true,
                 "styles": {
@@ -78,10 +79,31 @@
             "development": {
               "optimization": false,
               "extractLicenses": false,
+              "sourceMap": false,
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.development.ts"
+                }
+              ]
+            },
+            "vercel": {
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.vercel.ts"
+                }
+              ]
+            },
+            "debug": {
+              "optimization": false,
+              "extractLicenses": false,
               "sourceMap": {
                 "scripts": true,
                 "styles": false,
-                "vendor": false
+                "vendor": false,
+                "hidden": true,
+                "sourcesContent": false
               },
               "fileReplacements": [
                 {
@@ -96,8 +118,16 @@
         "serve": {
           "builder": "@angular/build:dev-server",
           "options": {
+            "host": "127.0.0.1",
             "port": 5000,
-            "proxyConfig": "proxy.conf.json"
+            "proxyConfig": "proxy.conf.json",
+            "headers": {
+              "X-Frame-Options": "DENY",
+              "X-Content-Type-Options": "nosniff",
+              "Referrer-Policy": "strict-origin-when-cross-origin",
+              "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+              "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://api.dicebear.com; connect-src 'self' ws://localhost:5000 ws://127.0.0.1:5000 http://127.0.0.1:5001; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+            }
           },
           "configurations": {
             "production": {
@@ -105,6 +135,9 @@
             },
             "development": {
               "buildTarget": "frontend:build:development"
+            },
+            "debug": {
+              "buildTarget": "frontend:build:debug"
             }
           },
           "defaultConfiguration": "development"

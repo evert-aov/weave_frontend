@@ -185,6 +185,31 @@ export class AiAssistantSidebarComponent {
     this.aiService.unpinAttachment?.(name);
   }
 
+  ragSpaceEnabled(): boolean {
+    return this.aiService.ragSpaceMode?.() ?? false;
+  }
+
+  reviewDiffEnabled(): boolean {
+    return this.aiService.reviewBeforeApply?.() ?? false;
+  }
+
+  toggleRagSpace(): void {
+    this.aiService.toggleRagSpaceMode?.();
+  }
+
+  toggleReviewDiff(): void {
+    this.aiService.toggleReviewBeforeApply?.();
+  }
+
+  indexRagSpace(): void {
+    void this.aiService.indexCurrentSpaceRag?.();
+  }
+
+  openCitedNote(noteId: string): void {
+    if (!noteId) return;
+    this.notesService.loadNoteById(noteId).subscribe();
+  }
+
   cancelGeneration(): void {
     this.aiService.cancelGeneration?.();
   }

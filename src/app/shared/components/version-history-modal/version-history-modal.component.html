@@ -1,0 +1,83 @@
+<div class="vh-backdrop" (click)="close.emit()">
+  <div class="vh-dialog" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+    <div class="vh-header">
+      <div class="vh-title">
+        <app-icon name="history" [size]="16"></app-icon>
+        <h3>{{ i18n.t('versions.title') }} · {{ note.title }}</h3>
+      </div>
+      <button type="button" class="vh-close" (click)="close.emit()">
+        <app-icon name="close" [size]="14"></app-icon>
+      </button>
+    </div>
+
+    <div class="vh-create-bar">
+      <input
+        type="text"
+        [ngModel]="snapshotLabel()"
+        (ngModelChange)="snapshotLabel.set($event)"
+        [placeholder]="i18n.t('versions.label_placeholder')"
+      />
+      <button type="button" class="vh-save-btn" [disabled]="isBusy()" (click)="createSnapshot()">
+        <app-icon name="save" [size]="13"></app-icon>
+        <span>{{ i18n.t('versions.create') }}</span>
+      </button>
+    </div>
+
+    @if (errorMsg()) {
+      <div class="vh-error" role="alert">{{ errorMsg() }}</div>
+    }
+
+    <div class="vh-body">
+      <div class="vh-list">
+        @if (isLoading()) {
+          <p class="vh-muted">{{ i18n.currentLang() === 'es' ? 'Cargando versiones…' : 'Loading versions…' }}</p>
+        } @else {
+          @for (ver of versions(); track ver._id) {
+            <button
+              type="button"
+              class="vh-item"
+              [class.selected]="selectedVersion()?._id === ver._id"
+              (click)="selectVersion(ver)"
+            >
+              <div class="vh-item-top">
+                <span class="vh-badge" [ngClass]="ver.source">{{ ver.source }}</span>
+                <span class="vh-date">{{ ver.createdAt | date:'short' }}</span>
+              </div>
+              <strong class="vh-item-label">{{ ver.label || ver.title }}</strong>
+              <span class="vh-item-meta">{{ (ver.sizeBytes / 1024).toFixed(1) }} KB</span>
+            </button>
+          } @empty {
+            <p class="vh-muted">{{ i18n.t('versions.empty') }}</p>
+          }
+        }
+      </div>
+
+      <div class="vh-preview">
+        @if (selectedVersion(); as detail) {
+          <div class="vh-preview-head">
+            <div>
+              <strong>{{ detail.label || detail.title }}</strong>
+              <span class="vh-muted">{{ detail.createdAt | date:'medium' }}</span>
+            </div>
+            <button type="button" class="vh-restore-btn" [disabled]="isBusy()" (click)="restoreSelected()">
+              <app-icon name="rotate-ccw" [size]="13"></app-icon>
+              <span>{{ i18n.t('versions.restore') }}</span>
+            </button>
+          </div>
+          <div class="vh-diff">
+            @for (line of diffLines(); track $index) {
+              <div class="diff-line" [ngClass]="line.kind">
+                <span class="diff-sign">{{ line.kind === 'added' ? '+' : (line.kind === 'removed' ? '-' : ' ') }}</span>
+                <span class="diff-text">{{ line.text }}</span>
+              </div>
+            } @empty {
+              <p class="vh-muted">{{ i18n.currentLang() === 'es' ? 'Sin diferencias textuales respecto a la versión actual.' : 'No textual differences from current version.' }}</p>
+            }
+          </div>
+        } @else {
+          <p class="vh-muted">{{ i18n.currentLang() === 'es' ? 'Selecciona una versión para inspeccionar sus cambios.' : 'Select a version to inspect changes.' }}</p>
+        }
+      </div>
+    </div>
+  </div>
+</div>

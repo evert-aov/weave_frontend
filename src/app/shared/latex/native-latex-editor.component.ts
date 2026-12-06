@@ -56,6 +56,7 @@ import { VimStateSnapshot } from '../code-editor/native-vim';
           [latexDocument]="documentMode"
           [vimEnabled]="vimActive()"
           (valueChange)="onEditorValueChange($event)"
+          (cursorChange)="onCursorLineChange($event.line)"
           (submitEditor)="submitEditor.emit()"
           (vimStateChange)="onVimStateChange($event)"
         ></app-weave-code-editor>
@@ -98,6 +99,7 @@ export class NativeLatexEditorComponent implements OnChanges {
 
   @Output() valueChange = new EventEmitter<string>();
   @Output() submitEditor = new EventEmitter<void>();
+  @Output() cursorLineChange = new EventEmitter<number>();
 
   @ViewChild('codeEditor') codeEditor?: WeaveCodeEditorComponent;
 
@@ -132,6 +134,14 @@ export class NativeLatexEditorComponent implements OnChanges {
 
   focus(): void {
     this.codeEditor?.focus();
+  }
+
+  jumpToLine(line: number): void {
+    this.codeEditor?.jumpToLine(line);
+  }
+
+  onCursorLineChange(line: number): void {
+    this.cursorLineChange.emit(line);
   }
 
   insertSource(template: string): void {

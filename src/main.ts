@@ -10,6 +10,9 @@ import { bootstrapApplication } from '@angular/platform-browser';
 import { appConfig } from './app/app.config';
 import { App } from './app/app';
 
+const fonts = document.querySelector<HTMLLinkElement>('#weave-fonts');
+if (fonts) fonts.media = 'all';
+
 bootstrapApplication(App, appConfig)
   .catch((err) => {
     console.error(err);

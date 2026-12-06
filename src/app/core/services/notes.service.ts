@@ -1,11 +1,22 @@
 import { Injectable, signal, computed, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Observable, tap, catchError, of, Subject, debounceTime, groupBy, mergeMap, concatMap, map, EMPTY, takeUntil, defer, finalize, throwError } from 'rxjs';
-import { Note, NoteSummary, DocType } from '../models/note.model';
+import { Observable, tap, catchError, of, Subject, debounceTime, groupBy, mergeMap, concatMap, map, EMPTY, takeUntil, defer, finalize, throwError, firstValueFrom } from 'rxjs';
+import {
+  DocType,
+  KnowledgeGraphPayload,
+  Note,
+  NoteSearchResult,
+  NoteStatus,
+  NoteSummary,
+  NoteVersionDetail,
+  NoteVersionSummary,
+  WorkspaceBackupPayload,
+} from '../models/note.model';
 import { Block, BlockType } from '../models/block.model';
 import { DocumentTab } from '../models/tab.model';
 import { DocumentHistoryService } from './document-history.service';
+import { OfflineSyncService } from './offline-sync.service';
 
 import { environment } from '../../../environments/environment';
 
@@ -19,12 +30,14 @@ import { environment } from '../../../environments/environment';
 })
 export class NotesService {
   private readonly documentHistory = inject(DocumentHistoryService);
+  private readonly offlineSync = inject(OfflineSyncService);
   private readonly http = inject(HttpClient);
   private readonly serverBaseUrl = environment.serverBaseUrl;
   private readonly apiUrl = `${environment.apiUrl}/notes`;
   private readonly assetsUrl = `${environment.apiUrl}/assets`;
 
   readonly notesList = signal<NoteSummary[]>([]);
+  readonly trashList = signal<NoteSummary[]>([]);
   readonly currentNote = signal<Note | null>(null);
   readonly isLoadingNote = signal(false);
   readonly isLoadingList = signal(false);
@@ -98,6 +111,22 @@ export class NotesService {
   private readonly pendingSaveIds = new Set<string>();
 
   constructor() {
+    this.offlineSync.registerFlushHandler(async (entry) => {
+      const updated = await firstValueFrom(
+        this.http.put<Note>(`${this.apiUrl}/${entry.noteId}`, entry.payload),
+      );
+      this.savedPayloads.set(updated._id, this.getNotePayload(updated));
+      this.pendingSaveIds.delete(updated._id);
+      if (this.loadedNotes.has(updated._id)) {
+        this.loadedNotes.set(updated._id, updated);
+      }
+      if (this.currentNote()?._id === updated._id) this.currentNote.set(updated);
+      this.notesList.update((list) =>
+        list.map((n) => (n._id === updated._id ? this.summarize(updated) : n)),
+      );
+      this.saveStatus.set(this.pendingSaveIds.size ? 'unsaved' : 'saved');
+    });
+
     // Cada documento tiene su debounce y sus escrituras se completan en orden.
     this.autoSaveSubject
       .pipe(
@@ -117,12 +146,15 @@ export class NotesService {
                   docUrl: note.docUrl,
                   docData: note.docData,
                   tags: note.tags,
+                  isFavorite: Boolean(note.isFavorite),
+                  status: note.status ?? 'draft',
                   blocks: note.blocks,
                 })
                 .pipe(
                   takeUntil(this.stopAutoSave),
                   tap((updated) => {
                     this.savedPayloads.set(updated._id, this.getNotePayload(updated));
+                    void this.offlineSync.remove(updated._id);
                     // Una respuesta anterior no sustituye una edición local más reciente.
                     if (this.loadedNotes.get(note._id) === note) {
                       this.loadedNotes.set(updated._id, updated);
@@ -136,6 +168,9 @@ export class NotesService {
                   }),
                   catchError((err) => {
                     console.error('Error during auto-save:', err);
+                    if (err?.status === 0 || !this.offlineSync.isOnline()) {
+                      void this.offlineSync.enqueue(note);
+                    }
                     this.saveStatus.set('unsaved');
                     return of(null);
                   }),
@@ -153,6 +188,7 @@ export class NotesService {
    */
   clearState(): void {
     this.documentHistory.clear();
+    void this.offlineSync.clearAll();
     this.saveSession++;
     this.stopAutoSave.next();
     this.noteLoadVersion++;
@@ -162,6 +198,7 @@ export class NotesService {
     this.isLoadingList.set(false);
     this.noteLoadFailed.set(false);
     this.notesList.set([]);
+    this.trashList.set([]);
     this.currentNote.set(null);
     this.openTabs.set([]);
     this.activeSpace.set('Research');
@@ -479,6 +516,8 @@ export class NotesService {
         lead: note.lead,
         space: note.space,
         tags: note.tags,
+        isFavorite: Boolean(note.isFavorite),
+        status: note.status ?? 'draft',
         docType: note.docType,
         docData: note.docData,
         blocks: note.blocks,
@@ -487,6 +526,7 @@ export class NotesService {
         takeUntil(this.stopAutoSave),
         tap((updated) => {
           this.savedPayloads.set(updated._id, this.getNotePayload(updated));
+          void this.offlineSync.remove(updated._id);
           this.loadedNotes.set(updated._id, updated);
           this.pendingSaveIds.delete(updated._id);
           if (this.currentNote()?._id === updated._id) this.currentNote.set(updated);
@@ -497,6 +537,9 @@ export class NotesService {
         }),
         catchError((err) => {
           console.error('Error during manual save:', err);
+          if (err?.status === 0 || !this.offlineSync.isOnline()) {
+            void this.offlineSync.enqueue(note);
+          }
           this.saveStatus.set('unsaved');
           return of(null);
         }),
@@ -507,7 +550,7 @@ export class NotesService {
   /**
    * Actualiza el título o encabezado de la nota activa si existen cambios reales.
    */
-  updateMeta(updates: { title?: string; lead?: string; tags?: string[] }): void {
+  updateMeta(updates: { title?: string; lead?: string; tags?: string[]; isFavorite?: boolean; status?: NoteStatus }): void {
     const note = this.currentNote();
     if (!note) return;
 
@@ -520,6 +563,8 @@ export class NotesService {
     }
     if (updates.lead !== undefined && updates.lead !== note.lead) hasChanged = true;
     if (updates.tags !== undefined && JSON.stringify(updates.tags) !== JSON.stringify(note.tags)) hasChanged = true;
+    if (updates.isFavorite !== undefined && updates.isFavorite !== Boolean(note.isFavorite)) hasChanged = true;
+    if (updates.status !== undefined && updates.status !== (note.status ?? 'draft')) hasChanged = true;
 
     if (!hasChanged) return;
 
@@ -528,6 +573,9 @@ export class NotesService {
       ...updates,
     };
     this.currentNote.set(updatedNote);
+    this.notesList.update((list) =>
+      list.map((n) => (n._id === updatedNote._id ? this.summarize(updatedNote) : n)),
+    );
     this.triggerAutoSave(updatedNote);
   }
 
@@ -836,6 +884,19 @@ export class NotesService {
           mimeType: '',
           extension: '',
         };
+      case 'live-embed':
+        return {
+          sourceNoteId: '',
+          sourceTitle: '',
+          sheetName: '',
+          range: 'A1:D6',
+          mode: 'table',
+          chartId: '',
+          headers: [],
+          rows: [],
+          chartData: null,
+          lastSyncedAt: null,
+        };
     }
   }
 
@@ -847,6 +908,8 @@ export class NotesService {
       docType: note.docType,
       docData: note.docData,
       tags: note.tags,
+      isFavorite: Boolean(note.isFavorite),
+      status: note.status ?? 'draft',
       blocks: note.blocks,
     });
   }
@@ -870,5 +933,171 @@ export class NotesService {
   /** Solo metadatos para referencias; no cambia selección, pestañas ni espacio activo. */
   listDocumentReferences(): Observable<NoteSummary[]> {
     return this.http.get<NoteSummary[]>(`${this.apiUrl}?view=summary`);
+  }
+
+  fetchFreshNoteById(id: string): Observable<Note> {
+    return this.http.get<Note>(`${this.apiUrl}/${id}`).pipe(
+      tap((note) => this.loadedNotes.set(note._id, note)),
+    );
+  }
+
+  getBacklinks(noteId: string): Observable<NoteSummary[]> {
+    return this.http.get<NoteSummary[]>(`${this.apiUrl}/${noteId}/backlinks`);
+  }
+
+  getKnowledgeGraph(space?: string): Observable<KnowledgeGraphPayload> {
+    const query = space && space !== 'all' ? `?space=${encodeURIComponent(space)}` : '';
+    return this.http.get<KnowledgeGraphPayload>(`${this.apiUrl}/graph${query}`);
+  }
+
+  searchNotes(params: {
+    q?: string;
+    space?: string;
+    tag?: string;
+    status?: NoteStatus;
+    docType?: string;
+    favorite?: boolean;
+    limit?: number;
+  }): Observable<NoteSearchResult[]> {
+    const qs = new URLSearchParams();
+    if (params.q?.trim()) qs.set('q', params.q.trim());
+    if (params.space && params.space !== 'all') qs.set('space', params.space);
+    if (params.tag) qs.set('tag', params.tag);
+    if (params.status) qs.set('status', params.status);
+    if (params.docType) qs.set('docType', params.docType);
+    if (params.favorite) qs.set('favorite', 'true');
+    if (params.limit) qs.set('limit', String(params.limit));
+    const query = qs.toString();
+    return this.http.get<NoteSearchResult[]>(`${this.apiUrl}/search${query ? `?${query}` : ''}`);
+  }
+
+  toggleFavorite(noteId?: string): Observable<Note | null> {
+    const targetId = noteId ?? this.currentNote()?._id;
+    if (!targetId) return of(null);
+    const currentItem =
+      this.currentNote()?._id === targetId
+        ? this.currentNote()!
+        : this.notesList().find((n) => n._id === targetId);
+    const nextFavorite = !Boolean(currentItem?.isFavorite);
+
+    if (this.currentNote()?._id === targetId) {
+      this.updateMeta({ isFavorite: nextFavorite });
+    }
+
+    return this.http.put<Note>(`${this.apiUrl}/${targetId}`, { isFavorite: nextFavorite }).pipe(
+      tap((updated) => {
+        if (this.loadedNotes.has(updated._id)) this.loadedNotes.set(updated._id, updated);
+        if (this.currentNote()?._id === updated._id) {
+          this.currentNote.update((curr) => (curr ? { ...curr, isFavorite: updated.isFavorite } : curr));
+        }
+        this.notesList.update((list) =>
+          list.map((n) => (n._id === updated._id ? { ...n, isFavorite: updated.isFavorite } : n)),
+        );
+      }),
+    );
+  }
+
+  setStatus(noteId: string, status: NoteStatus): Observable<Note> {
+    if (this.currentNote()?._id === noteId) {
+      this.updateMeta({ status });
+    }
+    return this.http.put<Note>(`${this.apiUrl}/${noteId}`, { status }).pipe(
+      tap((updated) => {
+        if (this.loadedNotes.has(updated._id)) this.loadedNotes.set(updated._id, updated);
+        if (this.currentNote()?._id === updated._id) {
+          this.currentNote.update((curr) => (curr ? { ...curr, status: updated.status } : curr));
+        }
+        this.notesList.update((list) =>
+          list.map((n) => (n._id === updated._id ? { ...n, status: updated.status } : n)),
+        );
+      }),
+    );
+  }
+
+  loadTrash(): Observable<NoteSummary[]> {
+    return this.http.get<NoteSummary[]>(`${this.apiUrl}/trash`).pipe(
+      tap((items) => this.trashList.set(items)),
+    );
+  }
+
+  restoreNote(id: string): Observable<Note> {
+    return this.http.post<Note>(`${this.apiUrl}/${id}/restore`, {}).pipe(
+      tap((restored) => {
+        this.trashList.update((list) => list.filter((n) => n._id !== id));
+        this.loadedNotes.set(restored._id, restored);
+        this.notesList.update((list) => [this.summarize(restored), ...list.filter((n) => n._id !== id)]);
+      }),
+    );
+  }
+
+  permanentlyDeleteNote(id: string): Observable<{ success: boolean }> {
+    return this.http.delete<{ success: boolean }>(`${this.apiUrl}/${id}/permanent`).pipe(
+      tap(() => {
+        this.trashList.update((list) => list.filter((n) => n._id !== id));
+      }),
+    );
+  }
+
+  emptyTrash(): Observable<{ success: boolean; deletedCount: number }> {
+    return this.http.delete<{ success: boolean; deletedCount: number }>(`${this.apiUrl}/trash/empty`).pipe(
+      tap(() => this.trashList.set([])),
+    );
+  }
+
+  listVersions(noteId: string): Observable<NoteVersionSummary[]> {
+    return this.http.get<NoteVersionSummary[]>(`${this.apiUrl}/${noteId}/versions`);
+  }
+
+  createVersion(noteId: string, label?: string): Observable<NoteVersionSummary> {
+    return this.http.post<NoteVersionSummary>(`${this.apiUrl}/${noteId}/versions`, {
+      ...(label ? { label } : {}),
+    });
+  }
+
+  getVersionDetail(noteId: string, versionId: string): Observable<NoteVersionDetail> {
+    return this.http.get<NoteVersionDetail>(`${this.apiUrl}/${noteId}/versions/${versionId}`);
+  }
+
+  restoreVersion(noteId: string, versionId: string): Observable<Note> {
+    return this.http.post<Note>(`${this.apiUrl}/${noteId}/versions/${versionId}/restore`, {}).pipe(
+      tap((restored) => {
+        this.loadedNotes.set(restored._id, restored);
+        this.savedPayloads.set(restored._id, this.getNotePayload(restored));
+        this.pendingSaveIds.delete(restored._id);
+        if (this.currentNote()?._id === restored._id) {
+          this.currentNote.set(restored);
+        }
+        this.notesList.update((list) =>
+          list.map((n) => (n._id === restored._id ? this.summarize(restored) : n)),
+        );
+        this.openTabs.update((tabs) =>
+          tabs.map((t) => (t.noteId === restored._id ? { ...t, title: restored.title } : t)),
+        );
+        this.saveStatus.set('saved');
+      }),
+    );
+  }
+
+  exportBackup(space?: string): Observable<WorkspaceBackupPayload> {
+    const query = space && space !== 'all' ? `?space=${encodeURIComponent(space)}` : '';
+    return this.http.get<WorkspaceBackupPayload>(`${this.apiUrl}/backup/export${query}`);
+  }
+
+  importBackup(
+    payload: WorkspaceBackupPayload,
+  ): Observable<{ success: boolean; importedSpaces: number; importedNotes: number; notes: Note[] }> {
+    return this.http
+      .post<{ success: boolean; importedSpaces: number; importedNotes: number; notes: Note[] }>(
+        `${this.apiUrl}/backup/import`,
+        payload,
+      )
+      .pipe(
+        tap((res) => {
+          if (Array.isArray(res.notes)) {
+            const summaries = res.notes.map((n) => this.summarize(n));
+            this.notesList.update((list) => [...summaries, ...list]);
+          }
+        }),
+      );
   }
 }

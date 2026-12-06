@@ -1,0 +1,188 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  background: var(--canvas);
+  border-left: 1px solid var(--border);
+}
+.split-pane-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.split-pane-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--muted);
+}
+.split-doc-select {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+}
+.split-btn {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--muted);
+  cursor: pointer;
+  &:hover:not([disabled]) { color: var(--text); border-color: var(--accent); }
+  &[disabled] { opacity: 0.4; cursor: not-allowed; }
+}
+.split-pane-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.split-doc-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 10px;
+  h2 { margin: 0; font-size: 20px; font-weight: 500; }
+}
+.split-space-pill {
+  align-self: flex-start;
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.split-state {
+  color: var(--muted);
+  font-size: 12.5px;
+  padding: 24px 8px;
+  text-align: center;
+  &.error { color: #ef4444; }
+}
+.split-latex-area {
+  flex: 1;
+  min-height: 360px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+  resize: none;
+}
+.split-sheet-tabs {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  button {
+    padding: 4px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 11px;
+    cursor: pointer;
+    &.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  }
+}
+.split-table-wrap {
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+.split-sheet-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 12px;
+  td {
+    border: 1px solid var(--border);
+    padding: 5px 8px;
+    white-space: nowrap;
+  }
+}
+.split-word-pages {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.split-word-page {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 18px 20px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.split-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.split-text-block {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  outline: none;
+  font-size: 13.5px;
+  line-height: 1.55;
+  &:focus { border-color: var(--accent); }
+}
+.split-code-block {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+  overflow-x: auto;
+}
+.split-generic-block {
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px dashed var(--border);
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+}
+.split-specialized-notice {
+  padding: 20px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.split-swap-cta {
+  margin-top: 8px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #fff;
+  font-size: 12px;
+  cursor: pointer;
+}

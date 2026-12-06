@@ -1,0 +1,16 @@
+{
+  "name": "Weave — Espacio de Conocimiento",
+  "short_name": "Weave",
+  "description": "Plataforma integral de gestión del conocimiento, documentos modulares, hojas de cálculo, LaTeX e IA.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5f6f3",
+  "theme_color": "#1e4b9e",
+  "icons": [
+    {
+      "src": "favicon.ico",
+      "sizes": "any",
+      "type": "image/x-icon"
+    }
+  ]
+}

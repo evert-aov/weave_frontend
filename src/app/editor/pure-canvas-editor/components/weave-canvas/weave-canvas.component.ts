@@ -1749,6 +1749,37 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
     );
   }
 
+  getSceneSnapshot(): CanvasSceneData {
+    return {
+      version: 1,
+      engine: 'weave-canvas',
+      elements: cloneElements(this.elements),
+      appState: {
+        viewBackgroundColor: '#ffffff',
+        scrollX: this.scrollX(),
+        scrollY: this.scrollY(),
+        zoom: this.zoom(),
+        gridEnabled: this.paperMode() !== 'blank',
+        paperMode: this.paperMode(),
+        layoutMode: this.layoutMode(),
+        pageSize: this.pageSize(),
+        orientation: this.orientation(),
+      },
+    };
+  }
+
+  replaceSceneFromAi(nextScene: CanvasSceneData): void {
+    this.commitInlineEdit();
+    this.pushUndoSnapshot();
+    this.elements = syncBoundArrows(cloneElements(nextScene.elements));
+    this.elementCount.set(this.elements.length);
+    this.selectedIds.set(new Set());
+    this.canUndo.set(this.undoStack.length > 0);
+    this.canRedo.set(false);
+    this.scheduleRender();
+    this.emitSceneChange();
+  }
+
   private readFileAsDataUrl(file: File): Promise<string> {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();

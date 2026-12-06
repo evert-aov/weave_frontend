@@ -23,6 +23,20 @@
   overflow: hidden;
 }
 .editor-pane { flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+.split-divider {
+  width: 5px;
+  cursor: col-resize;
+  background: var(--border);
+  flex-shrink: 0;
+  transition: background 0.12s ease;
+  &:hover { background: var(--accent); }
+}
+.split-pane-container {
+  flex: 1;
+  min-width: 240px;
+  min-height: 0;
+  overflow: hidden;
+}
 .navigation-backdrop { display: none; }
 @media (max-width: 760px) {
   .navigation-backdrop {

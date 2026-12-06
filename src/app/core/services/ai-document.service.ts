@@ -17,7 +17,7 @@ export interface EditSnapshot {
   truncated: boolean;
 }
 
-const ALWAYS_EDITABLE_DOC_TYPES = new Set(['doc', 'sheet', 'slide']);
+const ALWAYS_EDITABLE_DOC_TYPES = new Set(['doc', 'sheet', 'slide', 'canvas']);
 const MAX_CAPTURE_BUDGET = 1_500_000;
 const MAX_CAPTURE_TARGETS = 10_000;
 const MAX_FIELD_SLICE = 100_000;
@@ -28,8 +28,10 @@ const MAX_APPLY_RESULT_CHARS = 4_000_000;
 function isControlTarget(target: string): boolean {
   return target === 'word:control'
     || target === 'workbook:control'
+    || target === 'canvas:control'
     || target.endsWith(':word:control')
-    || target.endsWith(':workbook:control');
+    || target.endsWith(':workbook:control')
+    || target.endsWith(':canvas:control');
 }
 
 /** Puente ligero: cada motor registra sus campos sin cargarse desde el chat. */
@@ -57,7 +59,7 @@ export class AiDocumentService {
     const note = this.notes.currentNote();
     if (!note) return false;
     if (note.docType && ALWAYS_EDITABLE_DOC_TYPES.has(note.docType)) return false;
-    return this.notes.isReadingMode();
+    return this.notes.isReadingMode?.() ?? false;
   }
   /** Verifica si un documento específico tiene bloqueada la edición (solo modo lectura). */
   isNoteReadingLocked(noteId?: string): boolean {

@@ -17,9 +17,20 @@
         <span class="lang-badge">{{ currentLanguage().toUpperCase() }}</span>
       }
     </div>
-    <button type="button" class="copy-btn" (click)="copyCode()">
-      {{ isCopied() ? i18n.t('block.code.copied') : i18n.t('block.code.copy') }}
-    </button>
+    <div class="code-actions">
+      @if (canRun()) {
+        <button type="button" class="run-btn" [disabled]="isRunning()" (click)="runCode()">
+          <app-icon [name]="isRunning() ? 'refresh' : 'arrow-right'" [size]="11"></app-icon>
+          <span>{{ isRunning() ? 'Ejecutando…' : 'Ejecutar' }}</span>
+        </button>
+      }
+      @if (executionResult()) {
+        <button type="button" class="copy-btn" (click)="clearOutput()">Limpiar</button>
+      }
+      <button type="button" class="copy-btn" (click)="copyCode()">
+        {{ isCopied() ? i18n.t('block.code.copied') : i18n.t('block.code.copy') }}
+      </button>
+    </div>
   </div>
 
   <!-- Editor de código nativo -->
@@ -45,6 +56,27 @@
     <div class="code-statusbar">
       <span>Ln {{ currentLine() }}, Col {{ currentCol() }}</span>
       <span>UTF-8 &nbsp;&nbsp; Spaces: 2</span>
+    </div>
+  }
+
+  @if (executionResult(); as out) {
+    <div class="code-output-panel" aria-live="polite">
+      <div class="code-output-header">
+        <span>Salida</span>
+        <span>{{ out.durationMs }} ms</span>
+      </div>
+      @if (out.stdout) {
+        <pre class="code-stdout">{{ out.stdout }}</pre>
+      }
+      @if (out.returnValue !== undefined && out.returnValue !== '') {
+        <pre class="code-return">=&gt; {{ out.returnValue }}</pre>
+      }
+      @if (out.stderr) {
+        <pre class="code-stderr">{{ out.stderr }}</pre>
+      }
+      @if (!out.stdout && !out.stderr && (out.returnValue === undefined || out.returnValue === '')) {
+        <div class="code-output-empty">(Sin salida en consola)</div>
+      }
     </div>
   }
 </div>

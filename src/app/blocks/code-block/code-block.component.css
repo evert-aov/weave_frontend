@@ -53,6 +53,28 @@ select option {
   background: #171a24;
   color: #ffffff;
 }
+.code-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.run-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #34d399;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  padding: 2px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.run-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
 .copy-btn {
   font-size: 10px;
   color: #8993a7;
@@ -76,4 +98,41 @@ select option {
   font-size: 9px;
   color: #687286;
   font-family: 'JetBrains Mono', monospace;
+}
+.code-output-panel {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: #0d111a;
+  padding: 8px 14px 10px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+}
+.code-output-header {
+  display: flex;
+  justify-content: space-between;
+  font-size: 9px;
+  color: #7c879d;
+  margin-bottom: 4px;
+}
+.code-stdout,
+.code-return,
+.code-stderr {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.45;
+}
+.code-stdout {
+  color: #e2e8f0;
+}
+.code-return {
+  color: #6ee7b7;
+  margin-top: 4px;
+}
+.code-stderr {
+  color: #fca5a5;
+  margin-top: 4px;
+}
+.code-output-empty {
+  color: #64748b;
+  font-style: italic;
 }

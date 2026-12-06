@@ -1,0 +1,53 @@
+<div class="share-backdrop" (click)="close.emit()" role="dialog" aria-modal="true" aria-label="Compartir documento">
+  <div class="share-modal" (click)="$event.stopPropagation()">
+    <header class="share-header">
+      <div class="share-title-wrap">
+        <app-icon name="share" [size]="17"></app-icon>
+        <div>
+          <h2>Compartir documento</h2>
+          <p>{{ noteTitle || 'Documento actual' }}</p>
+        </div>
+      </div>
+      <button type="button" class="share-close" (click)="close.emit()" aria-label="Cerrar">
+        <app-icon name="close" [size]="16"></app-icon>
+      </button>
+    </header>
+
+    <div class="share-builder">
+      <select [ngModel]="permission()" (ngModelChange)="permission.set($event)" aria-label="Permiso del enlace">
+        <option value="read">Solo lectura</option>
+        <option value="comment">Lectura y comentarios</option>
+      </select>
+      <select [ngModel]="expiresInDays()" (ngModelChange)="expiresInDays.set($event)" aria-label="Expiración">
+        <option [ngValue]="null">Sin expiración</option>
+        <option [ngValue]="7">Expira en 7 días</option>
+        <option [ngValue]="30">Expira en 30 días</option>
+      </select>
+      <button type="button" class="share-create-btn" [disabled]="busy()" (click)="createLink()">
+        <app-icon name="link" [size]="14"></app-icon>
+        <span>Crear enlace</span>
+      </button>
+    </div>
+
+    @if (statusMessage()) {
+      <p class="share-status" role="status">{{ statusMessage() }}</p>
+    }
+
+    <div class="share-list">
+      @for (share of shares(); track share._id) {
+        <div class="share-item">
+          <div class="share-item-info">
+            <span class="share-perm">{{ share.permission === 'comment' ? 'Comentar' : 'Solo lectura' }}</span>
+            <code class="share-url">{{ shareUrl(share.token) }}</code>
+          </div>
+          <div class="share-item-actions">
+            <button type="button" class="share-action-btn" (click)="copyLink(share.token)">Copiar</button>
+            <button type="button" class="share-action-btn danger" (click)="revoke(share._id)">Revocar</button>
+          </div>
+        </div>
+      } @empty {
+        <p class="share-empty">No hay enlaces activos para este documento.</p>
+      }
+    </div>
+  </div>
+</div>

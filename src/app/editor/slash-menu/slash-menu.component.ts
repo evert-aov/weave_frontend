@@ -112,6 +112,13 @@ export class SlashMenuComponent {
       titleKey: 'slash.file_title',
       descKey: 'slash.file_desc',
     },
+    {
+      type: 'live-embed',
+      icon: 'sheet',
+      command: '/embed',
+      titleKey: 'slash.live_embed_title',
+      descKey: 'slash.live_embed_desc',
+    },
   ];
 
   @HostListener('window:keydown', ['$event'])

@@ -552,4 +552,25 @@
 
   <!-- Superficie de notas despejada: el texto comienza de inmediato arriba -->
   <div #editorElement class="tiptap-surface"></div>
+
+  @if (wikiMenuOpen() && !notesService.isReadingMode()) {
+    <div class="wiki-autocomplete-menu" role="listbox" (mousedown)="$event.preventDefault()">
+      @for (item of wikiSuggestions(); track item._id; let idx = $index) {
+        <button
+          type="button"
+          class="wiki-suggestion-item"
+          [class.selected]="wikiSelectedIndex() === idx"
+          (click)="selectWikiSuggestion(item)"
+        >
+          <app-icon name="link" [size]="12"></app-icon>
+          <span class="wiki-title">{{ item.title || 'Untitled' }}</span>
+          <span class="wiki-space">{{ item.space }}</span>
+        </button>
+      } @empty {
+        <div class="wiki-empty">
+          {{ i18n.currentLang() === 'es' ? 'Sin documentos coincidentes' : 'No matching documents' }}
+        </div>
+      }
+    </div>
+  }
 </div>

@@ -1,0 +1,80 @@
+<aside class="comments-drawer" aria-label="Hilos de comentarios">
+  <header class="comments-header">
+    <div class="comments-title">
+      <app-icon name="comment" [size]="16"></app-icon>
+      <strong>Comentarios</strong>
+    </div>
+    <button type="button" class="comments-close" (click)="close.emit()" aria-label="Cerrar comentarios">
+      <app-icon name="close" [size]="15"></app-icon>
+    </button>
+  </header>
+
+  <div class="comments-composer">
+    <input
+      type="text"
+      [ngModel]="anchorQuote()"
+      (ngModelChange)="anchorQuote.set($event)"
+      placeholder="Cita o sección de referencia (opcional)"
+    />
+    <textarea
+      rows="2"
+      [ngModel]="newComment()"
+      (ngModelChange)="newComment.set($event)"
+      placeholder="Escribe un comentario al margen…"
+    ></textarea>
+    <button type="button" class="comments-submit" [disabled]="!newComment().trim() || busy()" (click)="submitComment()">
+      <app-icon name="send" [size]="13"></app-icon>
+      <span>Comentar</span>
+    </button>
+  </div>
+
+  <div class="comments-list">
+    @for (thread of rootThreads(); track thread._id) {
+      <article class="comment-card" [class.resolved]="thread.resolved">
+        @if (thread.anchorQuote) {
+          <blockquote class="comment-quote">{{ thread.anchorQuote }}</blockquote>
+        }
+        <div class="comment-meta">
+          <strong>{{ thread.authorName }}</strong>
+          <span>{{ thread.createdAt | date:'short' }}</span>
+        </div>
+        <p class="comment-body">{{ thread.content }}</p>
+        <div class="comment-actions">
+          <button type="button" (click)="toggleResolved(thread)">
+            {{ thread.resolved ? 'Reabrir' : 'Resolver' }}
+          </button>
+          <button type="button" (click)="replyingTo.set(replyingTo() === thread._id ? null : thread._id)">
+            Responder
+          </button>
+          <button type="button" class="danger" (click)="removeComment(thread._id)">
+            Eliminar
+          </button>
+        </div>
+
+        @for (reply of repliesFor(thread._id); track reply._id) {
+          <div class="comment-reply">
+            <div class="comment-meta">
+              <strong>{{ reply.authorName }}</strong>
+              <span>{{ reply.createdAt | date:'shortTime' }}</span>
+            </div>
+            <p class="comment-body">{{ reply.content }}</p>
+          </div>
+        }
+
+        @if (replyingTo() === thread._id) {
+          <div class="reply-box">
+            <input
+              type="text"
+              [ngModel]="replyDrafts()[thread._id] || ''"
+              (ngModelChange)="setReplyDraft(thread._id, $event)"
+              placeholder="Responder al hilo…"
+            />
+            <button type="button" (click)="submitReply(thread._id)" [disabled]="busy()">Enviar</button>
+          </div>
+        }
+      </article>
+    } @empty {
+      <p class="comments-empty">Todavía no hay comentarios en este documento.</p>
+    }
+  </div>
+</aside>

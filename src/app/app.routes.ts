@@ -17,6 +17,13 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/register/register.component').then(m => m.RegisterComponent),
   },
   {
+    path: 'shared/:token',
+    loadComponent: () =>
+      import('./pages/shared-document/shared-document.component').then(
+        m => m.SharedDocumentComponent,
+      ),
+  },
+  {
     path: '**',
     redirectTo: '',
   },

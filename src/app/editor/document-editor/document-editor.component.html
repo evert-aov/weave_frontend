@@ -59,6 +59,62 @@
         class="doc-title"
       ></h1>
 
+      <div class="doc-meta-bar">
+        <button
+          type="button"
+          class="meta-fav-btn"
+          [class.active]="note.isFavorite"
+          (click)="toggleFavorite()"
+          [title]="note.isFavorite ? i18n.t('nav.remove_favorite') : i18n.t('nav.add_favorite')"
+        >
+          <app-icon name="star" [size]="13"></app-icon>
+        </button>
+
+        <select
+          class="meta-status-select"
+          [ngModel]="note.status || 'draft'"
+          (ngModelChange)="onStatusChange($event)"
+        >
+          <option value="draft">{{ i18n.t('status.draft') }}</option>
+          <option value="review">{{ i18n.t('status.review') }}</option>
+          <option value="final">{{ i18n.t('status.final') }}</option>
+        </select>
+
+        <div class="tags-inline">
+          @for (tag of note.tags; track tag) {
+            <span class="tag-chip">
+              #{{ tag }}
+              @if (!notesService.isReadingMode()) {
+                <button type="button" class="tag-remove-btn" (click)="removeTag(tag)">×</button>
+              }
+            </span>
+          }
+          @if (!notesService.isReadingMode()) {
+            @if (showTagInput()) {
+              <input
+                type="text"
+                class="tag-inline-input"
+                [ngModel]="newTagText()"
+                (ngModelChange)="newTagText.set($event)"
+                (keydown.enter)="addTag()"
+                (blur)="addTag()"
+                [placeholder]="i18n.t('doc.add_tag')"
+                autofocus
+              />
+            } @else {
+              <button
+                type="button"
+                class="add-tag-btn"
+                (click)="showTagInput.set(true)"
+                [title]="i18n.t('doc.add_tag')"
+              >
+                <app-icon name="plus" [size]="12"></app-icon>
+              </button>
+            }
+          }
+        </div>
+      </div>
+
       <div class="divider"></div>
 
       <!-- Lista secuencial de bloques con canalón dedicado (sin sobreposición) -->
@@ -157,6 +213,15 @@
                 @case ('file') {
                   <app-file-block [block]="block"></app-file-block>
                 }
+                @case ('live-embed') {
+                  @defer (on immediate) {
+                    <app-live-embed-block [block]="block"></app-live-embed-block>
+                  } @placeholder {
+                    <app-lazy-load-state></app-lazy-load-state>
+                  } @error {
+                    <app-lazy-load-state [failed]="true"></app-lazy-load-state>
+                  }
+                }
               }
             </div>
           </div>
@@ -191,6 +256,28 @@
             ></app-slash-menu>
           </div>
         }
+      }
+
+      @if (backlinks().length > 0) {
+        <section class="backlinks-section" [attr.aria-label]="i18n.t('backlinks.title')">
+          <h3>
+            <app-icon name="link" [size]="14"></app-icon>
+            <span>{{ i18n.t('backlinks.title') }} ({{ backlinks().length }})</span>
+          </h3>
+          <div class="backlinks-grid">
+            @for (linkNote of backlinks(); track linkNote._id) {
+              <button
+                type="button"
+                class="backlink-card"
+                (click)="notesService.loadNoteById(linkNote._id).subscribe()"
+              >
+                <app-icon name="file-text" [size]="13"></app-icon>
+                <span class="backlink-title">{{ linkNote.title }}</span>
+                <span class="backlink-space">{{ linkNote.space }}</span>
+              </button>
+            }
+          </div>
+        </section>
       }
 
       <div class="bottom-space"></div>

@@ -1,9 +1,16 @@
-import { Component, Input, OnChanges, OnDestroy, inject, signal } from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, inject, signal } from '@angular/core';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { Subscription } from 'rxjs';
 import { FullscreenPanelDirective } from '../directives/fullscreen-panel.directive';
 import { IconComponent } from '../components/icon/icon.component';
-import { LatexCompilerService, downloadLatexFile, latexError, latexPdfBlob } from './latex-compiler.service';
+import {
+  LatexCompilerService,
+  LatexProjectFile,
+  LatexSyncTexMap,
+  downloadLatexFile,
+  latexError,
+  latexPdfBlob,
+} from './latex-compiler.service';
 
 @Component({
   selector: 'app-latex-preview', standalone: true, imports: [IconComponent, FullscreenPanelDirective],
@@ -21,6 +28,16 @@ import { LatexCompilerService, downloadLatexFile, latexError, latexPdfBlob } fro
       <button type="button" class="btn-preview-action icon-only" (click)="fullscreen.toggle()" [attr.aria-pressed]="fullscreen.expanded()" [title]="fullscreen.expanded() ? 'Salir de pantalla completa' : 'Pantalla completa'">
         <app-icon [name]="fullscreen.expanded() ? 'minimize' : 'maximize'" [size]="14" />
       </button>
+      @if (synctex() && pdf) {
+        <button type="button" class="btn-preview-action" (click)="syncToPdf()" title="Saltar a página PDF desde cursor (SyncTeX)">
+          <app-icon name="target" [size]="13" />
+          <span>SyncTeX PDF</span>
+        </button>
+        <button type="button" class="btn-preview-action" (click)="syncToCode()" title="Ir a línea de código desde página PDF">
+          <app-icon name="code" [size]="13" />
+          <span>Pág {{ activePdfPage() }} → Lín</span>
+        </button>
+      }
       @if (stale()) {
         <span class="stale-badge" role="status" title="Hay cambios pendientes de recompilar">
           <span class="stale-dot"></span> Pendiente
@@ -120,12 +137,18 @@ export class LatexPreviewComponent implements OnChanges, OnDestroy {
   @Input() source = '';
   @Input() mode: 'document' | 'fragment' = 'document';
   @Input() title = 'documento';
+  @Input() files: LatexProjectFile[] = [];
+  @Input() enableSyncTex = false;
+  @Input() currentLine = 1;
+  @Output() jumpToLine = new EventEmitter<number>();
   private readonly compiler = inject(LatexCompilerService);
   private readonly sanitizer = inject(DomSanitizer);
   readonly busy = signal(false);
   readonly error = signal(''); readonly log = signal('');
   readonly stale = signal(false); readonly safeUrl = signal<SafeResourceUrl | null>(null);
   readonly showLog = signal(false);
+  readonly synctex = signal<LatexSyncTexMap | null>(null);
+  readonly activePdfPage = signal(1);
   pdf?: Blob;
   private compiledSource?: string;
   private request?: Subscription;
@@ -143,7 +166,10 @@ export class LatexPreviewComponent implements OnChanges, OnDestroy {
     if (this.busy() || !this.source.trim() || this.source.length > 300000) return;
     const source = this.source;
     this.busy.set(true); this.error.set(''); this.log.set('');
-    this.request = this.compiler.compile(source, this.mode).subscribe({
+    const compileOpts = this.files.length || this.enableSyncTex
+      ? { files: this.files, enableSyncTex: this.enableSyncTex }
+      : undefined;
+    this.request = this.compiler.compile(source, this.mode, compileOpts).subscribe({
       next: result => {
         this.busy.set(false); this.log.set(result.log);
         if (!result.success || !result.pdf) {
@@ -155,12 +181,36 @@ export class LatexPreviewComponent implements OnChanges, OnDestroy {
           const pdf = latexPdfBlob(result.pdf);
           this.release(); this.pdf = pdf; this.objectUrl = URL.createObjectURL(pdf);
           this.safeUrl.set(this.sanitizer.bypassSecurityTrustResourceUrl(this.objectUrl));
+          this.synctex.set(result.synctex || null);
+          this.activePdfPage.set(1);
           this.compiledSource = source; this.stale.set(false);
           this.showLog.set(false);
         } catch (error) { this.error.set(latexError(error)); }
       },
       error: error => { this.busy.set(false); this.error.set(latexError(error)); },
     });
+  }
+  syncToPdf(): void {
+    const map = this.synctex();
+    if (!map || !this.objectUrl) return;
+    const lineKey = String(Math.max(1, this.currentLine));
+    let page = map.lineToPage[lineKey];
+    if (!page) {
+      let bestDist = Infinity;
+      for (const [k, p] of Object.entries(map.lineToPage)) {
+        const dist = Math.abs(Number(k) - this.currentLine);
+        if (dist < bestDist) { bestDist = dist; page = p; }
+      }
+    }
+    const targetPage = page || 1;
+    this.activePdfPage.set(targetPage);
+    this.safeUrl.set(this.sanitizer.bypassSecurityTrustResourceUrl(`${this.objectUrl}#page=${targetPage}`));
+  }
+  syncToCode(): void {
+    const map = this.synctex();
+    if (!map) return;
+    const targetLine = map.pageToLine[String(this.activePdfPage())] || 1;
+    this.jumpToLine.emit(targetLine);
   }
   download(): void { if (this.pdf && !this.stale()) downloadLatexFile(this.pdf, this.title, 'pdf'); }
   private release(): void { if (this.objectUrl) URL.revokeObjectURL(this.objectUrl); this.objectUrl = undefined; }

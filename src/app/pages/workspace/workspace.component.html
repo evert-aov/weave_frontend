@@ -17,7 +17,12 @@
       </div>
     }
     <div class="workspace-content">
-      <div class="editor-pane" appDocumentReferences [attr.data-document-id]="notesService.currentNote()?._id">
+      <div
+        class="editor-pane"
+        [style.flex]="splitView.isOpen() ? ('0 0 ' + splitView.splitPercent() + '%') : null"
+        appDocumentReferences
+        [attr.data-document-id]="notesService.currentNote()?._id"
+      >
         @defer (on immediate) {
           <app-document-editor></app-document-editor>
         } @placeholder {
@@ -26,13 +31,75 @@
           <app-lazy-load-state [failed]="true"></app-lazy-load-state>
         }
       </div>
+      @if (splitView.isOpen()) {
+        <div class="split-divider" (mousedown)="startSplitResize($event)" role="separator" aria-orientation="vertical"></div>
+        <div class="split-pane-container">
+          @defer (on immediate) {
+            <app-split-document-pane></app-split-document-pane>
+          } @placeholder {
+            <app-lazy-load-state></app-lazy-load-state>
+          } @error {
+            <app-lazy-load-state [failed]="true"></app-lazy-load-state>
+          }
+        </div>
+      }
+      @if (layout.commentsDrawerOpen() && notesService.currentNote(); as activeNote) {
+        @defer (on immediate) {
+          <app-comments-drawer
+            [noteId]="activeNote._id"
+            (close)="layout.commentsDrawerOpen.set(false)"
+          ></app-comments-drawer>
+        }
+      }
       <!-- El asistente acompaña al documento desde el lateral derecho. -->
       <app-ai-assistant-sidebar></app-ai-assistant-sidebar>
     </div>
   </main>
 </div>
+@if (layout.commandPaletteOpen()) {
+  @defer (on immediate) {
+    <app-command-palette
+      (close)="layout.commandPaletteOpen.set(false)"
+      (openNote)="onPaletteOpenNote($event)"
+      (runAction)="onPaletteAction($event)"
+    ></app-command-palette>
+  }
+}
+@if (layout.knowledgeGraphOpen()) {
+  @defer (on immediate) {
+    <app-knowledge-graph-modal
+      (close)="layout.knowledgeGraphOpen.set(false)"
+      (openNote)="onPaletteOpenNote($event)"
+    ></app-knowledge-graph-modal>
+  }
+}
 @if (references.request()) { <app-document-reference-picker /> }
 @if (dialogs.request(); as request) { <app-dialog [request]="request" /> }
 @if (aiService.dbNotePickerOpen()) {
   <app-ai-db-note-modal (select)="aiService.requestAttachDbNote($event)" (close)="aiService.closeDbNotePicker()" />
+}
+@if (aiService.pendingEditReview(); as pendingReview) {
+  @defer (on immediate) {
+    <app-ai-edit-diff-modal
+      [review]="pendingReview"
+      (apply)="aiService.applyPendingEdits($event)"
+      (discard)="aiService.discardPendingEdits()"
+    ></app-ai-edit-diff-modal>
+  }
+}
+@if (layout.bibliographyOpen()) {
+  @defer (on immediate) {
+    <app-bibliography-modal
+      (close)="layout.bibliographyOpen.set(false)"
+    ></app-bibliography-modal>
+  }
+}
+@if (layout.shareModalOpen() && notesService.currentNote(); as sharedNote) {
+  @defer (on immediate) {
+    <app-share-document-modal
+      [noteId]="sharedNote._id"
+      [noteTitle]="sharedNote.title"
+      (close)="layout.shareModalOpen.set(false)"
+    ></app-share-document-modal>
+  }
 }

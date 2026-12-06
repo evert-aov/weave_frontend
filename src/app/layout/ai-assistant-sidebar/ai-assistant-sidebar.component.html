@@ -55,6 +55,22 @@
 
           <div class="ai-message-bubble" [class.error]="msg.error">
             <div class="ai-msg-content" [innerHTML]="formatMarkdown(msg.content)"></div>
+            @if (msg.citations?.length) {
+              <div class="ai-citations-list" [attr.aria-label]="i18n.t('ai.rag_citations')">
+                <span class="ai-citations-label">{{ i18n.t('ai.rag_citations') }}:</span>
+                @for (hit of msg.citations; track hit.noteId + '-' + $index) {
+                  <button
+                    type="button"
+                    class="ai-citation-chip"
+                    (click)="openCitedNote(hit.noteId)"
+                    [title]="hit.space + ' — ' + hit.snippet"
+                  >
+                    <app-icon name="file-text" [size]="11" />
+                    <span>{{ hit.title }}</span>
+                  </button>
+                }
+              </div>
+            }
             @if (msg.images?.length) {
               <div class="ai-generated-images">
                 @for (img of msg.images; track $index) {
@@ -108,6 +124,7 @@
     </div>
     <footer class="ai-input-footer">
       @if (aiService.editStatus()) { <p class="ai-edit-status" role="status">{{ aiService.editStatus() }}</p> }
+      @if (aiService.ragStatus()) { <p class="ai-rag-status" role="status">{{ aiService.ragStatus() }}</p> }
       <div class="ai-composer-context">
         <button type="button" class="ai-context-chip" [class.active]="aiService.includeDocumentContext()" (click)="aiService.toggleIncludeDocumentContext()"
           [attr.aria-pressed]="aiService.includeDocumentContext()" [title]="notesService.currentNote()?.title || i18n.t('ai.context')">
@@ -127,8 +144,20 @@
           [attr.aria-pressed]="workspaceIndexEnabled()" title="Consultar índice de documentos del espacio">
           <app-icon name="database" [size]="12" /><span>Espacio</span>
         </button>
+        <button type="button" class="ai-context-chip" [class.active]="ragSpaceEnabled()" (click)="toggleRagSpace()"
+          [attr.aria-pressed]="ragSpaceEnabled()" [title]="i18n.t('ai.rag_space')">
+          <app-icon name="search" [size]="12" /><span>{{ i18n.t('ai.rag_space') }}</span>
+        </button>
+        <button type="button" class="ai-db-note-btn" (click)="indexRagSpace()"
+          [disabled]="aiService.isIndexingRag()" [title]="i18n.t('ai.rag_index')">
+          <app-icon name="refresh" [size]="12" />
+          <span>{{ aiService.isIndexingRag() ? i18n.t('ai.rag_indexing') : i18n.t('ai.rag_index') }}</span>
+        </button>
         <label class="ai-edit-mode ai-edit-toggle"><input type="checkbox" [ngModel]="aiService.editMode()" (ngModelChange)="aiService.editMode.set($event)"
           [disabled]="aiService.isGenerating() || (!aiService.editMode() && (!aiService.documents.supported() || aiService.documents.isReadingLocked() || !aiService.includeDocumentContext()))" />{{ i18n.t('ai.edit_document') }}</label>
+        @if (aiService.editMode()) {
+          <label class="ai-edit-mode ai-diff-toggle"><input type="checkbox" [ngModel]="reviewDiffEnabled()" (ngModelChange)="toggleReviewDiff()" />{{ i18n.t('ai.review_diff') }}</label>
+        }
       </div>
       @if (pinnedAttachments().length) {
         <div class="ai-pinned-bar" aria-label="Adjuntos en memoria">
@@ -157,7 +186,6 @@
         </div>
       }
       @if (aiService.documents.isReadingLocked()) { <small class="ai-context-warning">Activa Editar en el documento para permitir cambios.</small> }
-      @if (notesService.currentNote()?.docType === 'canvas') { <small class="ai-context-warning">El lienzo admite conversación, sin edición automática.</small> }
       @if (aiService.includeDocumentContext() && aiService.documentContextTruncated()) { <small class="ai-context-warning" role="status">{{ i18n.t('ai.partial_context') }}</small> }
       <div class="ai-input-box">
         <textarea [(ngModel)]="inputText" (keydown)="onKeyDown($event)" (paste)="pasteAttachments($event)" [placeholder]="i18n.t('ai.message_placeholder')" [attr.aria-label]="i18n.t('ai.message_placeholder')" rows="3"

@@ -1,0 +1,150 @@
+<div class="live-embed-card">
+  <header class="live-embed-header">
+    <div class="live-embed-title">
+      <app-icon name="sheet" [size]="15"></app-icon>
+      @if (sourceTitle()) {
+        <button type="button" class="source-link-btn" (click)="openSourceWorkbook()">
+          {{ sourceTitle() }}
+        </button>
+      } @else {
+        <span>{{ i18n.t('slash.live_embed_title') }}</span>
+      }
+      @if (lastSyncedAt()) {
+        <span class="sync-badge">{{ lastSyncedAt() | date:'shortTime' }}</span>
+      }
+    </div>
+
+    @if (!notesService.isReadingMode()) {
+      <div class="live-embed-controls">
+        <select
+          class="embed-select"
+          [ngModel]="sourceNoteId()"
+          (ngModelChange)="onSourceChange($event)"
+        >
+          <option value="">{{ i18n.t('live_embed.select_sheet') }}</option>
+          @for (s of availableSheets(); track s._id) {
+            <option [value]="s._id">{{ s.title }}</option>
+          }
+        </select>
+
+        @if (sheetNames().length > 0) {
+          <select
+            class="embed-select"
+            [ngModel]="sheetName()"
+            (ngModelChange)="onConfigChange({ sheetName: $event })"
+          >
+            @for (name of sheetNames(); track name) {
+              <option [value]="name">{{ name }}</option>
+            }
+          </select>
+        }
+
+        <select
+          class="embed-select"
+          [ngModel]="mode()"
+          (ngModelChange)="onConfigChange({ mode: $event })"
+        >
+          <option value="table">Tabla</option>
+          <option value="chart">Gráfico</option>
+        </select>
+
+        @if (mode() === 'table') {
+          <input
+            type="text"
+            class="embed-range-input"
+            [ngModel]="range()"
+            (blur)="onConfigChange({ range: $any($event.target).value })"
+            (keydown.enter)="onConfigChange({ range: $any($event.target).value })"
+            placeholder="A1:D6"
+          />
+        }
+
+        <button
+          type="button"
+          class="sync-btn"
+          [disabled]="!sourceNoteId() || isSyncing()"
+          (click)="syncFromSource()"
+        >
+          <app-icon name="refresh" [size]="13"></app-icon>
+          <span>{{ i18n.t('live_embed.sync') }}</span>
+        </button>
+      </div>
+    }
+  </header>
+
+  @if (syncError()) {
+    <p class="embed-error" role="alert">{{ syncError() }}</p>
+  }
+
+  @if (mode() === 'chart') {
+    @if (chartData(); as cd) {
+      @if (cd.series.length > 0) {
+        <div class="embed-chart-box">
+          @if (cd.title) {
+            <strong class="embed-chart-title">{{ cd.title }}</strong>
+          }
+          <svg viewBox="0 0 520 200" class="embed-chart-svg">
+            @for (label of cd.labels; track $index; let gIdx = $index) {
+              @for (s of cd.series; track s.name; let sIdx = $index) {
+                <rect
+                  [attr.x]="30 + gIdx * groupStep(cd.labels.length) + sIdx * 16"
+                  [attr.y]="165 - barHeight(s.values[gIdx] || 0)"
+                  width="12"
+                  [attr.height]="barHeight(s.values[gIdx] || 0)"
+                  [attr.fill]="s.color"
+                  rx="2"
+                >
+                  <title>{{ s.name }} · {{ label }}: {{ s.values[gIdx] }}</title>
+                </rect>
+              }
+              <text
+                [attr.x]="36 + gIdx * groupStep(cd.labels.length)"
+                y="185"
+                font-size="10"
+                fill="currentColor"
+              >{{ label }}</text>
+            }
+          </svg>
+          <div class="embed-chart-legend">
+            @for (s of cd.series; track s.name) {
+              <span><i [style.background]="s.color"></i> {{ s.name }}</span>
+            }
+          </div>
+        </div>
+      } @else {
+        <p class="embed-empty">
+          {{ i18n.currentLang() === 'es' ? 'El libro seleccionado no tiene gráficos configurados.' : 'Selected workbook has no configured charts.' }}
+        </p>
+      }
+    }
+  } @else {
+    @if (headers().length > 0 || rows().length > 0) {
+      <div class="embed-table-wrap">
+        <table class="embed-table">
+          @if (headers().length > 0) {
+            <thead>
+              <tr>
+                @for (h of headers(); track $index) {
+                  <th>{{ h }}</th>
+                }
+              </tr>
+            </thead>
+          }
+          <tbody>
+            @for (row of rows(); track $index) {
+              <tr>
+                @for (cell of row; track $index) {
+                  <td>{{ cell }}</td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <p class="embed-empty">
+        {{ i18n.currentLang() === 'es' ? 'Selecciona un libro Excel y pulsa Sincronizar.' : 'Choose an Excel workbook and click Sync.' }}
+      </p>
+    }
+  }
+</div>

@@ -1,0 +1,105 @@
+<div class="palette-backdrop" (click)="close.emit()">
+  <div class="palette-dialog" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+    <div class="palette-header">
+      <app-icon [name]="mode() === 'search' ? 'search' : 'command'" [size]="16"></app-icon>
+      <input
+        #searchInput
+        type="text"
+        class="palette-input"
+        [ngModel]="query()"
+        (ngModelChange)="onQueryChange($event)"
+        [placeholder]="mode() === 'search'
+          ? (i18n.currentLang() === 'es' ? 'Buscar dentro de todos tus documentos…' : 'Search across all your documents…')
+          : (i18n.currentLang() === 'es' ? 'Escribe un comando…' : 'Type a command…')"
+      />
+      <div class="palette-mode-tabs">
+        <button type="button" [class.active]="mode() === 'search'" (click)="setMode('search')">
+          {{ i18n.currentLang() === 'es' ? 'Contenido' : 'Content' }}
+        </button>
+        <button type="button" [class.active]="mode() === 'commands'" (click)="setMode('commands')">
+          {{ i18n.currentLang() === 'es' ? 'Comandos' : 'Commands' }}
+        </button>
+      </div>
+      <button type="button" class="palette-close" (click)="close.emit()">
+        <app-icon name="close" [size]="14"></app-icon>
+      </button>
+    </div>
+
+    @if (mode() === 'search') {
+      <div class="palette-filters">
+        <button type="button" class="filter-chip" [class.active]="favoriteOnly()" (click)="toggleFavoriteFilter()">
+          <app-icon name="star" [size]="12"></app-icon>
+          <span>{{ i18n.t('nav.favorites') }}</span>
+        </button>
+        <select class="filter-select" [ngModel]="statusFilter()" (ngModelChange)="onStatusChange($event)">
+          <option value="">{{ i18n.t('status.all') }}</option>
+          <option value="draft">{{ i18n.t('status.draft') }}</option>
+          <option value="review">{{ i18n.t('status.review') }}</option>
+          <option value="final">{{ i18n.t('status.final') }}</option>
+        </select>
+        <select class="filter-select" [ngModel]="docTypeFilter()" (ngModelChange)="onDocTypeChange($event)">
+          <option value="">{{ i18n.currentLang() === 'es' ? 'Todos los tipos' : 'All types' }}</option>
+          <option value="block">{{ i18n.t('doc_type.block_title') }}</option>
+          <option value="doc">Word</option>
+          <option value="sheet">Excel</option>
+          <option value="latex">LaTeX</option>
+          <option value="canvas">Canvas</option>
+        </select>
+      </div>
+
+      <div class="palette-list">
+        @if (isSearching()) {
+          <div class="palette-empty">{{ i18n.currentLang() === 'es' ? 'Buscando…' : 'Searching…' }}</div>
+        } @else if (results().length === 0) {
+          <div class="palette-empty">{{ i18n.currentLang() === 'es' ? 'Sin coincidencias.' : 'No matches found.' }}</div>
+        } @else {
+          @for (item of results(); track item._id; let idx = $index) {
+            <button
+              type="button"
+              class="palette-item"
+              [class.selected]="selectedIndex() === idx"
+              (click)="selectResult(item)"
+            >
+              <span class="item-icon">
+                <app-icon [name]="docTypeIcon(item.docType)" [size]="15"></app-icon>
+              </span>
+              <span class="item-body">
+                <span class="item-title-row">
+                  <strong>{{ item.title || 'Untitled' }}</strong>
+                  @if (item.isFavorite) {
+                    <app-icon name="star" [size]="12" class="fav-mark"></app-icon>
+                  }
+                  <span class="item-space">{{ item.space }}</span>
+                </span>
+                @if (item.snippet) {
+                  <span class="item-snippet">{{ item.snippet }}</span>
+                }
+              </span>
+            </button>
+          }
+        }
+      </div>
+    } @else {
+      <div class="palette-list">
+        @for (action of actions(); track action.id; let idx = $index) {
+          <button
+            type="button"
+            class="palette-item"
+            [class.selected]="selectedIndex() === idx"
+            (click)="selectAction(action)"
+          >
+            <span class="item-icon">
+              <app-icon [name]="action.icon" [size]="15"></app-icon>
+            </span>
+            <span class="item-body">
+              <strong>{{ action.label }}</strong>
+              <span class="item-snippet">{{ action.description }}</span>
+            </span>
+          </button>
+        } @empty {
+          <div class="palette-empty">{{ i18n.currentLang() === 'es' ? 'Sin comandos disponibles.' : 'No matching commands.' }}</div>
+        }
+      </div>
+    }
+  </div>
+</div>

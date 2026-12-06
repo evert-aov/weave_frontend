@@ -33,6 +33,58 @@
   }
 }
 
+.wiki-autocomplete-menu {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 4px);
+  z-index: 80;
+  min-width: 260px;
+  max-width: 380px;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  box-shadow: 0 12px 28px rgb(0 0 0 / 16%);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.wiki-suggestion-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  &:hover, &.selected {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+}
+.wiki-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.wiki-space {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.wiki-empty {
+  padding: 8px 10px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
 .text-block-root {
   position: relative;
   width: 100%;

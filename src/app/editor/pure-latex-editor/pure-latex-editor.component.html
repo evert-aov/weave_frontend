@@ -17,6 +17,19 @@
             <span class="btn-label">Importar</span>
           </button>
           <input #file type="file" accept=".tex,text/x-tex,application/x-tex" hidden (change)="importSource($event)" />
+          <button type="button" class="tool-btn" (click)="addAuxiliaryTextFile()" title="Agregar archivo .tex o .bib">
+            <app-icon name="plus" [size]="13" />
+            <span class="btn-label">Archivo</span>
+          </button>
+          <button type="button" class="tool-btn" (click)="assetInput.click()" title="Adjuntar imagen o activo al proyecto LaTeX">
+            <app-icon name="image" [size]="13" />
+            <span class="btn-label">Activo</span>
+          </button>
+          <input #assetInput type="file" accept=".png,.jpg,.jpeg,.pdf,.bib,.tex,.sty" hidden (change)="importProjectAsset($event)" />
+          <button type="button" class="tool-btn" (click)="syncBibliographyFromLibrary()" title="Generar references.bib desde Biblioteca Global">
+            <app-icon name="book" [size]="13" />
+            <span class="btn-label">BibTeX</span>
+          </button>
         }
         <button type="button" class="tool-btn" (click)="downloadSource()" title="Descargar código .tex">
           <app-icon name="download" [size]="13" />
@@ -40,19 +53,46 @@
     </div>
   }
 
+  @if (projectFiles().length > 0) {
+    <div class="latex-project-files" aria-label="Archivos del proyecto LaTeX">
+      <button type="button" class="project-file-chip" [class.active]="activeFilePath() === 'main.tex'" (click)="activeFilePath.set('main.tex')">
+        <app-icon name="file-text" [size]="12" />
+        <span>main.tex</span>
+      </button>
+      @for (pf of projectFiles(); track pf.path) {
+        <span class="project-file-chip" [class.active]="activeFilePath() === pf.path" (click)="activeFilePath.set(pf.path)">
+          <span>{{ pf.path }}</span>
+          @if (!notes.isReadingMode()) {
+            <button type="button" class="chip-remove" (click)="removeProjectFile(pf.path, $event)" aria-label="Quitar archivo">×</button>
+          }
+        </span>
+      }
+    </div>
+  }
+
   <!-- Área de trabajo dividida: Editor a la izquierda, Separador redimensionable, Vista previa a la derecha -->
   <div class="latex-workspace">
     <div class="pane-editor" [style.width.%]="splitPercent()" appFullscreenPanel #fullscreen="fullscreenPanel">
-      <app-native-latex-editor
-        [value]="source"
-        (valueChange)="change($event)"
-        [documentMode]="true"
-        [readonly]="notes.isReadingMode()"
-        [fill]="true"
-        [showToolbar]="false"
-        label="Código fuente LaTeX"
-        (submitEditor)="preview?.compile()"
-      />
+      @if (activeProjectFile()?.encoding === 'base64') {
+        <div class="binary-asset-preview">
+          <app-icon name="image" [size]="28" />
+          <strong>{{ activeProjectFile()?.path }}</strong>
+          <p>Activo binario listo para incluir con <code>\includegraphics{{ '{' }}{{ activeProjectFile()?.path }}{{ '}' }}</code></p>
+        </div>
+      } @else {
+        <app-native-latex-editor
+          #latexEditor
+          [value]="activeEditorContent()"
+          (valueChange)="onActiveContentChange($event)"
+          [documentMode]="activeFilePath() === 'main.tex'"
+          [readonly]="notes.isReadingMode()"
+          [fill]="true"
+          [showToolbar]="false"
+          label="Código fuente LaTeX"
+          (cursorLineChange)="editorLine.set($event)"
+          (submitEditor)="preview?.compile()"
+        />
+      }
     </div>
 
     <div
@@ -72,7 +112,14 @@
     </div>
 
     <div class="pane-preview" [style.width.%]="100 - splitPercent()">
-      <app-latex-preview [source]="source" [title]="note.title" />
+      <app-latex-preview
+        [source]="source"
+        [title]="note.title"
+        [files]="projectFiles()"
+        [enableSyncTex]="true"
+        [currentLine]="editorLine()"
+        (jumpToLine)="onSyncTexJump($event)"
+      />
     </div>
   </div>
 </section>

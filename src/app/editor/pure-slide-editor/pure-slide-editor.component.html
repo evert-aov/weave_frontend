@@ -1,0 +1,152 @@
+@if (isLegacyPptx()) {
+  <div class="presentation-unavailable" role="status">
+    <h2>{{ note.title }}</h2>
+    <p>{{ i18n.currentLang() === 'es' ? 'Esta presentación está guardada en formato PPTX heredado.' : 'This presentation is saved in legacy PPTX format.' }}</p>
+    <button type="button" class="slide-primary-btn" (click)="convertLegacyPptx()">
+      {{ i18n.currentLang() === 'es' ? 'Convertir a editor nativo Weave' : 'Convert to native Weave editor' }}
+    </button>
+  </div>
+} @else {
+  <div class="slide-editor-shell">
+    <header class="slide-toolbar">
+      <div class="slide-tool-group">
+        <button type="button" class="slide-tool-btn" (click)="addSlide()">
+          <app-icon name="plus" [size]="13"></app-icon>
+          <span>{{ i18n.t('slides.add_slide') }}</span>
+        </button>
+        <button type="button" class="slide-tool-btn" (click)="duplicateActiveSlide()">
+          <app-icon name="file-text" [size]="13"></app-icon>
+          <span>{{ i18n.currentLang() === 'es' ? 'Duplicar' : 'Duplicate' }}</span>
+        </button>
+        <button type="button" class="slide-tool-btn" [disabled]="deck().slides.length <= 1" (click)="deleteActiveSlide()">
+          <app-icon name="trash" [size]="13"></app-icon>
+        </button>
+      </div>
+
+      <div class="slide-tool-group">
+        <button type="button" class="slide-tool-btn" (click)="addElement('text')">
+          <app-icon name="type" [size]="13"></app-icon>
+          <span>Texto</span>
+        </button>
+        <button type="button" class="slide-tool-btn" (click)="addElement('rect')">Rect</button>
+        <button type="button" class="slide-tool-btn" (click)="addElement('ellipse')">Elipse</button>
+        <button type="button" class="slide-tool-btn" (click)="triggerImageUpload()">
+          <app-icon name="image" [size]="13"></app-icon>
+        </button>
+        @if (selectedElementId()) {
+          <button type="button" class="slide-tool-btn danger" (click)="deleteSelectedElement()">
+            <app-icon name="close" [size]="13"></app-icon>
+          </button>
+        }
+      </div>
+
+      <div class="slide-tool-group">
+        <select
+          class="slide-theme-select"
+          [ngModel]="deck().theme"
+          (ngModelChange)="setTheme($event)"
+        >
+          @for (t of themes; track t.id) {
+            <option [value]="t.id">{{ t.label }}</option>
+          }
+        </select>
+
+        <button type="button" class="slide-tool-btn accent" (click)="openGenerator()">
+          <app-icon name="sparkles" [size]="13"></app-icon>
+          <span>{{ i18n.t('slides.generate_from_doc') }}</span>
+        </button>
+        <button type="button" class="slide-tool-btn" (click)="printSlides()">
+          <app-icon name="printer" [size]="13"></app-icon>
+        </button>
+        <button type="button" class="slide-primary-btn" (click)="startPresentation()">
+          <app-icon name="presentation" [size]="13"></app-icon>
+          <span>{{ i18n.t('slides.present') }}</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="slide-workspace">
+      <aside class="slide-rail">
+        @for (slide of deck().slides; track slide.id; let idx = $index) {
+          <button
+            type="button"
+            class="slide-thumb"
+            [class.active]="activeSlideIndex() === idx"
+            (click)="selectSlide(idx)"
+          >
+            <span class="slide-thumb-num">{{ idx + 1 }}</span>
+            <span class="slide-thumb-title">
+              {{ slide.elements[0]?.text || ('Diapositiva ' + (idx + 1)) }}
+            </span>
+          </button>
+        }
+      </aside>
+
+      <main class="slide-stage">
+        <div class="slide-canvas-frame">
+          <canvas
+            #slideCanvas
+            width="960"
+            height="540"
+            class="slide-canvas"
+            (mousedown)="onCanvasMouseDown($event)"
+            (mousemove)="onCanvasMouseMove($event)"
+            (mouseup)="onCanvasMouseUp()"
+            (dblclick)="onCanvasDoubleClick($event)"
+          ></canvas>
+
+          @if (editingElement(); as editEl) {
+            <textarea
+              class="slide-inline-editor"
+              [style.left.%]="(editEl.x / 960) * 100"
+              [style.top.%]="(editEl.y / 540) * 100"
+              [style.width.%]="(editEl.width / 960) * 100"
+              [style.height.%]="(editEl.height / 540) * 100"
+              [ngModel]="editingText()"
+              (ngModelChange)="editingText.set($event)"
+              (blur)="commitInlineEdit()"
+              autofocus
+            ></textarea>
+          }
+        </div>
+      </main>
+    </div>
+  </div>
+}
+
+<input
+  #imageInput
+  type="file"
+  accept="image/*"
+  style="display: none"
+  (change)="onImageFileSelected($event)"
+/>
+
+@if (showGeneratorModal()) {
+  <div class="slide-modal-backdrop" (click)="showGeneratorModal.set(false)">
+    <div class="slide-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      <h3>{{ i18n.t('slides.generate_from_doc') }}</h3>
+      <div class="slide-source-list">
+        @for (doc of sourceCandidates(); track doc._id) {
+          <button type="button" class="slide-source-item" (click)="generateFromDocument(doc._id)">
+            <app-icon name="file-text" [size]="14"></app-icon>
+            <span>{{ doc.title }}</span>
+            <small>{{ doc.space }} · {{ doc.docType }}</small>
+          </button>
+        }
+      </div>
+    </div>
+  </div>
+}
+
+@if (isPresenting()) {
+  <div class="slide-present-overlay">
+    <canvas #presentCanvas width="960" height="540" class="present-canvas"></canvas>
+    <div class="present-controls">
+      <button type="button" (click)="prevSlide()">←</button>
+      <span>{{ activeSlideIndex() + 1 }} / {{ deck().slides.length }}</span>
+      <button type="button" (click)="nextSlide()">→</button>
+      <button type="button" (click)="exitPresentation()">Esc</button>
+    </div>
+  </div>
+}

@@ -1,0 +1,94 @@
+<div class="shared-shell">
+  <header class="shared-topbar">
+    <div class="shared-brand">
+      <span class="brand-badge">W</span>
+      <strong>Weave</strong>
+    </div>
+    @if (payload(); as doc) {
+      <span class="shared-mode-badge">
+        {{ doc.permission === 'comment' ? 'Lectura y comentarios' : 'Solo lectura' }}
+      </span>
+    }
+  </header>
+
+  @if (loading()) {
+    <div class="shared-state">Cargando documento compartido…</div>
+  } @else if (error()) {
+    <div class="shared-state error" role="alert">{{ error() }}</div>
+  } @else if (payload(); as doc) {
+    <div class="shared-grid">
+      <main class="shared-document-body">
+        <h1>{{ doc.note.title || 'Sin título' }}</h1>
+        @if (doc.note.lead) {
+          <p class="shared-lead">{{ doc.note.lead }}</p>
+        }
+
+        @if (!doc.note.docType || doc.note.docType === 'block') {
+          @for (block of doc.note.blocks; track block.id) {
+            <section class="shared-block">
+              @if (block.type === 'text') {
+                <div [innerHTML]="safeHtml(block.content?.['html'])"></div>
+              } @else if (block.type === 'code') {
+                <pre class="shared-pre"><code>{{ block.content?.['code'] }}</code></pre>
+              } @else if (block.type === 'latex') {
+                <pre class="shared-pre">{{ block.content?.['formula'] }}</pre>
+              } @else if (block.type === 'mermaid') {
+                <pre class="shared-pre">{{ block.content?.['chart'] }}</pre>
+              }
+            </section>
+          }
+        } @else if (doc.note.docType === 'latex') {
+          <pre class="shared-pre">{{ doc.note.docData?.source }}</pre>
+        } @else if (doc.note.docType === 'doc') {
+          @for (page of docPages(); track $index) {
+            <article class="shared-doc-page" [innerHTML]="safeHtml(page.html)"></article>
+          }
+        } @else if (doc.note.docType === 'sheet') {
+          <div class="shared-info-box">
+            <strong>Libro de cálculo:</strong> {{ sheetNames().join(', ') || 'Hoja1' }}
+          </div>
+        } @else {
+          <div class="shared-info-box">
+            Documento {{ doc.note.docType }} compartido en modo consulta.
+          </div>
+        }
+      </main>
+
+      <aside class="shared-comments-panel">
+        <div class="shared-comments-head">
+          <app-icon name="comment" [size]="16"></app-icon>
+          <strong>Comentarios ({{ comments().length }})</strong>
+        </div>
+
+        @if (doc.permission === 'comment') {
+          <div class="shared-comment-form">
+            <input type="text" [ngModel]="authorName()" (ngModelChange)="authorName.set($event)" placeholder="Tu nombre *" />
+            <textarea rows="3" [ngModel]="newComment()" (ngModelChange)="newComment.set($event)" placeholder="Escribe un comentario…"></textarea>
+            <button type="button" [disabled]="!authorName().trim() || !newComment().trim() || busy()" (click)="submitGuestComment()">
+              Publicar
+            </button>
+          </div>
+        } @else {
+          <p class="shared-readonly-note">Este enlace es de solo lectura.</p>
+        }
+
+        <div class="shared-comment-list">
+          @for (thread of rootThreads(); track thread._id) {
+            <article class="shared-comment-card">
+              <div class="shared-comment-meta">
+                <strong>{{ thread.authorName }}</strong>
+                <span>{{ thread.createdAt | date:'short' }}</span>
+              </div>
+              <p>{{ thread.content }}</p>
+              @for (reply of repliesFor(thread._id); track reply._id) {
+                <div class="shared-reply">
+                  <strong>{{ reply.authorName }}:</strong> {{ reply.content }}
+                </div>
+              }
+            </article>
+          }
+        </div>
+      </aside>
+    </div>
+  }
+</div>

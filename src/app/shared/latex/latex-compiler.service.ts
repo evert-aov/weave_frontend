@@ -2,12 +2,41 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
 
-export interface LatexCompileResult { success: boolean; pdf?: string; log: string }
+export interface LatexProjectFile {
+  path: string;
+  encoding: 'utf8' | 'base64';
+  content: string;
+}
+
+export interface LatexSyncTexMap {
+  lineToPage: Record<string, number>;
+  pageToLine: Record<string, number>;
+}
+
+export interface LatexCompileResult {
+  success: boolean;
+  pdf?: string;
+  log: string;
+  synctex?: LatexSyncTexMap;
+}
+
 @Injectable({ providedIn: 'root' })
 export class LatexCompilerService {
   private readonly http = inject(HttpClient);
-  compile(source: string, mode: 'document' | 'fragment' = 'document') {
-    return this.http.post<LatexCompileResult>(`${environment.apiUrl}/latex/compile`, { source, mode });
+  compile(
+    source: string,
+    mode: 'document' | 'fragment' = 'document',
+    options?: { files?: LatexProjectFile[]; enableSyncTex?: boolean },
+  ) {
+    const body: {
+      source: string;
+      mode: 'document' | 'fragment';
+      files?: LatexProjectFile[];
+      enableSyncTex?: boolean;
+    } = { source, mode };
+    if (options?.files?.length) body.files = options.files;
+    if (options?.enableSyncTex) body.enableSyncTex = true;
+    return this.http.post<LatexCompileResult>(`${environment.apiUrl}/latex/compile`, body);
   }
 }
 

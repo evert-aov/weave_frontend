@@ -104,6 +104,9 @@ h1:empty::before {
   padding-left: 44px;
 }
 .tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 11.5px;
   font-weight: 500;
   color: var(--muted);
@@ -111,6 +114,65 @@ h1:empty::before {
   border: 1px solid var(--border);
   background: var(--panel);
   border-radius: 6px;
+}
+.doc-meta-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  padding-left: 44px;
+}
+.meta-fav-btn {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--muted);
+  cursor: pointer;
+  &.active {
+    color: #f59e0b;
+    border-color: color-mix(in srgb, #f59e0b 50%, var(--border));
+  }
+}
+.meta-status-select {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 11.5px;
+}
+.tags-inline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag-remove-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0;
+  font-size: 12px;
+  line-height: 1;
+  &:hover { color: #ef4444; }
+}
+.tag-inline-input {
+  height: 24px;
+  width: 110px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--accent);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 11.5px;
+  outline: none;
 }
 .add-tag-btn {
   width: 24px;
@@ -257,6 +319,43 @@ h1:empty::before {
 }
 .bottom-space {
   height: 240px;
+}
+.backlinks-section {
+  margin: 28px 0 0 44px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+  h3 {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 10px;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+  }
+}
+.backlinks-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.backlink-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+  &:hover { border-color: var(--accent); color: var(--accent); }
+}
+.backlink-space {
+  font-size: 10.5px;
+  color: var(--muted);
 }
 .empty-doc-placeholder {
   padding: 40px;

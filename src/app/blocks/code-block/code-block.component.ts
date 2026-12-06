@@ -15,6 +15,12 @@ import { WeaveCodeEditorComponent, CursorPosition } from '../../shared/code-edit
 import { Block } from '../../core/models/block.model';
 import { NotesService } from '../../core/services/notes.service';
 import { I18nService } from '../../core/services/i18n.service';
+import { IconComponent } from '../../shared/components/icon/icon.component';
+import {
+  CodeExecutionResult,
+  CodeRunnerService,
+  isExecutableLanguage,
+} from './code-runner.service';
 
 /**
  * Bloque de Código nativo de Weave (sin Monaco).
@@ -23,7 +29,7 @@ import { I18nService } from '../../core/services/i18n.service';
 @Component({
   selector: 'app-code-block',
   standalone: true,
-  imports: [CommonModule, FormsModule, WeaveCodeEditorComponent],
+  imports: [CommonModule, FormsModule, WeaveCodeEditorComponent, IconComponent],
   templateUrl: './code-block.component.html',
   styleUrls: ['./code-block.component.css'],
 })
@@ -38,6 +44,11 @@ export class CodeBlockComponent implements OnInit, OnDestroy {
   readonly currentCol = signal<number>(1);
   readonly codeValue = signal<string>('');
   readonly currentLanguage = signal<string>('python');
+  readonly isRunning = signal<boolean>(false);
+  readonly executionResult = signal<CodeExecutionResult | null>(null);
+  readonly canRun = computed(() => isExecutableLanguage(this.currentLanguage()));
+
+  private readonly codeRunner = inject(CodeRunnerService, { optional: true });
 
   readonly editorHeight = computed(() => {
     const lineCount = Math.max(1, this.codeValue().split('\n').length);
@@ -104,5 +115,20 @@ export class CodeBlockComponent implements OnInit, OnDestroy {
       this.isCopied.set(true);
       setTimeout(() => this.isCopied.set(false), 2000);
     });
+  }
+
+  async runCode(): Promise<void> {
+    if (!this.canRun() || this.isRunning() || !this.codeRunner) return;
+    this.isRunning.set(true);
+    try {
+      const result = await this.codeRunner.run(this.currentLanguage(), this.codeValue());
+      this.executionResult.set(result);
+    } finally {
+      this.isRunning.set(false);
+    }
+  }
+
+  clearOutput(): void {
+    this.executionResult.set(null);
   }
 }

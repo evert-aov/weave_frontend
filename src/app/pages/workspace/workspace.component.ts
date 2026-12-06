@@ -1,4 +1,4 @@
-import { Component, OnDestroy, effect, inject } from '@angular/core';
+import { Component, HostListener, OnDestroy, effect, inject } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
@@ -6,6 +6,9 @@ import { SidebarComponent } from '../../layout/sidebar/sidebar.component';
 import { DocumentEditorComponent } from '../../editor/document-editor/document-editor.component';
 import { DocumentTabsComponent } from '../../layout/document-tabs/document-tabs.component';
 import { AiAssistantSidebarComponent } from '../../layout/ai-assistant-sidebar/ai-assistant-sidebar.component';
+import { SplitDocumentPaneComponent } from '../../layout/split-document-pane/split-document-pane.component';
+import { CommandPaletteComponent } from '../../shared/components/command-palette/command-palette.component';
+import { KnowledgeGraphModalComponent } from '../../shared/components/knowledge-graph-modal/knowledge-graph-modal.component';
 import { NotesService } from '../../core/services/notes.service';
 import { I18nService } from '../../core/services/i18n.service';
 import { LazyLoadStateComponent } from '../../shared/components/lazy-load-state/lazy-load-state.component';
@@ -17,7 +20,15 @@ import { isDocumentId } from '../../core/utils/document-link';
 import { DialogService } from '../../core/services/dialog.service';
 import { AppDialogComponent } from '../../shared/components/app-dialog/app-dialog.component';
 import { AiDbNoteModalComponent } from '../../layout/ai-db-note-modal/ai-db-note-modal.component';
+import { AiEditDiffModalComponent } from '../../shared/components/ai-edit-diff-modal/ai-edit-diff-modal.component';
+import { BibliographyModalComponent } from '../../shared/components/bibliography-modal/bibliography-modal.component';
+import { ShareDocumentModalComponent } from '../../shared/components/share-document-modal/share-document-modal.component';
+import { CommentsDrawerComponent } from '../../shared/components/comments-drawer/comments-drawer.component';
 import { AiService } from '../../core/services/ai.service';
+import { SplitViewService } from '../../core/services/split-view.service';
+import { WorkspaceLayoutService } from '../../core/services/workspace-layout.service';
+import { WorkspaceActionsService } from '../../core/services/workspace-actions.service';
+import { ThemeService } from '../../core/services/theme.service';
 
 /**
  * Vista principal del Espacio de Trabajo de Weave.
@@ -33,11 +44,18 @@ import { AiService } from '../../core/services/ai.service';
     DocumentTabsComponent,
     DocumentEditorComponent,
     AiAssistantSidebarComponent,
+    SplitDocumentPaneComponent,
+    CommandPaletteComponent,
+    KnowledgeGraphModalComponent,
     LazyLoadStateComponent,
     DocumentReferencesDirective,
     DocumentReferencePickerComponent,
     AppDialogComponent,
     AiDbNoteModalComponent,
+    AiEditDiffModalComponent,
+    BibliographyModalComponent,
+    ShareDocumentModalComponent,
+    CommentsDrawerComponent,
   ],
   templateUrl: './workspace.component.html',
   styleUrl: './workspace.component.css',
@@ -49,8 +67,13 @@ export class WorkspaceComponent implements OnDestroy {
   readonly references = inject(DocumentReferenceService);
   readonly navigation = inject(DocumentNavigationService);
   readonly dialogs = inject(DialogService);
+  readonly splitView = inject(SplitViewService);
+  readonly layout = inject(WorkspaceLayoutService);
+  private readonly actions = inject(WorkspaceActionsService);
+  private readonly themeService = inject(ThemeService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private isDraggingSplit = false;
 
   constructor() {
     let displayedDocument = false;
@@ -66,6 +89,92 @@ export class WorkspaceComponent implements OnDestroy {
       if (requested === id || (!id && requested && !displayedDocument)) return;
       void this.router.navigate([], { relativeTo: this.route, queryParams: { document: id }, queryParamsHandling: 'merge', replaceUrl: true });
     });
+  }
+
+  @HostListener('window:keydown', ['$event'])
+  onWorkspaceKeydown(event: KeyboardEvent): void {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      this.layout.commandPaletteOpen.update((v) => !v);
+    }
+  }
+
+  onPaletteOpenNote(noteId: string): void {
+    this.notesService.loadNoteById(noteId).subscribe();
+  }
+
+  onPaletteAction(actionId: string): void {
+    switch (actionId) {
+      case 'new-doc':
+        this.actions.createDocument();
+        break;
+      case 'toggle-split':
+        this.splitView.toggleSplit();
+        break;
+      case 'open-graph':
+        this.layout.knowledgeGraphOpen.set(true);
+        break;
+      case 'open-versions':
+        if (this.notesService.currentNote()) this.layout.versionHistoryOpen.set(true);
+        break;
+      case 'open-bibliography':
+        this.layout.bibliographyOpen.set(true);
+        break;
+      case 'open-share':
+        if (this.notesService.currentNote()) this.layout.shareModalOpen.set(true);
+        break;
+      case 'open-comments':
+        if (this.notesService.currentNote()) this.layout.commentsDrawerOpen.update((v) => !v);
+        break;
+      case 'toggle-favorite':
+        this.notesService.toggleFavorite().subscribe();
+        break;
+      case 'toggle-ai':
+        this.aiService.toggleSidebar();
+        break;
+      case 'toggle-theme':
+        this.themeService.toggleTheme();
+        break;
+      case 'open-trash':
+        this.notesService.isSidebarCollapsed.set(false);
+        this.layout.sidebarViewMode.set('trash');
+        this.notesService.loadTrash().subscribe();
+        break;
+      case 'export-backup':
+        this.notesService.exportBackup(this.notesService.activeSpace()).subscribe((payload) => {
+          const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = `weave-backup-${new Date().toISOString().slice(0, 10)}.weave.json`;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          URL.revokeObjectURL(url);
+        });
+        break;
+    }
+  }
+
+  startSplitResize(event: MouseEvent): void {
+    event.preventDefault();
+    this.isDraggingSplit = true;
+  }
+
+  @HostListener('window:mousemove', ['$event'])
+  onWindowMouseMove(event: MouseEvent): void {
+    if (!this.isDraggingSplit) return;
+    const container = document.querySelector('.workspace-content') as HTMLElement | null;
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const pct = ((event.clientX - rect.left) / rect.width) * 100;
+    this.splitView.setSplitPercent(pct);
+  }
+
+  @HostListener('window:mouseup')
+  onWindowMouseUp(): void {
+    this.isDraggingSplit = false;
   }
 
   ngOnDestroy(): void { this.references.close(); this.dialogs.close(true); }

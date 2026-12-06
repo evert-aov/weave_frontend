@@ -13,9 +13,10 @@ import { AuthService } from '../../core/services/auth.service';
 import { SpacesService } from '../../core/services/spaces.service';
 import { I18nService } from '../../core/services/i18n.service';
 import { IconComponent, IconName } from '../../shared/components/icon/icon.component';
-import { NoteSummary } from '../../core/models/note.model';
+import { NoteStatus, NoteSummary } from '../../core/models/note.model';
 import { Space } from '../../core/models/space.model';
 import { WorkspaceLayoutService } from '../../core/services/workspace-layout.service';
+import { SplitViewService } from '../../core/services/split-view.service';
 import { ResizePanelDirective } from '../../shared/directives/resize-panel.directive';
 import { SidebarItemActionsComponent, SidebarItemAction } from './components/item-actions/item-actions.component';
 import { buildSpaceTree } from './space-tree';
@@ -54,12 +55,29 @@ export class SidebarComponent implements OnInit {
   readonly spacesService = inject(SpacesService);
   readonly i18n = inject(I18nService);
   readonly layout = inject(WorkspaceLayoutService);
+  readonly splitView = inject(SplitViewService);
   private readonly actions = inject(WorkspaceActionsService);
   private readonly dialogs = inject(DialogService);
 
   searchQuery = '';
+  readonly statusFilter = signal<NoteStatus | 'all'>('all');
+  readonly tagFilter = signal<string>('');
   readonly showUserMenu = signal<boolean>(false);
   readonly expandedSpaces = signal<Set<string>>(new Set<string>());
+
+  readonly favoritesCount = computed<number>(
+    () => this.notesService.notesList().filter((n) => Boolean(n.isFavorite)).length,
+  );
+
+  readonly availableTags = computed<string[]>(() => {
+    const set = new Set<string>();
+    for (const note of this.notesService.notesList()) {
+      for (const tag of note.tags || []) {
+        if (tag.trim()) set.add(tag.trim());
+      }
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  });
 
   // Estados de arrastrar y soltar (Drag and Drop)
   readonly draggedItem = signal<DraggedItem | null>(null);
@@ -85,13 +103,17 @@ export class SidebarComponent implements OnInit {
   ]);
 
   readonly noteActions = computed<SidebarItemAction[]>(() => [
+    { id: 'favorite', icon: 'star', label: this.i18n.t('nav.add_favorite') },
+    { id: 'split', icon: 'columns', label: this.i18n.t('nav.open_split') },
     { id: 'move', icon: 'folder-input', label: this.i18n.t('nav.move') },
-    { id: 'delete', icon: 'trash', label: this.i18n.currentLang() === 'es' ? 'Eliminar documento' : 'Delete document', destructive: true },
+    { id: 'delete', icon: 'trash', label: this.i18n.currentLang() === 'es' ? 'Enviar a papelera' : 'Move to trash', destructive: true },
   ]);
 
   onNoteAction(note: NoteSummary, action: string): void {
     if (action === 'delete') this.actions.deleteDocument(note);
     else if (action === 'move') this.openMoveNoteModal(note);
+    else if (action === 'favorite') this.notesService.toggleFavorite(note._id).subscribe();
+    else if (action === 'split') void this.splitView.openInSplit(note._id);
   }
 
   onSpaceAction(space: Space, action: string): void {
@@ -140,9 +162,19 @@ export class SidebarComponent implements OnInit {
     this.showUserMenu.update((prev) => !prev);
   }
 
+  readonly loggingOut = signal(false);
+  readonly logoutFailed = signal(false);
+
   logout(): void {
-    this.showUserMenu.set(false);
-    this.authService.logout();
+    this.loggingOut.set(true);
+    this.logoutFailed.set(false);
+    this.authService.logout().subscribe({
+      next: () => this.loggingOut.set(false),
+      error: () => {
+        this.loggingOut.set(false);
+        this.logoutFailed.set(true);
+      },
+    });
   }
 
   isSpaceExpanded(spaceId: string): boolean {
@@ -170,6 +202,9 @@ export class SidebarComponent implements OnInit {
   getNotesForSpace(space: Space): NoteSummary[] {
     const allNotes = this.notesService.notesList();
     const query = this.searchQuery.trim().toLowerCase();
+    const onlyFav = this.layout.sidebarViewMode() === 'favorites';
+    const status = this.statusFilter();
+    const tag = this.tagFilter();
     const spacePath = (space.path || '').toLowerCase();
     const spaceName = space.name.toLowerCase();
 
@@ -181,6 +216,9 @@ export class SidebarComponent implements OnInit {
         (noteSpace.endsWith('/' + spaceName) && (spacePath ? noteSpace === spacePath : true));
 
       if (!matchSpace) return false;
+      if (onlyFav && !note.isFavorite) return false;
+      if (status !== 'all' && (note.status || 'draft') !== status) return false;
+      if (tag && !(note.tags || []).includes(tag)) return false;
       if (!query) return true;
       return note.title.toLowerCase().includes(query);
     });
@@ -194,6 +232,7 @@ export class SidebarComponent implements OnInit {
     if (event) {
       event.stopPropagation();
     }
+    this.layout.sidebarViewMode.set('all');
     const targetSpace = space.path || space.name;
     this.notesService.activeSpace.set(targetSpace);
 
@@ -209,8 +248,68 @@ export class SidebarComponent implements OnInit {
   }
 
   showAllNotes(): void {
+    this.layout.sidebarViewMode.set('all');
     this.notesService.activeSpace.set('all');
     this.notesService.loadNotes().subscribe();
+  }
+
+  showFavorites(): void {
+    this.layout.sidebarViewMode.set('favorites');
+    this.notesService.activeSpace.set('all');
+    this.notesService.loadNotes('all').subscribe();
+  }
+
+  showTrash(): void {
+    this.layout.sidebarViewMode.set('trash');
+    this.notesService.loadTrash().subscribe();
+  }
+
+  restoreFromTrash(noteId: string): void {
+    this.notesService.restoreNote(noteId).subscribe();
+  }
+
+  permanentlyDeleteFromTrash(note: NoteSummary): void {
+    this.dialogs.open({
+      kind: 'confirm',
+      title: this.i18n.t('nav.trash_delete_permanent'),
+      icon: 'trash',
+      destructive: true,
+      message:
+        this.i18n.currentLang() === 'es'
+          ? `¿Eliminar definitivamente “${note.title}”? Esta acción no se puede deshacer.`
+          : `Permanently delete “${note.title}”? This cannot be undone.`,
+      submitLabel: this.i18n.t('nav.trash_delete_permanent'),
+      onSubmit: async () => {
+        await new Promise<void>((resolve, reject) => {
+          this.notesService.permanentlyDeleteNote(note._id).subscribe({
+            next: () => resolve(),
+            error: (err) => reject(err),
+          });
+        });
+      },
+    });
+  }
+
+  emptyTrash(): void {
+    this.dialogs.open({
+      kind: 'confirm',
+      title: this.i18n.t('nav.trash_empty'),
+      icon: 'trash',
+      destructive: true,
+      message:
+        this.i18n.currentLang() === 'es'
+          ? '¿Vaciar toda la papelera definitivamente?'
+          : 'Permanently delete all items in trash?',
+      submitLabel: this.i18n.t('nav.trash_empty'),
+      onSubmit: async () => {
+        await new Promise<void>((resolve, reject) => {
+          this.notesService.emptyTrash().subscribe({
+            next: () => resolve(),
+            error: (err) => reject(err),
+          });
+        });
+      },
+    });
   }
 
   openNote(note: NoteSummary): void {

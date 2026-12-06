@@ -9,7 +9,8 @@ export type BlockType =
   | 'sheet'
   | 'code'
   | 'mermaid'
-  | 'file';
+  | 'file'
+  | 'live-embed';
 
 /**
  * Interfaz que define un bloque dentro de un documento.

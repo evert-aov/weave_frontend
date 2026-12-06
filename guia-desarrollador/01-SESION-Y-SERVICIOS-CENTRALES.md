@@ -4,19 +4,11 @@
 
 ## Autenticación
 
-[AuthService](../src/app/core/services/auth.service.ts) mantiene `currentUser`, `token` e
-`isAuthenticated`. Lee `weave_token` del almacenamiento local y, si existe, solicita
-`GET /api/auth/me`. Login y registro reciben `{ accessToken, user }`, limpian el estado de
-notas/espacios y navegan al workspace. Un fallo al consultar el perfil cierra la sesión.
-
-[auth.guard.ts](../src/app/core/guards/auth.guard.ts) devuelve un árbol de redirección a
-`/login` cuando falta el token. `canMatch` permite resolver esa decisión antes de descargar
-el workspace. No sustituye el control de identidad del servidor.
-
-[authInterceptor](../src/app/core/interceptors/auth.interceptor.ts) añade `Authorization:
-Bearer ...` a las solicitudes de HttpClient mientras exista el token. Su implementación
-actual no filtra por dominio; considerar ese comportamiento antes de usar HttpClient contra
-un nuevo servicio externo. Las bibliotecas que usan `fetch` directamente no pasan por él.
+El servicio de sesión conserva el access token en memoria. Al recargar el workspace, el guard
+renueva la sesión mediante la cookie HttpOnly y conserva el destino del documento. Angular
+adjunta el bearer a las rutas protegidas de la API. Ante un 401 comparte la renovación entre
+peticiones pendientes y reintenta una vez. Login, registro, renovación y cierre de sesión
+usan POST con JSON al mismo origen. El cierre confirmado limpia notas, espacios y chat.
 
 ## Servicios
 

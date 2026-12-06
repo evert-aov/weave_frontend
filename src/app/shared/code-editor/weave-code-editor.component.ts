@@ -136,6 +136,18 @@ export class WeaveCodeEditorComponent implements OnChanges, OnDestroy {
     this.updateCursorFromElement();
   }
 
+  jumpToLine(lineNumber: number): void {
+    const ta = this.textareaRef?.nativeElement;
+    if (!ta) return;
+    const target = Math.max(1, Math.floor(lineNumber));
+    const lines = ta.value.split('\n');
+    let offset = 0;
+    for (let i = 0; i < Math.min(target - 1, lines.length); i++) {
+      offset += lines[i].length + 1;
+    }
+    this.setCaretOffset(offset);
+  }
+
   insertAtSelection(template: string, wrapSelected = true): void {
     const ta = this.textareaRef?.nativeElement;
     const current = ta ? ta.value : this.codeText();

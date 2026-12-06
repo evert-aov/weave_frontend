@@ -231,6 +231,56 @@
   background: #525659;
 }
 
+.latex-project-files {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  background: var(--panel, #0f172a);
+  border-bottom: 1px solid var(--border, #334155);
+}
+
+.project-file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--border, #334155);
+  background: transparent;
+  color: var(--muted, #94a3b8);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.project-file-chip.active {
+  background: var(--bg, #1e293b);
+  color: var(--text, #f8fafc);
+  border-color: var(--accent, #2563eb);
+}
+
+.project-file-chip .chip-remove {
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 13px;
+}
+
+.binary-asset-preview {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  text-align: center;
+  color: var(--muted, #64748b);
+}
+
 @media (max-width: 768px) {
   .latex-workspace {
     flex-direction: column;

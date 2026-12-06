@@ -1,0 +1,132 @@
+<section class="split-pane-root" [attr.aria-label]="i18n.t('split.toggle')">
+  <header class="split-pane-toolbar">
+    <app-icon name="columns" [size]="14"></app-icon>
+    <select
+      class="split-doc-select"
+      [ngModel]="splitView.secondaryNoteId() || ''"
+      (ngModelChange)="onSelectDocument($event)"
+    >
+      <option value="" disabled>
+        {{ i18n.currentLang() === 'es' ? 'Elegir documento…' : 'Choose document…' }}
+      </option>
+      @for (item of selectableNotes(); track item._id) {
+        <option [value]="item._id">{{ item.title || 'Untitled' }} · {{ item.space }}</option>
+      }
+    </select>
+
+    <button
+      type="button"
+      class="split-btn"
+      (click)="splitView.swapPanes()"
+      [disabled]="!splitView.secondaryNoteId()"
+      [title]="i18n.t('split.swap')"
+    >
+      <app-icon name="refresh" [size]="13"></app-icon>
+    </button>
+    <button
+      type="button"
+      class="split-btn"
+      (click)="splitView.closeSplit()"
+      [title]="i18n.t('split.close')"
+    >
+      <app-icon name="close" [size]="13"></app-icon>
+    </button>
+  </header>
+
+  <div class="split-pane-body">
+    @if (splitView.isLoading()) {
+      <p class="split-state">{{ i18n.t('loading.editor') }}</p>
+    } @else if (splitView.loadError()) {
+      <p class="split-state error">{{ splitView.loadError() }}</p>
+    } @else if (splitView.secondaryNote(); as sec) {
+      <div class="split-doc-head">
+        <span class="split-space-pill">{{ sec.space }}</span>
+        <h2>{{ sec.title || 'Untitled' }}</h2>
+      </div>
+
+      @switch (sec.docType) {
+        @case ('latex') {
+          <textarea
+            class="split-latex-area"
+            [ngModel]="sec.docData?.source || ''"
+            (ngModelChange)="updateLatexSource(sec, $event)"
+          ></textarea>
+        }
+        @case ('sheet') {
+          @if (sheetRows().sheets.length > 0) {
+            <div class="split-sheet-tabs">
+              @for (s of sheetRows().sheets; track $index; let idx = $index) {
+                <button
+                  type="button"
+                  [class.active]="activeSheetIndex() === idx"
+                  (click)="activeSheetIndex.set(idx)"
+                >{{ s.name }}</button>
+              }
+            </div>
+            @if (sheetRows().sheets[activeSheetIndex()]; as activeSheet) {
+              <div class="split-table-wrap">
+                <table class="split-sheet-table">
+                  @for (row of activeSheet.rows; track $index) {
+                    <tr>
+                      @for (cell of row; track $index) {
+                        <td>{{ cell }}</td>
+                      }
+                    </tr>
+                  }
+                </table>
+              </div>
+            }
+          } @else {
+            <p class="split-state">{{ i18n.currentLang() === 'es' ? 'Hoja de cálculo sin celdas visibles.' : 'Spreadsheet has no populated cells.' }}</p>
+          }
+        }
+        @case ('doc') {
+          <div class="split-word-pages">
+            @for (pageHtml of docPagesHtml(); track $index) {
+              <article class="split-word-page" [innerHTML]="pageHtml"></article>
+            } @empty {
+              <p class="split-state">{{ i18n.currentLang() === 'es' ? 'Documento Word vacío.' : 'Empty Word document.' }}</p>
+            }
+          </div>
+        }
+        @case ('canvas') {
+          <div class="split-specialized-notice">
+            <p>{{ i18n.currentLang() === 'es' ? 'Vista previa de pizarra vectorial. Intercambia paneles para editar el lienzo completo.' : 'Vector canvas preview. Swap panes to edit the full canvas.' }}</p>
+            <button type="button" class="split-swap-cta" (click)="splitView.swapPanes()">
+              {{ i18n.t('split.swap') }}
+            </button>
+          </div>
+        }
+        @default {
+          <div class="split-blocks">
+            @for (block of sec.blocks; track block.id) {
+              @switch (block.type) {
+                @case ('text') {
+                  <div
+                    class="split-text-block"
+                    contenteditable="true"
+                    [innerHTML]="sanitizeHtml(block.content['html'])"
+                    (blur)="updateBlockText(sec, block.id, $event)"
+                  ></div>
+                }
+                @case ('code') {
+                  <pre class="split-code-block"><code>{{ block.content['code'] }}</code></pre>
+                }
+                @case ('latex') {
+                  <pre class="split-code-block">{{ block.content['formula'] }}</pre>
+                }
+                @default {
+                  <div class="split-generic-block">
+                    <span>{{ block.type }}</span>
+                  </div>
+                }
+              }
+            }
+          </div>
+        }
+      }
+    } @else {
+      <p class="split-state">{{ i18n.currentLang() === 'es' ? 'Selecciona un documento para comparar o editar en paralelo.' : 'Select a document to compare or edit side-by-side.' }}</p>
+    }
+  </div>
+</section>

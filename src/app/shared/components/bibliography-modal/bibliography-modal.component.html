@@ -1,0 +1,127 @@
+<div class="bib-backdrop" (click)="close.emit()" role="dialog" aria-modal="true" aria-label="Biblioteca bibliográfica">
+  <div class="bib-modal" (click)="$event.stopPropagation()">
+    <header class="bib-header">
+      <div class="bib-title-row">
+        <app-icon name="book" [size]="18"></app-icon>
+        <div>
+          <h2>Biblioteca bibliográfica</h2>
+          <p>Gestiona referencias globales con DOI, ISBN, BibTeX y RIS.</p>
+        </div>
+      </div>
+      <div class="bib-header-actions">
+        <button type="button" class="bib-btn" (click)="showImport.set(!showImport())">
+          <app-icon name="upload" [size]="14"></app-icon>
+          <span>Importar .bib / .ris</span>
+        </button>
+        <button type="button" class="bib-btn" (click)="downloadBibtex()" [disabled]="bib.entries().length === 0">
+          <app-icon name="download" [size]="14"></app-icon>
+          <span>Exportar .bib</span>
+        </button>
+        <button type="button" class="bib-btn primary" (click)="showManualForm.set(!showManualForm())">
+          <app-icon name="plus" [size]="14"></app-icon>
+          <span>Nueva cita</span>
+        </button>
+        <button type="button" class="bib-close-btn" (click)="close.emit()" aria-label="Cerrar">
+          <app-icon name="close" [size]="17"></app-icon>
+        </button>
+      </div>
+    </header>
+
+    <div class="bib-lookup-bar">
+      <div class="bib-search-wrap">
+        <app-icon name="search" [size]="14"></app-icon>
+        <input
+          type="search"
+          [ngModel]="searchQuery()"
+          (ngModelChange)="onSearchChange($event)"
+          placeholder="Buscar por título, autor, clave o etiqueta…"
+        />
+      </div>
+      <div class="bib-resolver">
+        <input type="text" [ngModel]="doiInput()" (ngModelChange)="doiInput.set($event)" placeholder="DOI (ej. 10.1038/...)" />
+        <button type="button" class="bib-btn" [disabled]="busy() || !doiInput().trim()" (click)="resolveDoi()">+ DOI</button>
+      </div>
+      <div class="bib-resolver">
+        <input type="text" [ngModel]="isbnInput()" (ngModelChange)="isbnInput.set($event)" placeholder="ISBN (10 o 13 dígitos)" />
+        <button type="button" class="bib-btn" [disabled]="busy() || !isbnInput().trim()" (click)="resolveIsbn()">+ ISBN</button>
+      </div>
+    </div>
+
+    @if (statusMessage()) {
+      <p class="bib-status" role="status">{{ statusMessage() }}</p>
+    }
+    @if (errorMessage()) {
+      <p class="bib-error" role="alert">{{ errorMessage() }}</p>
+    }
+
+    @if (showManualForm()) {
+      <section class="bib-drawer-panel">
+        <div class="bib-form-grid">
+          <input type="text" [ngModel]="manualTitle()" (ngModelChange)="manualTitle.set($event)" placeholder="Título *" />
+          <input type="text" [ngModel]="manualAuthors()" (ngModelChange)="manualAuthors.set($event)" placeholder="Autores separados por ;" />
+          <input type="text" [ngModel]="manualYear()" (ngModelChange)="manualYear.set($event)" placeholder="Año" />
+          <input type="text" [ngModel]="manualJournal()" (ngModelChange)="manualJournal.set($event)" placeholder="Revista o editorial" />
+          <input type="text" [ngModel]="manualDoi()" (ngModelChange)="manualDoi.set($event)" placeholder="DOI (opcional)" />
+          <input type="text" [ngModel]="manualKey()" (ngModelChange)="manualKey.set($event)" placeholder="Clave de cita (auto si vacía)" />
+        </div>
+        <div class="bib-drawer-actions">
+          <button type="button" class="bib-btn" (click)="showManualForm.set(false)">Cancelar</button>
+          <button type="button" class="bib-btn primary" [disabled]="!manualTitle().trim() || busy()" (click)="saveManual()">Guardar</button>
+        </div>
+      </section>
+    }
+
+    @if (showImport()) {
+      <section class="bib-drawer-panel">
+        <div class="bib-import-head">
+          <select [ngModel]="importFormat()" (ngModelChange)="importFormat.set($event)">
+            <option value="bibtex">BibTeX (.bib)</option>
+            <option value="ris">RIS (.ris)</option>
+          </select>
+        </div>
+        <textarea rows="5" [ngModel]="importText()" (ngModelChange)="importText.set($event)" placeholder="Pega aquí tus entradas @article{...} o registros RIS"></textarea>
+        <div class="bib-drawer-actions">
+          <button type="button" class="bib-btn" (click)="showImport.set(false)">Cancelar</button>
+          <button type="button" class="bib-btn primary" [disabled]="!importText().trim() || busy()" (click)="runImport()">Importar</button>
+        </div>
+      </section>
+    }
+
+    <div class="bib-list">
+      @for (entry of bib.entries(); track entry._id) {
+        <article class="bib-card">
+          <div class="bib-card-main">
+            <div class="bib-card-top">
+              <code class="bib-key">{{ entry.citationKey }}</code>
+              <span class="bib-type">{{ entry.entryType }}</span>
+              @if (entry.year) {
+                <span class="bib-year">{{ entry.year }}</span>
+              }
+            </div>
+            <h3>{{ entry.title }}</h3>
+            @if (entry.authors.length) {
+              <p class="bib-authors">{{ entry.authors.join(', ') }}</p>
+            }
+            @if (entry.journal || entry.publisher || entry.doi) {
+              <p class="bib-meta">
+                {{ entry.journal || entry.publisher }}
+                @if (entry.doi) { <span> · DOI: {{ entry.doi }}</span> }
+                @if (entry.isbn) { <span> · ISBN: {{ entry.isbn }}</span> }
+              </p>
+            }
+          </div>
+          <div class="bib-card-actions">
+            <button type="button" class="bib-chip-btn" (click)="copyFormat(entry, 'apa')">APA</button>
+            <button type="button" class="bib-chip-btn" (click)="copyFormat(entry, 'ieee')">IEEE</button>
+            <button type="button" class="bib-chip-btn" (click)="copyFormat(entry, 'latex')">\cite</button>
+            <button type="button" class="bib-chip-btn danger" (click)="removeEntry(entry._id)" aria-label="Eliminar referencia">
+              <app-icon name="trash" [size]="13"></app-icon>
+            </button>
+          </div>
+        </article>
+      } @empty {
+        <p class="bib-empty">No hay referencias guardadas todavía. Agrega una manualmente o importa por DOI/ISBN/BibTeX.</p>
+      }
+    </div>
+  </div>
+</div>

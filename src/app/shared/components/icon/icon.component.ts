@@ -58,7 +58,19 @@ export type IconName =
   | 'bot'
   | 'database'
   | 'mic'
-  | 'send';
+  | 'send'
+  | 'star'
+  | 'history'
+  | 'columns'
+  | 'tag'
+  | 'rotate-ccw'
+  | 'archive'
+  | 'command'
+  | 'upload'
+  | 'wifi-off'
+  | 'check-circle'
+  | 'network'
+  | 'link';
 
 /**
  * Componente de Iconos vectoriales de Weave.

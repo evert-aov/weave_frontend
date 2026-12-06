@@ -257,4 +257,79 @@ describe('bounded AI requests', () => {
     expect(req2.cancelled).toBe(true);
     expect(service.isGenerating()).toBe(false);
   });
+
+  it('queues edits for visual diff review when reviewBeforeApply is enabled', () => {
+    const applySpy = vi.spyOn(service.documents, 'apply').mockImplementation(() => undefined);
+    const note: Note = {
+      _id: 'note-diff-1',
+      userId: 'user-1',
+      title: 'Documento de prueba',
+      docType: 'block',
+      space: 'Research',
+      tags: [],
+      lead: '',
+      blocks: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    currentNote.set(note);
+    const unregister = service.documents.register({
+      owner: () => 'note-diff-1',
+      fields: () => [{ id: 'block:1:text:0', text: 'Texto original' }],
+      apply: () => undefined,
+    });
+
+    service.editMode.set(true);
+    service.reviewBeforeApply.set(true);
+
+    expect(service.sendMessage('Mejora el párrafo')).toBe(true);
+    const req = http.expectOne(url);
+    req.flush({
+      reply: 'Propongo mejorar el texto.',
+      edits: [{ target: 'block:1:text:0', before: 'Texto original', after: 'Texto mejorado' }],
+    });
+
+    expect(applySpy).not.toHaveBeenCalled();
+    expect(service.pendingEditReview()?.edits).toHaveLength(1);
+
+    service.applyPendingEdits([0]);
+    expect(applySpy).toHaveBeenCalledTimes(1);
+    expect(service.pendingEditReview()).toBeNull();
+    unregister();
+  });
+
+  it('indexes space RAG documents and enhances prompts with citations when ragSpaceMode is active', async () => {
+    const indexPromise = service.indexCurrentSpaceRag();
+    const idxReq = http.expectOne(`${environment.apiUrl}/ai/rag/index-space`);
+    idxReq.flush({ indexedDocuments: 3, indexedChunks: 9 });
+    const indexed = await indexPromise;
+    expect(indexed).toEqual({ indexedDocuments: 3, indexedChunks: 9 });
+    expect(service.ragStatus()).toContain('3 doc(s)');
+
+    service.includeDocumentContext.set(false);
+    service.ragSpaceMode.set(true);
+    expect(service.sendMessage('Explica la arquitectura')).toBe(true);
+
+    const ragQueryReq = http.expectOne(`${environment.apiUrl}/ai/rag/query`);
+    ragQueryReq.flush({
+      hits: [
+        {
+          noteId: 'n-cited-1',
+          title: 'Arquitectura Base',
+          docType: 'doc',
+          space: 'Research',
+          snippet: 'El sistema usa PostgreSQL para metadatos y MongoDB para IA.',
+          score: 0.91,
+        },
+      ],
+    });
+
+    await vi.waitFor(() => {
+      const chatReq = http.expectOne(url);
+      expect(chatReq.request.body.attachments?.[0]?.name).toContain('[RAG] Arquitectura Base');
+      chatReq.flush({ reply: 'Usa PostgreSQL y MongoDB.' });
+    });
+
+    expect(service.messages().at(-1)?.citations?.[0]?.noteId).toBe('n-cited-1');
+  });
 });

@@ -165,3 +165,45 @@ button:focus-visible,select:focus-visible,input:focus-visible { outline:2px soli
   color: var(--text);
   cursor: pointer;
 }
+
+.ai-rag-status {
+  margin: 0 0 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.ai-diff-toggle {
+  font-size: 11px;
+}
+
+.ai-citations-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.ai-citations-label {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.ai-citation-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--soft);
+  color: var(--text);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.ai-citation-chip:hover {
+  border-color: var(--accent);
+}
