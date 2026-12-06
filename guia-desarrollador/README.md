@@ -30,6 +30,7 @@ abrir el documento o bloque que los necesita. Las credenciales de proveedores de
 | [16 — Chats y edición IA](16-CHATS-Y-EDICION-IA.md) | Conversaciones independientes, adaptadores de edición y pantalla completa LaTeX. |
 | [17 — Editor Pure Doc (Word Studio)](17-PURE-DOC-EDITOR.md) | Arquitectura de componentes Word, pestañas Home e Insertar, SmartArt, Formas, Iconos SVG y selección. |
 | [18 — Hojas de cálculo](18-HOJAS-DE-CALCULO.md) | Modelo Angular, gráficos y colores, dibujo flotante, portapapeles, referencias entre hojas y rastreo. |
+| [22 — Funcionalidades Fases 1 a 4](22-FUNCIONALIDADES-FASES-1-A-4.md) | Paleta Ctrl+K, versiones, grafo, embeds, slides, RAG/diff/canvas IA, bibliografía, LaTeX multi-archivo, ejecución de código y colaboración. |
 
 ## Inicio rápido
 
