@@ -4,10 +4,16 @@ import { AiDocumentService } from '../../core/services/ai-document.service';
 import { richTextHtml } from '../../core/utils/ai-edit-text';
 import { DestroyRef } from '@angular/core';
 import {
+  AfterViewInit,
   Component,
   ElementRef,
   HostListener,
+  Input,
+  OnDestroy,
+  QueryList,
   ViewChild,
+  ViewChildren,
+  computed,
   inject,
   signal,
   effect,
@@ -28,14 +34,21 @@ import { CodeBlockComponent } from '../../blocks/code-block/code-block.component
 import { MermaidBlockComponent } from '../../blocks/mermaid-block/mermaid-block.component';
 import { FileBlockComponent } from '../../blocks/file-block/file-block.component';
 import { LiveEmbedBlockComponent } from '../../blocks/live-embed-block/live-embed-block.component';
-import { BlockType } from '../../core/models/block.model';
+import { Block, BlockType } from '../../core/models/block.model';
 import type { NoteSummary } from '../../core/models/note.model';
 import { LazyLoadStateComponent } from '../../shared/components/lazy-load-state/lazy-load-state.component';
 import { WorkspaceActionsService } from '../../core/services/workspace-actions.service';
+import {
+  BlockSearchMatch,
+  findBlockDocumentMatches,
+  replaceInBlockContent,
+} from './utils/block-document-search';
 
 import { PureLatexEditorComponent } from '../pure-latex-editor/pure-latex-editor.component';
 import { PureSheetEditorComponent } from '../pure-sheet-editor/pure-sheet-editor.component';
 import { PureDocEditorComponent } from '../pure-doc-editor/pure-doc-editor.component';
+import { WordRibbonHostComponent } from '../pure-doc-editor/components/word-ribbon-host/word-ribbon-host.component';
+import { ExcelRibbonHostComponent } from '../pure-sheet-editor/components/excel-ribbon-host/excel-ribbon-host.component';
 import { PureCanvasEditorComponent } from '../pure-canvas-editor/pure-canvas-editor.component';
 import { PureSlideEditorComponent } from '../pure-slide-editor/pure-slide-editor.component';
 
@@ -68,22 +81,49 @@ import { PureSlideEditorComponent } from '../pure-slide-editor/pure-slide-editor
     PureLatexEditorComponent,
     PureSheetEditorComponent,
     PureDocEditorComponent,
+    WordRibbonHostComponent,
+    ExcelRibbonHostComponent,
     PureCanvasEditorComponent,
     PureSlideEditorComponent,
   ],
   templateUrl: './document-editor.component.html',
   styleUrl: './document-editor.component.css',
 })
-export class DocumentEditorComponent {
+export class DocumentEditorComponent implements AfterViewInit, OnDestroy {
   readonly notesService = inject(NotesService);
   readonly i18n = inject(I18nService);
   private readonly actions = inject(WorkspaceActionsService);
+  private readonly hostElement = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  private readonly externalNoteSignal = signal<Note | undefined>(undefined);
+  @Input() set externalNote(value: Note | undefined) {
+    this.externalNoteSignal.set(value);
+  }
+
+  readonly activeNote = computed<Note | null>(() => {
+    const ext = this.externalNoteSignal();
+    if (ext?._id) return this.notesService.getLiveNote(ext._id) ?? ext;
+    return this.notesService.currentNote();
+  });
 
   private readonly aiDocuments = inject(AiDocumentService);
   readonly wordSessions = signal<Note[]>([]);
   readonly backlinks = signal<NoteSummary[]>([]);
   constructor() {
     effect(() => {
+      if (this.externalNoteSignal()) {
+        this.wordSessions.set([]);
+        const ext = this.activeNote();
+        if (ext?._id && (!ext.docType || ext.docType === 'block')) {
+          this.notesService.getBacklinks(ext._id).subscribe({
+            next: (rows) => this.backlinks.set(rows),
+            error: () => this.backlinks.set([]),
+          });
+        } else {
+          this.backlinks.set([]);
+        }
+        return;
+      }
       const current = this.notesService.currentNote();
       const openIds = new Set(this.notesService.openTabs().map(tab => tab.noteId));
       this.wordSessions.update(previous => retainWordSessions(previous, current, openIds));
@@ -97,7 +137,11 @@ export class DocumentEditorComponent {
       }
     });
     inject(DestroyRef).onDestroy(this.aiDocuments.register({
-      owner: () => { const note = this.notesService.currentNote(); return note && (!note.docType || note.docType === 'block') ? note._id : undefined; },
+      owner: () => {
+        if (this.externalNoteSignal()) return undefined;
+        const note = this.notesService.currentNote();
+        return note && (!note.docType || note.docType === 'block') ? note._id : undefined;
+      },
       fields: () => [{ id: 'document:append', text: '' }],
       apply: values => {
         const text = values.get('document:append');
@@ -117,14 +161,335 @@ export class DocumentEditorComponent {
   readonly activeBlockIndex = signal<number | null>(null);
   readonly newTagText = signal<string>('');
   readonly showTagInput = signal<boolean>(false);
+  readonly showQuickInsertMenu = signal<boolean>(false);
+
+  // Buscador y reemplazo interno para documentos por bloques
+  readonly blockSearchOpen = signal<boolean>(false);
+  readonly blockSearchReplaceMode = signal<boolean>(false);
+  readonly blockSearchQuery = signal<string>('');
+  readonly blockSearchReplacement = signal<string>('');
+  readonly blockSearchCase = signal<boolean>(false);
+  readonly blockSearchWholeWord = signal<boolean>(false);
+  readonly blockSearchMatches = signal<BlockSearchMatch[]>([]);
+  readonly blockSearchActiveIdx = signal<number>(0);
+  readonly blockSearchStatus = signal<string>('');
+  readonly ribbonViewVersion = signal<number>(0);
+  private blockSearchTimer: ReturnType<typeof setTimeout> | null = null;
+  private viewSubscriptions: { unsubscribe(): void }[] = [];
+
+  @ViewChildren(TextBlockComponent) textBlockViews?: QueryList<TextBlockComponent>;
+  @ViewChildren(SheetBlockComponent) sheetBlockViews?: QueryList<SheetBlockComponent>;
+  @ViewChildren(CodeBlockComponent) codeBlockViews?: QueryList<CodeBlockComponent>;
+  @ViewChild('blockSearchInput') blockSearchInput?: ElementRef<HTMLInputElement>;
+
+  readonly activeBlock = computed<Block | null>(() => {
+    const idx = this.activeBlockIndex();
+    const blocks = this.activeNote()?.blocks ?? [];
+    if (idx === null || idx < 0 || idx >= blocks.length) return null;
+    return blocks[idx] ?? null;
+  });
+
+  readonly activeBlockLabel = computed<string>(() => {
+    const type = this.activeBlock()?.type;
+    switch (type) {
+      case 'text': return this.i18n.t('block.context.word');
+      case 'code': return this.i18n.t('block.context.code');
+      case 'latex': return this.i18n.t('block.context.latex');
+      case 'mermaid': return this.i18n.t('block.context.mermaid');
+      case 'sheet': return this.i18n.t('block.context.sheet');
+      case 'canvas': return this.i18n.t('block.context.canvas');
+      case 'image': return this.i18n.t('block.context.image');
+      case 'live-embed': return this.i18n.t('block.context.live_embed');
+      case 'file': return this.i18n.t('block.context.file');
+      default: return this.i18n.t('block.context.default');
+    }
+  });
+
+  readonly activeWordEditor = computed<PureDocEditorComponent | null>(() => {
+    this.ribbonViewVersion();
+    const block = this.activeBlock();
+    if (!block || block.type !== 'text' || !this.textBlockViews) return null;
+    const view = this.textBlockViews.find((v) => v.block?.id === block.id);
+    return view?.wordEditor ?? null;
+  });
+
+  readonly activeSheetEditor = computed<PureSheetEditorComponent | null>(() => {
+    this.ribbonViewVersion();
+    const block = this.activeBlock();
+    if (!block || block.type !== 'sheet' || !this.sheetBlockViews) return null;
+    const view = this.sheetBlockViews.find((v) => v.block?.id === block.id);
+    return view?.sheetEditor ?? null;
+  });
+
+  ngAfterViewInit(): void {
+    const bump = () => this.ribbonViewVersion.update((v) => v + 1);
+    if (this.textBlockViews) {
+      this.viewSubscriptions.push(this.textBlockViews.changes.subscribe(bump));
+    }
+    if (this.sheetBlockViews) {
+      this.viewSubscriptions.push(this.sheetBlockViews.changes.subscribe(bump));
+    }
+    queueMicrotask(bump);
+  }
+
+  ngOnDestroy(): void {
+    if (this.blockSearchTimer) clearTimeout(this.blockSearchTimer);
+    for (const sub of this.viewSubscriptions) sub.unsubscribe();
+    this.viewSubscriptions = [];
+  }
+
+  onBlockFocusedById(blockId: string): void {
+    const blocks = this.activeNote()?.blocks ?? [];
+    const idx = blocks.findIndex((b) => b.id === blockId);
+    if (idx >= 0) {
+      this.activeBlockIndex.set(idx);
+    }
+    this.ribbonViewVersion.update((v) => v + 1);
+  }
+
+  activeCodeComponent(): CodeBlockComponent | null {
+    const block = this.activeBlock();
+    if (!block || block.type !== 'code' || !this.codeBlockViews) return null;
+    return this.codeBlockViews.find((v) => v.block?.id === block.id) ?? null;
+  }
+
+  zoomPercent(): number {
+    return Math.round((this.notesService.documentZoom() || 1) * 100);
+  }
+
+  adjustZoom(delta: number): void {
+    const current = this.notesService.documentZoom() || 1;
+    const next = Math.min(1.6, Math.max(0.7, Math.round((current + delta) * 10) / 10));
+    this.notesService.documentZoom.set(next);
+  }
+
+  resetZoom(): void {
+    this.notesService.documentZoom.set(1);
+  }
+
+  insertBlockFromToolbar(type: BlockType): void {
+    this.showQuickInsertMenu.set(false);
+    const active = this.activeBlockIndex();
+    const targetId = this.activeNote()?._id;
+    this.notesService.addBlock(type, active !== null ? active : undefined, targetId);
+    if (active !== null) {
+      this.activeBlockIndex.set(active + 1);
+    } else {
+      const len = (this.activeNote()?.blocks ?? []).length;
+      if (len > 0) this.activeBlockIndex.set(len - 1);
+    }
+    queueMicrotask(() => this.ribbonViewVersion.update((v) => v + 1));
+  }
+
+  insertLatexSnippet(snippet: string): void {
+    const block = this.activeBlock();
+    if (!block || block.type !== 'latex') return;
+    const current = String(block.content?.['formula'] ?? '');
+    const next = current ? `${current}\n${snippet}` : snippet;
+    this.notesService.updateBlockContent(block.id, { formula: next }, this.activeNote()?._id);
+  }
+
+  setMermaidPreset(preset: string): void {
+    const block = this.activeBlock();
+    if (!block || block.type !== 'mermaid') return;
+    this.notesService.updateBlockContent(block.id, { chart: preset }, this.activeNote()?._id);
+  }
+
+  moveActiveBlock(dir: 'up' | 'down'): void {
+    const block = this.activeBlock();
+    if (!block) return;
+    this.notesService.moveBlock(block.id, dir, this.activeNote()?._id);
+  }
+
+  removeActiveBlock(): void {
+    const block = this.activeBlock();
+    if (!block) return;
+    this.notesService.removeBlock(block.id, this.activeNote()?._id);
+    this.activeBlockIndex.set(null);
+  }
+
+  openBlockSearch(replace = false): void {
+    this.blockSearchOpen.set(true);
+    this.blockSearchReplaceMode.set(replace && !this.notesService.isReadingMode());
+    const selected = window.getSelection()?.toString().trim() || '';
+    if (selected && selected.length <= 120) {
+      this.blockSearchQuery.set(selected);
+    }
+    queueMicrotask(() => {
+      this.blockSearchInput?.nativeElement?.focus();
+      this.blockSearchInput?.nativeElement?.select();
+    });
+    if (this.blockSearchQuery().trim().length >= 3) {
+      this.executeBlockSearch(false);
+    }
+  }
+
+  closeBlockSearch(): void {
+    if (this.blockSearchTimer) {
+      clearTimeout(this.blockSearchTimer);
+      this.blockSearchTimer = null;
+    }
+    this.blockSearchOpen.set(false);
+    this.blockSearchMatches.set([]);
+    this.blockSearchStatus.set('');
+  }
+
+  onBlockSearchQueryChange(value: string): void {
+    this.blockSearchQuery.set(value);
+    if (this.blockSearchTimer) {
+      clearTimeout(this.blockSearchTimer);
+      this.blockSearchTimer = null;
+    }
+    const trimmed = value.trim();
+    if (!trimmed) {
+      this.blockSearchMatches.set([]);
+      this.blockSearchActiveIdx.set(0);
+      this.blockSearchStatus.set('');
+      return;
+    }
+    if (trimmed.length < 3) {
+      this.blockSearchMatches.set([]);
+      this.blockSearchActiveIdx.set(0);
+      this.blockSearchStatus.set(this.i18n.t('block.search.min_chars'));
+      return;
+    }
+    this.blockSearchTimer = setTimeout(() => {
+      this.blockSearchTimer = null;
+      this.executeBlockSearch(false);
+    }, 180);
+  }
+
+  onBlockSearchOptionChange(): void {
+    if (this.blockSearchQuery().trim().length >= 3) {
+      this.executeBlockSearch(false);
+    }
+  }
+
+  executeBlockSearch(allowShort = true): void {
+    if (this.blockSearchTimer) {
+      clearTimeout(this.blockSearchTimer);
+      this.blockSearchTimer = null;
+    }
+    const query = this.blockSearchQuery().trim();
+    if (!query) {
+      this.blockSearchMatches.set([]);
+      this.blockSearchStatus.set('');
+      return;
+    }
+    if (!allowShort && query.length < 3) return;
+    const blocks = this.activeNote()?.blocks ?? [];
+    const matches = findBlockDocumentMatches(
+      blocks,
+      query,
+      this.blockSearchCase(),
+      this.blockSearchWholeWord(),
+    );
+    this.blockSearchMatches.set(matches);
+    this.blockSearchActiveIdx.set(0);
+    if (matches.length) {
+      this.focusBlockSearchMatch(matches[0], 0, matches.length);
+    } else {
+      this.blockSearchStatus.set(this.i18n.t('block.search.no_matches'));
+    }
+  }
+
+  stepBlockSearch(step: 1 | -1): void {
+    const query = this.blockSearchQuery().trim();
+    if (!query) return;
+    let matches = this.blockSearchMatches();
+    if (!matches.length) {
+      this.executeBlockSearch(true);
+      matches = this.blockSearchMatches();
+      if (!matches.length) return;
+      if (step < 0) {
+        const last = matches.length - 1;
+        this.focusBlockSearchMatch(matches[last], last, matches.length);
+      }
+      return;
+    }
+    const nextIdx = (this.blockSearchActiveIdx() + step + matches.length) % matches.length;
+    this.focusBlockSearchMatch(matches[nextIdx], nextIdx, matches.length);
+  }
+
+  private focusBlockSearchMatch(match: BlockSearchMatch, idx: number, total: number): void {
+    this.blockSearchActiveIdx.set(idx);
+    this.activeBlockIndex.set(match.blockIndex);
+    this.blockSearchStatus.set(
+      this.i18n.t('block.search.matches_count', { current: idx + 1, total }),
+    );
+    const row = document.querySelector(`[data-block-id="${match.blockId}"]`) as HTMLElement | null;
+    row?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  }
+
+  replaceCurrentBlockMatch(): void {
+    if (this.notesService.isReadingMode()) return;
+    const query = this.blockSearchQuery().trim();
+    if (!query) return;
+    let matches = this.blockSearchMatches();
+    if (!matches.length) {
+      this.executeBlockSearch(true);
+      matches = this.blockSearchMatches();
+    }
+    const current = matches[this.blockSearchActiveIdx()];
+    if (!current) return;
+    const noteId = this.activeNote()?._id;
+    const blocks = this.activeNote()?.blocks ?? [];
+    const block = blocks.find((b) => b.id === current.blockId);
+    if (!block) return;
+
+    const res = replaceInBlockContent(
+      block,
+      query,
+      this.blockSearchReplacement(),
+      this.blockSearchCase(),
+      this.blockSearchWholeWord(),
+      false,
+    );
+    if (!res.patch || res.count === 0) {
+      this.blockSearchStatus.set(this.i18n.t('block.search.unsupported_replace'));
+      return;
+    }
+    this.notesService.updateBlockContent(block.id, res.patch, noteId);
+    this.executeBlockSearch(true);
+    this.blockSearchStatus.set(this.i18n.t('block.search.one_replaced'));
+  }
+
+  replaceAllBlockMatches(): void {
+    if (this.notesService.isReadingMode()) return;
+    const query = this.blockSearchQuery().trim();
+    if (!query) return;
+    const noteId = this.activeNote()?._id;
+    const blocks = this.activeNote()?.blocks ?? [];
+    let totalReplaced = 0;
+    for (const block of blocks) {
+      const res = replaceInBlockContent(
+        block,
+        query,
+        this.blockSearchReplacement(),
+        this.blockSearchCase(),
+        this.blockSearchWholeWord(),
+        true,
+      );
+      if (res.patch && res.count > 0) {
+        totalReplaced += res.count;
+        this.notesService.updateBlockContent(block.id, res.patch, noteId);
+      }
+    }
+    this.executeBlockSearch(true);
+    this.blockSearchStatus.set(
+      totalReplaced
+        ? this.i18n.t('block.search.many_replaced', { count: totalReplaced })
+        : this.i18n.t('block.search.no_editable_matches'),
+    );
+  }
 
   toggleFavorite(): void {
-    const id = this.notesService.currentNote()?._id;
+    const id = this.activeNote()?._id;
     if (id) this.notesService.toggleFavorite(id).subscribe();
   }
 
   onStatusChange(status: string): void {
-    const id = this.notesService.currentNote()?._id;
+    const id = this.activeNote()?._id;
     if (id && (status === 'draft' || status === 'review' || status === 'final')) {
       this.notesService.setStatus(id, status).subscribe();
     }
@@ -132,7 +497,7 @@ export class DocumentEditorComponent {
 
   addTag(): void {
     const tag = this.newTagText().trim().replace(/^#+/, '');
-    const note = this.notesService.currentNote();
+    const note = this.activeNote();
     if (!tag || !note) {
       this.showTagInput.set(false);
       this.newTagText.set('');
@@ -140,18 +505,19 @@ export class DocumentEditorComponent {
     }
     const existing = note.tags ?? [];
     if (!existing.includes(tag)) {
-      this.notesService.updateMeta({ tags: [...existing, tag] });
+      this.notesService.updateMeta({ tags: [...existing, tag] }, note._id);
     }
     this.newTagText.set('');
     this.showTagInput.set(false);
   }
 
   removeTag(tag: string): void {
-    const note = this.notesService.currentNote();
+    const note = this.activeNote();
     if (!note) return;
-    this.notesService.updateMeta({
-      tags: (note.tags ?? []).filter((t) => t !== tag),
-    });
+    this.notesService.updateMeta(
+      { tags: (note.tags ?? []).filter((t) => t !== tag) },
+      note._id,
+    );
   }
 
   // Estados reactivos de arrastrar y soltar (Drag and Drop)
@@ -162,8 +528,9 @@ export class DocumentEditorComponent {
   onTitleBlur(event: FocusEvent): void {
     const el = event.target as HTMLElement;
     const text = el.innerText.trim();
-    if (text) {
-      this.notesService.updateMeta({ title: text });
+    const noteId = this.activeNote()?._id;
+    if (text && noteId) {
+      this.notesService.updateMeta({ title: text }, noteId);
     }
   }
 
@@ -179,7 +546,7 @@ export class DocumentEditorComponent {
     this.activeBlockIndex.set(index);
     if (event?.shiftKey) {
       // Shift+clic: inserta directamente un bloque de texto debajo
-      this.notesService.addBlock('text', index);
+      this.notesService.addBlock('text', index, this.activeNote()?._id);
     } else {
       // Clic normal: despliega el menú slash justo debajo de este bloque
       this.openSlashMenuAt(index);
@@ -207,7 +574,7 @@ export class DocumentEditorComponent {
 
   onSlashSelect(type: BlockType): void {
     const target = this.insertAfterIndex();
-    this.notesService.addBlock(type, target !== null ? target : undefined);
+    this.notesService.addBlock(type, target !== null ? target : undefined, this.activeNote()?._id);
     this.closeSlashMenu();
   }
 
@@ -279,7 +646,7 @@ export class DocumentEditorComponent {
     if (fromIdx !== null && targetIdx !== null) {
       const finalTarget = this.calculateTargetIndex(fromIdx, targetIdx, this.dropPosition());
       if (fromIdx !== finalTarget) {
-        this.notesService.moveBlockTo(fromIdx, finalTarget);
+        this.notesService.moveBlockTo(fromIdx, finalTarget, this.activeNote()?._id);
         this.activeBlockIndex.set(finalTarget);
       }
     }
@@ -369,7 +736,7 @@ export class DocumentEditorComponent {
     const targetIdx = this.calculateTargetIndex(fromIdx, index, pos);
 
     if (fromIdx !== targetIdx) {
-      this.notesService.moveBlockTo(fromIdx, targetIdx);
+      this.notesService.moveBlockTo(fromIdx, targetIdx, this.activeNote()?._id);
       this.activeBlockIndex.set(targetIdx);
     }
 
@@ -387,13 +754,35 @@ export class DocumentEditorComponent {
 
   @HostListener('window:keydown', ['$event'])
   handleGlobalKeydown(event: KeyboardEvent): void {
-    if (this.notesService.isReadingMode() || (this.notesService.currentNote()?.docType && this.notesService.currentNote()?.docType !== 'block')) return;
+    const note = this.activeNote();
+    const docType = note?.docType;
+    if (!note || (docType && docType !== 'block')) return;
+
+    const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+    if (this.externalNoteSignal()) {
+      if (!activeEl || !this.hostElement.nativeElement.contains(activeEl)) return;
+    } else if (activeEl?.closest('app-split-document-pane')) {
+      return;
+    }
+
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+      event.preventDefault();
+      this.openBlockSearch(false);
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'h' && !this.notesService.isReadingMode()) {
+      event.preventDefault();
+      this.openBlockSearch(true);
+      return;
+    }
+
+    if (this.notesService.isReadingMode()) return;
     // Ctrl+Enter / Cmd+Enter: insertar bloque de texto debajo del bloque activo actual
     if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
       const activeIdx = this.activeBlockIndex();
       if (activeIdx !== null && activeIdx !== undefined) {
         event.preventDefault();
-        this.notesService.addBlock('text', activeIdx);
+        this.notesService.addBlock('text', activeIdx, note._id);
       }
     }
   }

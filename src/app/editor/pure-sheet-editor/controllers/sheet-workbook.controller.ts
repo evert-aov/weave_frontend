@@ -10,12 +10,17 @@ type SheetWorkbookControllerHost = Pick<PureSheetEditorComponent,
   | 'activeRibbonTab'
   | 'activeSheet'
   | 'activeSheetId'
+  | 'blockContentChange'
   | 'commitCellEdit'
+  | 'embeddedMode'
+  | 'externalBlockId'
+  | 'externalContent'
   | 'i18n'
   | 'inkLayer'
   | 'normalizedRange'
   | 'note'
   | 'notesService'
+  | 'recordEmittedBlockContent'
   | 'referenceTrace'
   | 'scheduleAutoSave'
   | 'selectedArtworkId'
@@ -127,16 +132,18 @@ export class SheetWorkbookController {
   }
 
   loadNoteData(): void {
-    const doc = this.editor.note?.docData;
-    if (doc && Array.isArray(doc.sheets) && doc.sheets.length > 0) {
-      this.editor.sheets = JSON.parse(JSON.stringify(doc.sheets));
+    const doc = this.editor.embeddedMode
+      ? this.editor.externalContent
+      : this.editor.note?.docData;
+    if (doc && Array.isArray(doc['sheets']) && doc['sheets'].length > 0) {
+      this.editor.sheets = JSON.parse(JSON.stringify(doc['sheets']));
       for (const sheet of this.editor.sheets) {
         delete sheet.freezePanes;
       }
-      this.editor.activeSheetId = doc.activeSheetId || this.editor.sheets[0].id;
-    } else if (doc && typeof doc === 'object' && doc.data) {
-      // Single grid doc
-      this.editor.sheets = [{ id: 'sheet1', name: 'Sheet1', type: 'grid', data: doc.data }];
+      this.editor.activeSheetId = doc['activeSheetId'] || this.editor.sheets[0].id;
+    } else if (doc && typeof doc === 'object' && doc['data']) {
+      // Single grid doc (also supports legacy SheetBlockContent { data })
+      this.editor.sheets = [{ id: 'sheet1', name: 'Sheet1', type: 'grid', data: JSON.parse(JSON.stringify(doc['data'])) }];
       this.editor.activeSheetId = 'sheet1';
     } else {
       // Initial empty sheet for a new workbook
@@ -208,7 +215,20 @@ export class SheetWorkbookController {
       clearTimeout(this.saveTimeout);
       this.saveTimeout = null;
     }
-    if (!this.hooks.isDestroyed && targetNoteId) {
+    if (this.hooks.isDestroyed) return;
+    if (this.editor.embeddedMode) {
+      const cleanSheets = this.editor.sheets.map(({ freezePanes: _freezePanes, ...rest }) => rest);
+      const payload = {
+        format: 'excel-canvas',
+        sheets: cleanSheets,
+        activeSheetId: this.editor.activeSheetId,
+        data: cleanSheets[0]?.data || {},
+      };
+      this.editor.recordEmittedBlockContent(payload);
+      this.editor.blockContentChange.emit(payload);
+      return;
+    }
+    if (targetNoteId) {
       this.editor.notesService.updateDocData(
         {
           sheets: this.editor.sheets.map(({ freezePanes: _freezePanes, ...rest }) => rest),

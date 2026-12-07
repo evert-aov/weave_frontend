@@ -48,8 +48,10 @@ export class NotesService {
   readonly activeSpace = signal<string>('Research');
   readonly saveStatus = signal<'saved' | 'saving' | 'unsaved'>('saved');
   readonly isSidebarCollapsed = signal<boolean>(true);
-  readonly isReadingMode = signal<boolean>(true);
+  readonly isReadingMode = signal<boolean>(false);
+  readonly documentWidthMode = signal<'notebook' | 'full'>('notebook');
   readonly documentZoom = signal<number>(1.0);
+  readonly noteCacheRevision = signal<number>(0);
 
   /** Determina si el documento actual es un editor especializado (Word, Excel, Slide, Canvas) */
   readonly isSpecializedDoc = computed<boolean>(() => {
@@ -81,6 +83,22 @@ export class NotesService {
    */
   toggleReadingMode(): void {
     this.isReadingMode.update((v) => !v);
+  }
+
+  /**
+   * Cambia entre el modo cuaderno centrado y vista extendida a pantalla completa.
+   */
+  setDocumentWidthMode(mode: 'notebook' | 'full'): void {
+    this.documentWidthMode.set(mode);
+    const note = this.currentNote();
+    if (!note || (note.docType && note.docType !== 'block')) return;
+    const prevMode = note.docData?.widthMode === 'full' ? 'full' : 'notebook';
+    if (prevMode === mode) return;
+    this.updateDocData({ ...(note.docData || {}), widthMode: mode }, note._id);
+  }
+
+  toggleDocumentWidthMode(): void {
+    this.setDocumentWidthMode(this.documentWidthMode() === 'notebook' ? 'full' : 'notebook');
   }
 
   /**
@@ -205,7 +223,8 @@ export class NotesService {
     this.savedPayloads.clear();
     this.pendingSaveIds.clear();
     this.saveStatus.set('saved');
-    this.isReadingMode.set(true);
+    this.isReadingMode.set(false);
+    this.documentWidthMode.set('notebook');
   }
 
   /**
@@ -351,7 +370,8 @@ export class NotesService {
           this.currentNote.set(note);
           if (!this.pendingSaveIds.has(id)) this.savedPayloads.set(id, this.getNotePayload(note));
           this.saveStatus.set(this.pendingSaveIds.size ? 'unsaved' : 'saved');
-          this.isReadingMode.set(true);
+          this.isReadingMode.set(false);
+          this.documentWidthMode.set(note?.docData?.widthMode === 'full' ? 'full' : 'notebook');
           this.openTab(note);
         }),
         catchError(error => {
@@ -371,6 +391,40 @@ export class NotesService {
   getCachedNote(id: string): Note | undefined {
     if (this.currentNote()?._id === id) return this.currentNote()!;
     return this.loadedNotes.get(id);
+  }
+
+  getLiveNote(id?: string): Note | undefined {
+    this.noteCacheRevision();
+    if (!id) return undefined;
+    if (this.currentNote()?._id === id) return this.currentNote()!;
+    return this.loadedNotes.get(id);
+  }
+
+  private resolveTargetNote(targetNoteId?: string): Note | null {
+    const current = this.currentNote();
+    if (!targetNoteId || current?._id === targetNoteId) return current;
+    return this.loadedNotes.get(targetNoteId) ?? null;
+  }
+
+  private commitUpdatedNote(updated: Note, syncMeta = false): void {
+    this.loadedNotes.set(updated._id, updated);
+    if (this.currentNote()?._id === updated._id) {
+      this.currentNote.set(updated);
+    }
+    if (syncMeta) {
+      this.notesList.update((list) =>
+        list.map((n) => (n._id === updated._id ? this.summarize(updated) : n)),
+      );
+      this.openTabs.update((tabs) =>
+        tabs.map((t) =>
+          t.noteId === updated._id
+            ? { ...t, title: updated.title || 'Untitled', docType: updated.docType || 'block' }
+            : t,
+        ),
+      );
+    }
+    this.noteCacheRevision.update((v) => v + 1);
+    this.triggerAutoSave(updated);
   }
 
   /**
@@ -471,6 +525,8 @@ export class NotesService {
           this.currentNote.set(created);
           this.savedPayloads.set(created._id, this.getNotePayload(created));
           this.saveStatus.set(this.pendingSaveIds.size ? 'unsaved' : 'saved');
+          this.isReadingMode.set(false);
+          this.documentWidthMode.set('notebook');
           this.openTab(created);
         }),
       );
@@ -484,12 +540,12 @@ export class NotesService {
   updateDocData(docData: any, targetNoteId?: string): void {
     const note = this.currentNote();
     if (targetNoteId && note?._id !== targetNoteId) {
-      // Actualizar la nota en la lista general en segundo plano si existe
+      // Actualizar la nota en memoria y activar autoguardado en segundo plano
       const cached = this.loadedNotes.get(targetNoteId);
       if (cached) {
         const summary = this.notesList().find(item => item._id === targetNoteId);
         const updatedTarget: Note = { ...cached, space: summary?.space ?? cached.space, docData };
-        this.triggerAutoSave(updatedTarget);
+        this.commitUpdatedNote(updatedTarget);
       }
       return;
     }
@@ -499,8 +555,7 @@ export class NotesService {
       ...note,
       docData,
     };
-    this.currentNote.set(updatedNote);
-    this.triggerAutoSave(updatedNote);
+    this.commitUpdatedNote(updatedNote);
   }
 
   /**
@@ -550,16 +605,16 @@ export class NotesService {
   /**
    * Actualiza el título o encabezado de la nota activa si existen cambios reales.
    */
-  updateMeta(updates: { title?: string; lead?: string; tags?: string[]; isFavorite?: boolean; status?: NoteStatus }): void {
-    const note = this.currentNote();
+  updateMeta(
+    updates: { title?: string; lead?: string; tags?: string[]; isFavorite?: boolean; status?: NoteStatus },
+    targetNoteId?: string,
+  ): void {
+    const note = this.resolveTargetNote(targetNoteId);
     if (!note) return;
 
     let hasChanged = false;
     if (updates.title !== undefined && updates.title !== note.title) {
       hasChanged = true;
-      this.openTabs.update((tabs) =>
-        tabs.map((t) => (t.noteId === note._id ? { ...t, title: updates.title! } : t)),
-      );
     }
     if (updates.lead !== undefined && updates.lead !== note.lead) hasChanged = true;
     if (updates.tags !== undefined && JSON.stringify(updates.tags) !== JSON.stringify(note.tags)) hasChanged = true;
@@ -572,18 +627,14 @@ export class NotesService {
       ...note,
       ...updates,
     };
-    this.currentNote.set(updatedNote);
-    this.notesList.update((list) =>
-      list.map((n) => (n._id === updatedNote._id ? this.summarize(updatedNote) : n)),
-    );
-    this.triggerAutoSave(updatedNote);
+    this.commitUpdatedNote(updatedNote, true);
   }
 
   /**
    * Añade un bloque en una posición determinada.
    */
-  addBlock(type: BlockType, afterIndex?: number): void {
-    const note = this.currentNote();
+  addBlock(type: BlockType, afterIndex?: number, targetNoteId?: string): void {
+    const note = this.resolveTargetNote(targetNoteId);
     if (!note) return;
 
     const newBlock: Block = {
@@ -610,16 +661,14 @@ export class NotesService {
       blocks: currentBlocks,
     };
 
-    this.currentNote.set(updatedNote);
-    this.triggerAutoSave(updatedNote);
+    this.commitUpdatedNote(updatedNote);
   }
 
   /**
    * Actualiza el contenido de un bloque si existen cambios reales y activa el guardado.
    */
   updateBlockContent(blockId: string, contentUpdate: Record<string, any>, targetNoteId?: string): void {
-    const current = this.currentNote();
-    const note = targetNoteId && current?._id !== targetNoteId ? this.loadedNotes.get(targetNoteId) : current;
+    const note = this.resolveTargetNote(targetNoteId);
     if (!note) return;
 
     const currentBlock = note.blocks.find((b) => b.id === blockId);
@@ -660,15 +709,14 @@ export class NotesService {
       blocks: updatedBlocks,
     };
 
-    if (this.currentNote()?._id === note._id) this.currentNote.set(updatedNote);
-    this.triggerAutoSave(updatedNote);
+    this.commitUpdatedNote(updatedNote);
   }
 
   /**
    * Elimina un bloque por ID.
    */
-  removeBlock(blockId: string): void {
-    const note = this.currentNote();
+  removeBlock(blockId: string, targetNoteId?: string): void {
+    const note = this.resolveTargetNote(targetNoteId);
     if (!note) return;
 
     const updatedBlocks = note.blocks
@@ -680,15 +728,14 @@ export class NotesService {
       blocks: updatedBlocks,
     };
 
-    this.currentNote.set(updatedNote);
-    this.triggerAutoSave(updatedNote);
+    this.commitUpdatedNote(updatedNote);
   }
 
   /**
    * Mueve un bloque arriba o abajo en la jerarquía.
    */
-  moveBlock(blockId: string, direction: 'up' | 'down'): void {
-    const note = this.currentNote();
+  moveBlock(blockId: string, direction: 'up' | 'down', targetNoteId?: string): void {
+    const note = this.resolveTargetNote(targetNoteId);
     if (!note) return;
 
     const index = note.blocks.findIndex((b) => b.id === blockId);
@@ -709,15 +756,14 @@ export class NotesService {
       blocks,
     };
 
-    this.currentNote.set(updatedNote);
-    this.triggerAutoSave(updatedNote);
+    this.commitUpdatedNote(updatedNote);
   }
 
   /**
    * Mueve un bloque de un índice a otro en la lista de bloques (arrastrar y soltar).
    */
-  moveBlockTo(fromIndex: number, toIndex: number): void {
-    const note = this.currentNote();
+  moveBlockTo(fromIndex: number, toIndex: number, targetNoteId?: string): void {
+    const note = this.resolveTargetNote(targetNoteId);
     if (!note) return;
     if (fromIndex < 0 || fromIndex >= note.blocks.length) return;
     if (toIndex < 0 || toIndex >= note.blocks.length) return;
@@ -734,8 +780,7 @@ export class NotesService {
       blocks,
     };
 
-    this.currentNote.set(updatedNote);
-    this.triggerAutoSave(updatedNote);
+    this.commitUpdatedNote(updatedNote);
   }
 
   /**

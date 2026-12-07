@@ -1,6 +1,16 @@
 import { Note } from '../../core/models/note.model';
 
-export type ExportFormat = 'pdf' | 'markdown' | 'html' | 'json' | 'tex';
+export type ExportFormat =
+  | 'pdf'
+  | 'docx'
+  | 'xlsx'
+  | 'csv'
+  | 'png'
+  | 'markdown'
+  | 'html'
+  | 'txt'
+  | 'json'
+  | 'tex';
 
 export interface ExportOptions {
   includeTitle?: boolean;

@@ -1412,7 +1412,14 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
   @HostListener('window:keydown', ['$event'])
   onKeyDown(e: KeyboardEvent): void {
     if (this.inlineEdit()) return;
-    if (this.compact && !this.canvasHostRef.nativeElement.parentElement?.contains(document.activeElement)) {
+    const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+    if (this.compact && !this.canvasHostRef.nativeElement.parentElement?.contains(activeEl)) {
+      return;
+    }
+    const otherPane = activeEl?.closest(
+      'app-pure-canvas-editor, app-pure-sheet-editor, app-pure-doc-editor, app-pure-slide-editor, app-pure-latex-editor, app-document-editor',
+    );
+    if (otherPane && !otherPane.contains(this.canvasHostRef.nativeElement)) {
       return;
     }
     const target = e.target as HTMLElement | null;
@@ -1528,8 +1535,15 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
 
   private canHandleClipboardEvent(e: ClipboardEvent): boolean {
     if (this.inlineEdit()) return false;
-    if (this.isEditableTarget(e.target) || this.isEditableTarget(document.activeElement)) return false;
-    if (this.compact && !this.canvasHostRef.nativeElement.parentElement?.contains(document.activeElement)) {
+    const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+    if (this.isEditableTarget(e.target) || this.isEditableTarget(activeEl)) return false;
+    if (this.compact && !this.canvasHostRef.nativeElement.parentElement?.contains(activeEl)) {
+      return false;
+    }
+    const otherPane = activeEl?.closest(
+      'app-pure-canvas-editor, app-pure-sheet-editor, app-pure-doc-editor, app-pure-slide-editor, app-pure-latex-editor, app-document-editor',
+    );
+    if (otherPane && !otherPane.contains(this.canvasHostRef.nativeElement)) {
       return false;
     }
     return true;

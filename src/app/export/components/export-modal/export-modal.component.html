@@ -42,8 +42,8 @@
         }
       </div>
 
-      <!-- Opciones adicionales si es PDF -->
-      @if (selectedFormat() === 'pdf' && note.docType !== 'latex') {
+      <!-- Opciones adicionales si el PDF usa el motor de paginación global -->
+      @if (showPdfLayoutOptions) {
         <div class="options-box">
           <label class="section-label">
             {{ i18n.currentLang() === 'es' ? 'Método de generación PDF:' : 'PDF method:' }}
@@ -84,8 +84,8 @@
         </div>
       }
 
-      <!-- Toggles generales -->
-      @if (note.docType !== 'latex') {
+      <!-- Toggles generales solo para documentos por bloques -->
+      @if (showBlockToggles) {
       <div class="toggles-box">
         <label class="checkbox-row">
           <input type="checkbox" [(ngModel)]="includeMetadata" />

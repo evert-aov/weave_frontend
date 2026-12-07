@@ -20,6 +20,7 @@ import { Note, NoteSummary } from '../../core/models/note.model';
 import { NotesService } from '../../core/services/notes.service';
 import { AiDocumentService } from '../../core/services/ai-document.service';
 import { I18nService } from '../../core/services/i18n.service';
+import { DocumentExportBridgeService } from '../../export/services/document-export-bridge.service';
 import { IconComponent } from '../../shared/components/icon/icon.component';
 import {
   SLIDE_THEMES,
@@ -53,6 +54,7 @@ export class PureSlideEditorComponent implements AfterViewInit, OnChanges, OnDes
   readonly notesService = inject(NotesService);
   readonly i18n = inject(I18nService);
   private readonly aiDocuments = inject(AiDocumentService);
+  private readonly exportBridge = inject(DocumentExportBridgeService, { optional: true });
 
   readonly deck = signal<WeaveSlideDeck>(createDefaultSlideDeck());
   readonly isLegacyPptx = signal<boolean>(false);
@@ -128,7 +130,27 @@ export class PureSlideEditorComponent implements AfterViewInit, OnChanges, OnDes
         this.commitDeck({ ...current, slides: nextSlides });
       },
     });
-    inject(DestroyRef).onDestroy(() => this.unregisterAi?.());
+    const destroyRef = inject(DestroyRef);
+    destroyRef.onDestroy(() => this.unregisterAi?.());
+    const unregisterExport = this.exportBridge?.register({
+      owner: () => (this.note?.docType === 'slide' ? this.note._id : undefined),
+      strategies: () => [
+        {
+          format: 'pdf',
+          label: this.i18n.currentLang() === 'es' ? 'Presentación PDF / Imprimir' : 'Slides PDF / Print',
+          description: this.i18n.currentLang() === 'es'
+            ? 'Imprime o guarda como PDF todas las diapositivas de la presentación.'
+            : 'Print or save all presentation slides as a PDF document.',
+          extension: '.pdf',
+          mimeType: 'application/pdf',
+          icon: 'printer',
+          export: async () => { this.printSlides(); },
+        },
+      ],
+    });
+    if (unregisterExport) {
+      destroyRef.onDestroy(unregisterExport);
+    }
   }
 
   ngOnChanges(changes: SimpleChanges): void {

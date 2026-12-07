@@ -2,7 +2,7 @@
   <app-lazy-load-state></app-lazy-load-state>
 } @else if (!notesService.currentNote() && notesService.noteLoadFailed()) {
   <app-lazy-load-state [failed]="true"></app-lazy-load-state>
-} @else if (notesService.currentNote(); as note) {
+} @else if (activeNote(); as note) {
   @switch (note.docType) {
     @case ('latex') {
       @defer (on immediate) {
@@ -39,10 +39,227 @@
       }
     }
     @default {
+      <div class="block-editor-shell">
+        <!-- Barra de herramientas contextual estilo Word/Excel según bloque activo -->
+        <header class="block-ribbon-toolbar" (mousedown)="$event.preventDefault()" [attr.aria-label]="i18n.t('block.toolbar.label')">
+          <div class="ribbon-group">
+            @if (!notesService.isReadingMode()) {
+              <div class="ribbon-insert-wrap">
+                <button
+                  type="button"
+                  class="ribbon-btn primary"
+                  (click)="showQuickInsertMenu.set(!showQuickInsertMenu())"
+                  [title]="i18n.t('block.toolbar.insert_block')"
+                >
+                  <app-icon name="plus" [size]="13"></app-icon>
+                  <span>{{ i18n.t('block.toolbar.block') }}</span>
+                </button>
+                @if (showQuickInsertMenu()) {
+                  <div class="ribbon-dropdown" (click)="$event.stopPropagation()">
+                    <button type="button" (click)="insertBlockFromToolbar('text')"><app-icon name="file-text" [size]="13"></app-icon> {{ i18n.t('block.context.word') }}</button>
+                    <button type="button" (click)="insertBlockFromToolbar('code')"><app-icon name="code" [size]="13"></app-icon> {{ i18n.t('block.context.code') }}</button>
+                    <button type="button" (click)="insertBlockFromToolbar('latex')"><app-icon name="sigma" [size]="13"></app-icon> {{ i18n.t('slash.latex_title') }}</button>
+                    <button type="button" (click)="insertBlockFromToolbar('mermaid')"><app-icon name="diagram" [size]="13"></app-icon> {{ i18n.t('block.context.mermaid') }}</button>
+                    <button type="button" (click)="insertBlockFromToolbar('sheet')"><app-icon name="sheet" [size]="13"></app-icon> {{ i18n.t('slash.sheet_title') }}</button>
+                    <button type="button" (click)="insertBlockFromToolbar('canvas')"><app-icon name="canvas" [size]="13"></app-icon> {{ i18n.t('block.context.canvas') }}</button>
+                    <button type="button" (click)="insertBlockFromToolbar('image')"><app-icon name="image" [size]="13"></app-icon> {{ i18n.t('block.context.image') }}</button>
+                    <button type="button" (click)="insertBlockFromToolbar('live-embed')"><app-icon name="link" [size]="13"></app-icon> {{ i18n.t('block.context.live_embed') }}</button>
+                  </div>
+                }
+              </div>
+            }
+
+            <button
+              type="button"
+              class="ribbon-btn"
+              [class.active]="blockSearchOpen()"
+              (click)="blockSearchOpen() ? closeBlockSearch() : openBlockSearch(false)"
+              [title]="i18n.t('block.toolbar.search_hint')"
+            >
+              <app-icon name="search" [size]="13"></app-icon>
+              <span>{{ i18n.t('block.toolbar.search') }}</span>
+            </button>
+          </div>
+
+          <span class="ribbon-divider"></span>
+
+          <div class="ribbon-context-zone">
+            <span class="ribbon-context-badge">{{ activeBlockLabel() }}</span>
+
+            @if (!notesService.isReadingMode()) {
+              @switch (activeBlock()?.type) {
+                @case ('text') {
+                  <button type="button" class="ribbon-btn" (click)="insertBlockFromToolbar('sheet')">{{ i18n.t('block.action.add_sheet') }}</button>
+                  <button type="button" class="ribbon-btn" (click)="insertBlockFromToolbar('canvas')">{{ i18n.t('block.action.add_canvas') }}</button>
+                  <button type="button" class="ribbon-btn" (click)="moveActiveBlock('up')" [title]="i18n.t('rail.move_up')"><app-icon name="up" [size]="12"></app-icon></button>
+                  <button type="button" class="ribbon-btn" (click)="moveActiveBlock('down')" [title]="i18n.t('rail.move_down')"><app-icon name="down" [size]="12"></app-icon></button>
+                  <button type="button" class="ribbon-btn danger" (click)="removeActiveBlock()" [title]="i18n.t('rail.delete')"><app-icon name="trash" [size]="12"></app-icon></button>
+                }
+                @case ('sheet') {
+                  <button type="button" class="ribbon-btn" (click)="insertBlockFromToolbar('text')">{{ i18n.t('block.action.add_word') }}</button>
+                  <button type="button" class="ribbon-btn" (click)="moveActiveBlock('up')" [title]="i18n.t('rail.move_up')"><app-icon name="up" [size]="12"></app-icon></button>
+                  <button type="button" class="ribbon-btn" (click)="moveActiveBlock('down')" [title]="i18n.t('rail.move_down')"><app-icon name="down" [size]="12"></app-icon></button>
+                  <button type="button" class="ribbon-btn danger" (click)="removeActiveBlock()" [title]="i18n.t('rail.delete')"><app-icon name="trash" [size]="12"></app-icon></button>
+                }
+                @case ('code') {
+                  @if (activeCodeComponent(); as cv) {
+                    <select
+                      class="ribbon-select"
+                      [ngModel]="cv.currentLanguage()"
+                      (ngModelChange)="cv.onLanguageChange($event)"
+                      [attr.aria-label]="i18n.t('block.action.language')"
+                    >
+                      <option value="python">Python</option>
+                      <option value="typescript">TypeScript</option>
+                      <option value="javascript">JavaScript</option>
+                      <option value="json">JSON</option>
+                      <option value="html">HTML</option>
+                      <option value="css">CSS</option>
+                      <option value="sql">SQL</option>
+                    </select>
+                    @if (cv.canRun()) {
+                      <button type="button" class="ribbon-btn run" [disabled]="cv.isRunning()" (click)="cv.runCode()">
+                        <app-icon [name]="cv.isRunning() ? 'refresh' : 'arrow-right'" [size]="12"></app-icon>
+                        <span>{{ cv.isRunning() ? i18n.t('block.action.running') : i18n.t('block.action.run') }}</span>
+                      </button>
+                    }
+                    @if (cv.executionResult()) {
+                      <button type="button" class="ribbon-btn" (click)="cv.clearOutput()">{{ i18n.t('block.action.clear_output') }}</button>
+                    }
+                    <button type="button" class="ribbon-btn" (click)="cv.copyCode()">{{ i18n.t('block.action.copy_code') }}</button>
+                  }
+                }
+                @case ('latex') {
+                  <button type="button" class="ribbon-btn" (click)="insertLatexSnippet('\\frac{a}{b}')">{{ i18n.t('block.latex.fraction') }}</button>
+                  <button type="button" class="ribbon-btn" (click)="insertLatexSnippet('\\sum_{i=1}^{n} x_i')">{{ i18n.t('block.latex.sum') }}</button>
+                  <button type="button" class="ribbon-btn" (click)="insertLatexSnippet('\\int_{a}^{b} f(x)\\,dx')">{{ i18n.t('block.latex.integral') }}</button>
+                  <button type="button" class="ribbon-btn" (click)="insertLatexSnippet('\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}')">{{ i18n.t('block.latex.matrix') }}</button>
+                }
+                @case ('mermaid') {
+                  <button type="button" class="ribbon-btn" (click)="setMermaidPreset('flowchart TD\n  A[Inicio] --> B[Proceso]\n  B --> C[Fin]')">{{ i18n.t('block.mermaid.flow') }}</button>
+                  <button type="button" class="ribbon-btn" (click)="setMermaidPreset('sequenceDiagram\n  Cliente->>API: Request\n  API-->>Cliente: Response')">{{ i18n.t('block.mermaid.sequence') }}</button>
+                  <button type="button" class="ribbon-btn" (click)="setMermaidPreset('classDiagram\n  class Documento {\n    +string title\n  }')">{{ i18n.t('block.mermaid.classes') }}</button>
+                }
+                @default {
+                  @if (activeBlock()) {
+                    <button type="button" class="ribbon-btn" (click)="insertBlockFromToolbar('text')">{{ i18n.t('block.action.add_text') }}</button>
+                    <button type="button" class="ribbon-btn" (click)="moveActiveBlock('up')" [title]="i18n.t('rail.move_up')"><app-icon name="up" [size]="12"></app-icon></button>
+                    <button type="button" class="ribbon-btn" (click)="moveActiveBlock('down')" [title]="i18n.t('rail.move_down')"><app-icon name="down" [size]="12"></app-icon></button>
+                    <button type="button" class="ribbon-btn danger" (click)="removeActiveBlock()" [title]="i18n.t('rail.delete')"><app-icon name="trash" [size]="12"></app-icon></button>
+                  } @else {
+                    <button type="button" class="ribbon-btn" (click)="insertBlockFromToolbar('text')">{{ i18n.t('block.action.new_text') }}</button>
+                    <button type="button" class="ribbon-btn" (click)="insertBlockFromToolbar('code')">{{ i18n.t('block.action.new_code') }}</button>
+                    <button type="button" class="ribbon-btn" (click)="insertBlockFromToolbar('latex')">{{ i18n.t('block.action.new_latex') }}</button>
+                    <button type="button" class="ribbon-btn" (click)="insertBlockFromToolbar('sheet')">{{ i18n.t('block.action.new_sheet') }}</button>
+                  }
+                }
+              }
+            }
+          </div>
+
+          <div class="ribbon-right">
+            <button
+              type="button"
+              class="ribbon-btn"
+              [class.active]="notesService.documentWidthMode() === 'notebook'"
+              (click)="notesService.setDocumentWidthMode('notebook')"
+              [title]="i18n.t('block.toolbar.notebook_hint')"
+            >
+              <app-icon name="book" [size]="12"></app-icon>
+              <span>{{ i18n.t('block.toolbar.notebook') }}</span>
+            </button>
+            <button
+              type="button"
+              class="ribbon-btn"
+              [class.active]="notesService.documentWidthMode() === 'full'"
+              (click)="notesService.setDocumentWidthMode('full')"
+              [title]="i18n.t('block.toolbar.fullscreen_hint')"
+            >
+              <app-icon name="maximize" [size]="12"></app-icon>
+              <span>{{ i18n.t('block.toolbar.fullscreen') }}</span>
+            </button>
+            <span class="ribbon-divider"></span>
+            <button type="button" class="ribbon-btn icon-only" (click)="adjustZoom(-0.1)" [title]="i18n.t('block.toolbar.zoom_out')"><app-icon name="zoom-out" [size]="13"></app-icon></button>
+            <button type="button" class="ribbon-btn" (click)="resetZoom()" [title]="i18n.t('block.toolbar.zoom_reset')">{{ zoomPercent() }}%</button>
+            <button type="button" class="ribbon-btn icon-only" (click)="adjustZoom(0.1)" [title]="i18n.t('block.toolbar.zoom_in')"><app-icon name="zoom-in" [size]="13"></app-icon></button>
+          </div>
+        </header>
+
+        <!-- Barra de herramientas nativa idéntica a Word o Excel según el bloque activo -->
+        @if (!notesService.isReadingMode() && activeBlock()?.type === 'text' && activeWordEditor(); as wordEd) {
+          <div class="native-ribbon-host" (mousedown)="$event.stopPropagation()">
+            <app-word-ribbon-host [editor]="wordEd"></app-word-ribbon-host>
+          </div>
+        } @else if (!notesService.isReadingMode() && activeBlock()?.type === 'sheet' && activeSheetEditor(); as sheetEd) {
+          <div class="native-ribbon-host" (mousedown)="$event.stopPropagation()">
+            <app-excel-ribbon-host [editor]="sheetEd"></app-excel-ribbon-host>
+          </div>
+        }
+
+        <!-- Barra de Buscar y Reemplazar dentro del documento por bloques -->
+        @if (blockSearchOpen()) {
+          <section class="block-search-panel" (keydown.escape)="closeBlockSearch()" [attr.aria-label]="i18n.t('block.search.aria')">
+            <div class="block-search-row">
+              <app-icon name="search" [size]="14"></app-icon>
+              <input
+                #blockSearchInput
+                type="search"
+                [ngModel]="blockSearchQuery()"
+                (ngModelChange)="onBlockSearchQueryChange($event)"
+                (keydown.enter)="stepBlockSearch($any($event).shiftKey ? -1 : 1); $event.preventDefault()"
+                [placeholder]="i18n.t('block.search.placeholder')"
+              />
+              <button type="button" class="ribbon-btn" (click)="stepBlockSearch(-1)" [title]="i18n.t('block.search.prev')"><app-icon name="up" [size]="13"></app-icon></button>
+              <button type="button" class="ribbon-btn" (click)="stepBlockSearch(1)" [title]="i18n.t('block.search.next')"><app-icon name="down" [size]="13"></app-icon></button>
+
+              <label class="search-flag">
+                <input type="checkbox" [ngModel]="blockSearchCase()" (ngModelChange)="blockSearchCase.set($event); onBlockSearchOptionChange()" />
+                <span>{{ i18n.t('block.search.case') }}</span>
+              </label>
+              <label class="search-flag">
+                <input type="checkbox" [ngModel]="blockSearchWholeWord()" (ngModelChange)="blockSearchWholeWord.set($event); onBlockSearchOptionChange()" />
+                <span>{{ i18n.t('block.search.whole_word') }}</span>
+              </label>
+
+              @if (!notesService.isReadingMode()) {
+                <button
+                  type="button"
+                  class="ribbon-btn"
+                  [class.active]="blockSearchReplaceMode()"
+                  (click)="blockSearchReplaceMode.set(!blockSearchReplaceMode())"
+                >
+                  {{ i18n.t('block.search.replace_toggle') }}
+                </button>
+              }
+
+              <span class="block-search-status" role="status">{{ blockSearchStatus() }}</span>
+              <button type="button" class="ribbon-btn icon-only" (click)="closeBlockSearch()" [attr.aria-label]="i18n.t('block.search.close')">
+                <app-icon name="close" [size]="13"></app-icon>
+              </button>
+            </div>
+
+            @if (blockSearchReplaceMode() && !notesService.isReadingMode()) {
+              <div class="block-search-row">
+                <span class="replace-label">{{ i18n.t('block.search.replace_with') }}</span>
+                <input
+                  type="text"
+                  [ngModel]="blockSearchReplacement()"
+                  (ngModelChange)="blockSearchReplacement.set($event)"
+                  (keydown.enter)="replaceCurrentBlockMatch(); $event.preventDefault()"
+                  [placeholder]="i18n.t('block.search.replace_placeholder')"
+                />
+                <button type="button" class="ribbon-btn" [disabled]="!blockSearchQuery().trim()" (click)="replaceCurrentBlockMatch()">{{ i18n.t('block.search.replace_one') }}</button>
+                <button type="button" class="ribbon-btn primary" [disabled]="!blockSearchQuery().trim()" (click)="replaceAllBlockMatches()">{{ i18n.t('block.search.replace_all') }}</button>
+              </div>
+            }
+          </section>
+        }
+
       <div
         class="document-scroll"
         data-document-scroll
         #scrollContainer
+        [class.full-width]="notesService.documentWidthMode() === 'full'"
         [class.is-dragging-active]="draggedBlockIndex() !== null"
         (dragover)="onContainerDragOver($event)"
         (drop)="onContainerDrop($event)"
@@ -50,6 +267,7 @@
         <article
           class="document"
           [class.reading-mode]="notesService.isReadingMode()"
+          [class.full-width]="notesService.documentWidthMode() === 'full'"
           [style.zoom]="notesService.documentZoom()"
         >
       <h1
@@ -147,9 +365,9 @@
               <div class="block-gutter">
                 <app-block-rail
                   (addBelow)="onAddBelow(idx, $event)"
-                  (moveUp)="notesService.moveBlock(block.id, 'up')"
-                  (moveDown)="notesService.moveBlock(block.id, 'down')"
-                  (deleteBlock)="notesService.removeBlock(block.id)"
+                  (moveUp)="notesService.moveBlock(block.id, 'up', note._id)"
+                  (moveDown)="notesService.moveBlock(block.id, 'down', note._id)"
+                  (deleteBlock)="notesService.removeBlock(block.id, note._id)"
                   (dragStarted)="onDragStart(idx)"
                   (dragEnded)="onDragEnd()"
                 ></app-block-rail>
@@ -160,7 +378,12 @@
             <div class="block-content">
               @switch (block.type) {
                 @case ('text') {
-                  <app-text-block [block]="block"></app-text-block>
+                  <app-text-block
+                    [block]="block"
+                    [active]="activeBlockIndex() === idx"
+                    [ownerNoteIdInput]="note._id"
+                    (blockFocused)="onBlockFocusedById($event)"
+                  ></app-text-block>
                 }
                 @case ('canvas') {
                   @defer (on immediate) {
@@ -185,7 +408,12 @@
                 }
                 @case ('sheet') {
                   @defer (on immediate) {
-                    <app-sheet-block [block]="block"></app-sheet-block>
+                    <app-sheet-block
+                      [block]="block"
+                      [active]="activeBlockIndex() === idx"
+                      [ownerNoteIdInput]="note._id"
+                      (blockFocused)="onBlockFocusedById($event)"
+                    ></app-sheet-block>
                   } @placeholder {
                     <app-lazy-load-state></app-lazy-load-state>
                   } @error {
@@ -283,6 +511,7 @@
       <div class="bottom-space"></div>
     </article>
   </div>
+      </div>
     }
   }
 } @else {

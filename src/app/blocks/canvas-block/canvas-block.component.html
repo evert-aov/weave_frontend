@@ -3,12 +3,12 @@
     <div class="canvas-info-group">
       <app-icon name="canvas" [size]="16" class="text-accent"></app-icon>
       <span class="badge-title">
-        {{ i18n.currentLang() === 'es' ? 'Lienzo de Dibujo' : 'Drawing Canvas' }}
+        {{ i18n.t('block.canvas.title') }}
       </span>
     </div>
   </div>
 
-  <div class="canvas-mount-wrapper">
+  <div class="canvas-mount-wrapper" [style.height.px]="heightPx()">
     <app-weave-canvas
       class="canvas-mount-point"
       [sceneKey]="block.id"
@@ -18,4 +18,14 @@
       (sceneChange)="onSceneChange($event)"
     ></app-weave-canvas>
   </div>
+
+  <app-block-vertical-resize
+    [height]="heightPx()"
+    [minHeight]="200"
+    [maxHeight]="1200"
+    [defaultHeight]="560"
+    [readOnly]="notesService.isReadingMode()"
+    (heightChange)="heightPx.set($event)"
+    (heightCommit)="onHeightCommit($event)"
+  />
 </div>

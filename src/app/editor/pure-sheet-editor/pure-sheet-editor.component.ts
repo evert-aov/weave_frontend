@@ -4,7 +4,7 @@ import {applyWorkbookOperations} from '../../shared/utils/ai-workbook-control';
 import type { SheetEditorHooks } from './controllers/sheet-editor-hooks';
 import { Completion } from './services/formula-completion';
 import { ExcelNamesModalComponent } from './components/excel-names-modal/excel-names-modal.component';
-import { Component, ChangeDetectorRef, Input, OnInit, OnChanges, OnDestroy, SimpleChanges, ElementRef, ViewChild, HostListener, inject, signal, effect } from '@angular/core';
+import { Component, ChangeDetectorRef, EventEmitter, Input, Output, OnInit, OnChanges, OnDestroy, SimpleChanges, ElementRef, ViewChild, HostListener, inject, signal, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Note } from '../../core/models/note.model';
@@ -13,6 +13,7 @@ import { ThemeService } from '../../core/services/theme.service';
 import { I18nService } from '../../core/services/i18n.service';
 import { AiService } from '../../core/services/ai.service';
 import { ExportModalComponent } from '../../export/components/export-modal/export-modal.component';
+import { DocumentExportBridgeService } from '../../export/services/document-export-bridge.service';
 import { AiDocumentService } from '../../core/services/ai-document.service';
 import { sheetAiAdapter } from '../../shared/utils/ai-sheet-adapter';
 import { BorderLineStyle, BorderPreset, CellBorders, CellData, CellStyle, CellValidationRule, ChartCategory, ChartSubType, ClipboardMatrix, ColumnFilters, ConditionalRule, DrawBorderMode, DrawToolId, EmbeddedChart, InkStroke, MergeRegion, NumberFormat, OutlineGroup, PageLayoutConfig, PasteSpecialMode, PivotTableDefinition, PresetStyle, SelectionRange, Sheet, SheetGrid, SparklineConfig } from './models/excel.model';
@@ -24,7 +25,7 @@ import { FloatingArtwork } from './models/excel.model';
 import { ExcelInkLayerComponent } from './components/excel-ink-layer/excel-ink-layer.component';
 import { DEFAULT_INK_PENS } from './components/excel-draw-toolbar/excel-draw-toolbar.component';
 import { InkPenConfig } from './models/excel.model';
-import { ExcelRibbonComponent } from './components/excel-ribbon/excel-ribbon.component';
+import { ExcelRibbonHostComponent } from './components/excel-ribbon-host/excel-ribbon-host.component';
 import { ExcelChartSheetViewComponent } from './components/excel-chart-sheet-view/excel-chart-sheet-view.component';
 import { ExcelConditionalModalComponent } from './components/excel-conditional-modal/excel-conditional-modal.component';
 import { ExcelSortFilterMenuComponent } from './components/excel-sort-filter-menu/excel-sort-filter-menu.component';
@@ -64,7 +65,7 @@ import type { SheetReferenceTarget, SheetReferenceTrace } from './models/editor-
     ExcelCellContextMenuComponent, CommonModule,
     FormsModule,
     LucideDynamicIcon,
-    ExcelRibbonComponent, ExcelInkLayerComponent, ExcelArtworkPickerComponent, WordIconsModalComponent,
+    ExcelRibbonHostComponent, ExcelInkLayerComponent, ExcelArtworkPickerComponent, WordIconsModalComponent,
     ExcelChartSheetViewComponent,
     ExcelConditionalModalComponent,
     ExcelSortFilterMenuComponent,
@@ -108,8 +109,19 @@ import type { SheetReferenceTarget, SheetReferenceTrace } from './models/editor-
   styleUrls: ['./pure-sheet-editor.component.css'],
 })
 export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObjectsLayerHost, OnInit, OnChanges, OnDestroy {
-  @Input({ required: true }) note!: Note;
+  @Input() note!: Note;
+  @Input() embeddedMode = false;
+  @Input() hideRibbon = false;
+  @Input() externalBlockId?: string;
+  @Input() externalContent?: Record<string, any>;
+  @Input() active = true;
+  @Input() readOnly = false;
+  @Input() embeddedHeightPx?: number;
+  @Output() readonly blockContentChange = new EventEmitter<Record<string, any>>();
+  @Output() readonly editorFocused = new EventEmitter<void>();
 
+  @ViewChild('xlsxInput') xlsxInputRef?: ElementRef<HTMLInputElement>;
+  @ViewChild('pictureInput') pictureInputRef?: ElementRef<HTMLInputElement>;
   @ViewChild('gridContainer') gridContainer?: ElementRef<HTMLDivElement>;
   @ViewChild('cellEditorInput') cellEditorInput?: ElementRef<HTMLInputElement | HTMLTextAreaElement>;
   @ViewChild('formulaBarInput') formulaBarInput?: ElementRef<HTMLInputElement>;
@@ -118,12 +130,17 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
   @ViewChild(ExcelCanvasObjectsLayerComponent) objectsLayer?: ExcelCanvasObjectsLayerComponent;
 
   private readonly viewChanges = inject(ChangeDetectorRef, { optional: true });
+  private readonly hostElement = inject<ElementRef<HTMLElement>>(ElementRef);
+  private lastEmittedBlockJson = '';
+  private isPaneFocused = false;
   readonly notesService = inject(NotesService);
   readonly themeService = inject(ThemeService);
   readonly i18n = inject(I18nService);
   readonly aiService = inject(AiService);
   readonly clipboard = inject(SpreadsheetClipboardService);
   private readonly aiDocuments = inject(AiDocumentService);
+  private readonly exportBridge = inject(DocumentExportBridgeService, { optional: true });
+  private unregisterExport?: () => void;
 
   // Weave top bar & menu states
   exportMenuOpen = false;
@@ -369,17 +386,45 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
   }
 
   ngOnInit(): void {
-    this.loadedNoteId = this.note?._id || null;
+    this.loadedNoteId = this.embeddedMode ? (this.externalBlockId || this.note?._id || 'embedded-sheet') : (this.note?._id || null);
     this.loadNoteData();
+    if (this.embeddedMode) {
+      this.recordEmittedBlockContent({ sheets: this.sheets, activeSheetId: this.activeSheetId, data: this.sheets[0]?.data || {} });
+    }
     if (this.pendingFiltersEnabled !== undefined && this.activeSheet) {
       this.activeSheet.filtersEnabled = this.pendingFiltersEnabled;
       this.pendingFiltersEnabled = undefined;
     }
-    this.registerAiAdapter();
+    if (!this.embeddedMode) {
+      this.registerAiAdapter();
+      this.registerExportBridge();
+    }
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['note']) {
+    if (this.embeddedMode && changes['embeddedHeightPx'] && !changes['embeddedHeightPx'].firstChange) {
+      queueMicrotask(() => {
+        if (!this.isDestroyed) this.refreshViewport();
+      });
+    }
+    if (this.embeddedMode && changes['externalContent'] && !changes['externalContent'].firstChange) {
+      let incomingJson = '';
+      try {
+        incomingJson = JSON.stringify(this.externalContent?.['sheets'] ?? this.externalContent?.['data'] ?? null);
+      } catch {
+        incomingJson = '';
+      }
+      if (incomingJson && incomingJson !== this.lastEmittedBlockJson) {
+        this.viewport.resetScrollState();
+        this.loadNoteData();
+        this.recordEmittedBlockContent({ sheets: this.sheets, activeSheetId: this.activeSheetId, data: this.sheets[0]?.data || {} });
+        this.renderRevision += 1;
+        this.canvasGrid?.renderNow(true);
+        this.scheduleBackgroundRecalc();
+      }
+      return;
+    }
+    if (!this.embeddedMode && changes['note']) {
       const newId = this.note?._id;this.cellContextMenu=null;
       if (newId && newId !== this.loadedNoteId) {
         if (this.loadedNoteId && this.saveTimeout) {
@@ -393,6 +438,7 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
           this.pendingFiltersEnabled = undefined;
         }
         this.registerAiAdapter();
+        this.registerExportBridge();
         this.renderRevision += 1;
         this.canvasGrid?.renderNow(true);
         this.scheduleBackgroundRecalc();
@@ -406,6 +452,7 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
     this.formulaRecalc.terminate();
     this.stopInkReplay();
     this.unregisterAi?.();
+    this.unregisterExport?.();
   }
 
   get calculationCache(): FormulaCalculationCache { return this.workbook.calculationCache; }
@@ -516,6 +563,38 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
   // --- DATA LOADING & PERSISTENCE ---
 
   private loadNoteData(): void { return this.workbook.loadNoteData(); }
+
+  private registerExportBridge(): void {
+    this.unregisterExport?.();
+    if (!this.exportBridge) return;
+    this.unregisterExport = this.exportBridge.register({
+      owner: () => (!this.embeddedMode && this.note?._id) ? this.note._id : undefined,
+      strategies: () => [
+        {
+          format: 'xlsx',
+          label: 'Excel (.xlsx)',
+          description: this.i18n.currentLang() === 'es'
+            ? 'Libro Excel completo con todas las hojas, fórmulas, formatos, tablas y nombres.'
+            : 'Full Excel workbook including sheets, formulas, styles, tables, and defined names.',
+          extension: '.xlsx',
+          mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          icon: 'sheet',
+          export: () => this.exportXlsxFile(),
+        },
+        {
+          format: 'csv',
+          label: 'CSV',
+          description: this.i18n.currentLang() === 'es'
+            ? 'Valores separados por comas de la hoja activa.'
+            : 'Comma-separated values of the active worksheet.',
+          extension: '.csv',
+          mimeType: 'text/csv',
+          icon: 'file-text',
+          export: async () => { this.exportCsv(); },
+        },
+      ],
+    });
+  }
 
   private registerAiAdapter(): void {
     this.unregisterAi?.();
@@ -865,8 +944,62 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
 
   // --- KEYBOARD SHORTCUTS & NAVIGATION ---
 
+  openXlsxImport(): void {
+    this.xlsxInputRef?.nativeElement.click();
+  }
+
+  openPictureInsert(): void {
+    this.pictureInputRef?.nativeElement.click();
+  }
+
+  markEmbeddedFocus(): void {
+    this.isPaneFocused = true;
+    if (this.embeddedMode) {
+      this.editorFocused.emit();
+    }
+  }
+
+  @HostListener('document:pointerdown', ['$event'])
+  onDocumentPointerDown(event: PointerEvent): void {
+    const target = event.target as Node | null;
+    if (target && !this.hostElement.nativeElement.contains(target)) {
+      this.isPaneFocused = false;
+    }
+  }
+
+  recordEmittedBlockContent(payload: { sheets?: Sheet[]; activeSheetId?: string; data?: SheetGrid }): void {
+    try {
+      this.lastEmittedBlockJson = JSON.stringify(payload.sheets ?? payload.data ?? null);
+    } catch {
+      this.lastEmittedBlockJson = '';
+    }
+  }
+
+  private canHandleGlobalEvent(): boolean {
+    if (this.readOnly) return false;
+    if (this.embeddedMode && !this.active) return false;
+    const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+    if (activeEl) {
+      if (this.hostElement.nativeElement.contains(activeEl)) return true;
+      const tag = activeEl.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || (activeEl as HTMLElement).isContentEditable) return false;
+      const otherEditor = activeEl.closest(
+        'app-pure-sheet-editor, app-pure-doc-editor, app-pure-canvas-editor, app-pure-slide-editor, app-pure-latex-editor, app-document-editor',
+      );
+      if (otherEditor && otherEditor !== this.hostElement.nativeElement) return false;
+    }
+    if (this.embeddedMode) return true;
+    if (this.hostElement.nativeElement.closest('app-split-document-pane')) {
+      return this.isPaneFocused;
+    }
+    return true;
+  }
+
   @HostListener('window:keydown', ['$event'])
-  handleGlobalKeyDown(event: KeyboardEvent): void { return this.interaction.handleGlobalKeyDown(event); }
+  handleGlobalKeyDown(event: KeyboardEvent): void {
+    if (!this.canHandleGlobalEvent()) return;
+    return this.interaction.handleGlobalKeyDown(event);
+  }
 
   @HostListener('window:mouseup')
   handleGlobalMouseUp(): void { return this.interaction.handleGlobalMouseUp(); }
@@ -913,7 +1046,10 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
   handleCut(): Promise<void> { return this.data.handleCut(); }
 
   @HostListener('window:paste', ['$event'])
-  onGridPaste(event: ClipboardEvent): void { return this.data.onGridPaste(event); }
+  onGridPaste(event: ClipboardEvent): void {
+    if (!this.canHandleGlobalEvent()) return;
+    return this.data.onGridPaste(event);
+  }
 
   applyPastedCells(matrix: CellData[][], merges?: MergeRegion[]): void { return this.data.applyPastedCells(matrix, merges); }
 
@@ -1546,6 +1682,9 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
     this.findReplaceStatus = '';
     this.findReplaceMatches = findWorkbookMatches(this.sheets, this.activeSheetId, options, this.calculationCache);
     this.findReplaceActiveIndex = 0;
+    if (this.findReplaceMatches.length) {
+      this.focusMatch(this.findReplaceMatches[0]);
+    }
   }
 
   private focusMatch(match: FindMatch): void {
@@ -1560,13 +1699,18 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
 
   stepFindMatch(options: FindReplaceOptions, step: 1 | -1): void {
     this.findReplaceStatus = '';
+    const hadMatches = this.findReplaceMatches.length > 0;
     const matches = findWorkbookMatches(this.sheets, this.activeSheetId, options, this.calculationCache);
     this.findReplaceMatches = matches;
     if (!matches.length) {
       this.findReplaceActiveIndex = 0;
       return;
     }
-    this.findReplaceActiveIndex = (this.findReplaceActiveIndex + step + matches.length) % matches.length;
+    if (!hadMatches) {
+      this.findReplaceActiveIndex = step > 0 ? 0 : matches.length - 1;
+    } else {
+      this.findReplaceActiveIndex = (this.findReplaceActiveIndex + step + matches.length) % matches.length;
+    }
     this.focusMatch(matches[this.findReplaceActiveIndex]);
   }
 
@@ -1580,8 +1724,21 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
     const cell = sheet?.data?.[target.cellId];
     if (!sheet || !cell) return;
 
+    const raw = String(cell.raw ?? '');
+    const nextRaw =
+      raw.startsWith('=') && options.searchIn === 'display'
+        ? raw
+        : computeReplacedCellRaw(raw, options);
+
+    if (nextRaw === raw) {
+      this.findReplaceStatus =
+        this.i18n.currentLang() === 'es'
+          ? 'Celda calculada por fórmula: edita la celda origen o busca en Fórmulas.'
+          : 'Calculated formula cell: edit the source cell or switch Look in to Formulas.';
+      return;
+    }
+
     this.pushUndoSnapshot();
-    const nextRaw = computeReplacedCellRaw(String(cell.raw ?? ''), options);
     sheet.data = {
       ...sheet.data,
       [target.cellId]: { ...cell, raw: nextRaw },

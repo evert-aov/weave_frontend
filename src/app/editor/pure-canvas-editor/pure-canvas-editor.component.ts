@@ -3,6 +3,8 @@ import { CommonModule } from '@angular/common';
 import { Note } from '../../core/models/note.model';
 import { AiDocumentService } from '../../core/services/ai-document.service';
 import { NotesService } from '../../core/services/notes.service';
+import { I18nService } from '../../core/services/i18n.service';
+import { DocumentExportBridgeService } from '../../export/services/document-export-bridge.service';
 import { WeaveCanvasComponent } from './components/weave-canvas/weave-canvas.component';
 import type { CanvasSceneData } from './engine/canvas-model';
 import {
@@ -27,10 +29,31 @@ export class PureCanvasEditorComponent {
   @ViewChild(WeaveCanvasComponent) canvasComponent?: WeaveCanvasComponent;
 
   private readonly notesService = inject(NotesService);
+  private readonly i18n = inject(I18nService, { optional: true });
+  private readonly exportBridge = inject(DocumentExportBridgeService, { optional: true });
   private readonly aiDocuments = inject(AiDocumentService, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
 
   constructor() {
+    const unregisterExport = this.exportBridge?.register({
+      owner: () => this.note?._id || undefined,
+      strategies: () => [
+        {
+          format: 'png',
+          label: this.i18n?.currentLang() === 'es' ? 'Imagen PNG' : 'PNG Image',
+          description: this.i18n?.currentLang() === 'es'
+            ? 'Renderiza todo el lienzo de dibujo vectorial a una imagen PNG de alta resolución.'
+            : 'Renders the entire drawing canvas as a high-resolution PNG image.',
+          extension: '.png',
+          mimeType: 'image/png',
+          icon: 'image',
+          export: async () => { this.canvasComponent?.exportPng(); },
+        },
+      ],
+    });
+    if (unregisterExport) {
+      this.destroyRef.onDestroy(unregisterExport);
+    }
     const unregister = this.aiDocuments?.register({
       owner: () => this.note?._id || undefined,
       fields: () => {

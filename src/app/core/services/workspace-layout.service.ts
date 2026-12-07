@@ -9,6 +9,7 @@ export class WorkspaceLayoutService {
   readonly assistantMaxWidth = 440;
   readonly navigationWidth = signal(this.readWidth('weave_navigation_width', 288, 240, 440));
   readonly assistantWidth = signal(this.readWidth('weave_assistant_width', 336, 300, 440));
+  readonly globalSearchEnabled = false;
   readonly commandPaletteOpen = signal<boolean>(false);
   readonly versionHistoryOpen = signal<boolean>(false);
   readonly knowledgeGraphOpen = signal<boolean>(false);

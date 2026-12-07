@@ -19,11 +19,12 @@ import { WordCommentsPanelComponent } from './components/word-comments-panel/wor
 import { WordInteractiveRulerComponent } from './components/word-interactive-ruler/word-interactive-ruler.component';
 import { WordImagesController } from './controllers/word-images.controller';
 import { AiDocumentService } from '../../core/services/ai-document.service';
+import { DocumentExportBridgeService } from '../../export/services/document-export-bridge.service';
 import { domTextFields, applyHtmlText } from '../../core/utils/ai-edit-text';
 import { resolveDocumentPageSections } from './utils/page-section-layout';
 import type { SectionPageConfig } from './models/word-document.model';
 import {
-  ChangeDetectionStrategy, Component, HostListener, Input, OnInit, AfterViewInit, AfterViewChecked, OnChanges, OnDestroy, SimpleChanges, ElementRef, ViewChild, ViewChildren, QueryList, ViewEncapsulation, inject, signal, input, untracked, computed, effect, ChangeDetectorRef, NgZone, } from '@angular/core';
+  ChangeDetectionStrategy, Component, EventEmitter, HostListener, Input, Output, OnInit, AfterViewInit, AfterViewChecked, OnChanges, OnDestroy, SimpleChanges, ElementRef, ViewChild, ViewChildren, QueryList, ViewEncapsulation, inject, signal, input, untracked, computed, effect, ChangeDetectorRef, NgZone, } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { lucideFileText, lucideCheckCircle2, lucidePlus, lucideTrash2, lucideColumns, lucideRows, lucideDownload, lucideUpload, lucideFilePlus2, lucideChevronUp, lucideChevronDown, lucidePalette, lucideChevronsLeft, lucideChevronsRight, lucideMinimize2 } from '@ng-icons/lucide';
@@ -63,7 +64,7 @@ import {
 import { WordPageAnalysisCache } from './utils/page-analysis-cache';
 import { DocumentReferenceService } from '../../core/services/document-reference.service';
 import { DialogService } from '../../core/services/dialog.service';
-import { WordRibbonComponent } from './components/word-ribbon/word-ribbon.component';
+import { WordRibbonHostComponent } from './components/word-ribbon-host/word-ribbon-host.component';
 import {
   WordSearchPanelComponent,
   WordSearchAction,
@@ -110,7 +111,7 @@ import type { WordEditorHooks } from './controllers/word-editor-hooks';
     CommonModule,
     FormsModule,
     LucideDynamicIcon,
-    WordRibbonComponent,
+    WordRibbonHostComponent,
     WordSearchPanelComponent,
     WordTocSidebarComponent,
     WordDocxBannerComponent,
@@ -144,7 +145,21 @@ import type { WordEditorHooks } from './controllers/word-editor-hooks';
 })
 export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewChecked, OnChanges, OnDestroy {
   readonly active = input(true);
-  @Input({ required: true }) note!: Note;
+  @Input() note!: Note;
+  @Input() embeddedMode = false;
+  @Input() hideRibbon = false;
+  @Input() externalBlockId?: string;
+  @Input() externalContent?: Record<string, any>;
+  @Input() set readOnly(value: boolean) {
+    this.embeddedReadOnly.set(Boolean(value));
+  }
+  @Output() readonly blockContentChange = new EventEmitter<Record<string, any>>();
+  @Output() readonly editorFocused = new EventEmitter<void>();
+
+  readonly embeddedReadOnly = signal(false);
+  readonly embeddedWidthPx = signal(780);
+  private embeddedWidthObserver?: ResizeObserver;
+  private lastEmittedBlockHtml: string | null = null;
 
   @ViewChild('mainScroll') mainScrollRef?: ElementRef<HTMLElement>;
   @ViewChild('fileInput') fileInputRef?: ElementRef<HTMLInputElement>;
@@ -354,7 +369,7 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
   readonly tables = computed(() => this.analysis().tables);
   readonly stats = computed(() => this.analysis().stats);
 
-  readonly isReadMode = computed(() => this.viewMode() === 'read');
+  readonly isReadMode = computed(() => this.viewMode() === 'read' || this.embeddedReadOnly());
   readonly resolvedPageSections = computed(() => resolveDocumentPageSections(this.pages(), this.layoutConfig()));
   readonly activeSectionInfo = computed(() => {
     const resolved = this.resolvedPageSections();
@@ -380,6 +395,7 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
   });
 
   readonly sheetWidthPx = computed(() => {
+    if (this.embeddedMode) return this.embeddedWidthPx();
     if (this.viewMode() === 'web') return 1080;
     return this.layoutConfig().orientation === 'landscape'
       ? Math.max(this.baseWidthPx(), this.baseHeightPx())
@@ -387,6 +403,7 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
   });
 
   readonly sheetHeightPx = computed(() => {
+    if (this.embeddedMode) return 110;
     if (this.viewMode() === 'web' || this.viewMode() === 'draft') return 780;
     return this.layoutConfig().orientation === 'landscape'
       ? Math.min(this.baseWidthPx(), this.baseHeightPx())
@@ -762,9 +779,70 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
     };
   }
 
+  private readonly unregisterExport = inject(DocumentExportBridgeService, { optional: true })?.register({
+    owner: () => (!this.embeddedMode && this.documentReady()) ? (this.note?._id ?? this.loadedNoteId ?? undefined) : undefined,
+    strategies: () => [
+      {
+        format: 'docx',
+        label: this.i18n.currentLang() === 'es' ? 'Word (.docx)' : 'Word (.docx)',
+        description: this.i18n.currentLang() === 'es'
+          ? 'Documento compatible con Microsoft Word con estilos, tablas, citas e imágenes.'
+          : 'Microsoft Word compatible document preserving styles, tables, citations, and images.',
+        extension: '.docx',
+        mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        icon: 'file-text',
+        export: () => this.exportWord(),
+      },
+      {
+        format: 'pdf',
+        label: this.i18n.currentLang() === 'es' ? 'PDF Word' : 'Word PDF',
+        description: this.i18n.currentLang() === 'es'
+          ? 'PDF vectorial fiel al diseño multipágina, encabezados y paginación de Word.'
+          : 'Vector PDF matching Word page layout, headers, and pagination.',
+        extension: '.pdf',
+        mimeType: 'application/pdf',
+        icon: 'file',
+        export: () => this.exportPdf(),
+      },
+      {
+        format: 'html',
+        label: 'HTML',
+        description: this.i18n.currentLang() === 'es'
+          ? 'Documento web HTML limpio generado desde las páginas del documento.'
+          : 'Clean web HTML document generated from Word pages.',
+        extension: '.html',
+        mimeType: 'text/html',
+        icon: 'code',
+        export: () => this.exportHtml(),
+      },
+      {
+        format: 'markdown',
+        label: 'Markdown',
+        description: this.i18n.currentLang() === 'es'
+          ? 'Texto enriquecido en sintaxis Markdown portable.'
+          : 'Portable rich text in Markdown syntax.',
+        extension: '.md',
+        mimeType: 'text/markdown',
+        icon: 'file-text',
+        export: async () => { this.exportMarkdown(); },
+      },
+      {
+        format: 'txt',
+        label: this.i18n.currentLang() === 'es' ? 'Texto plano' : 'Plain text',
+        description: this.i18n.currentLang() === 'es'
+          ? 'Solo contenido textual sin formato en archivo .txt.'
+          : 'Unformatted plain text content in a .txt file.',
+        extension: '.txt',
+        mimeType: 'text/plain',
+        icon: 'file-text',
+        export: async () => { this.exportTxt(); },
+      },
+    ],
+  });
+
   private readonly aiDocuments = inject(AiDocumentService);
   private readonly unregisterAi = this.aiDocuments.register({
-    owner: () => this.documentReady() ? this.loadedNoteId ?? undefined : undefined,
+    owner: () => (!this.embeddedMode && this.documentReady()) ? this.loadedNoteId ?? undefined : undefined,
     fields: () => this.aiTextFields(),
     apply: values => {
       const session = this.canvasEnabled() ? this.canvasEditor?.session : undefined;
@@ -957,6 +1035,20 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
     if (typeof ResizeObserver !== 'undefined') {
       this.bodyResizeObserver = new ResizeObserver(() => this.scheduleDocumentFlow());
       this.observeBodySize();
+      if (this.embeddedMode && this.mainScrollRef?.nativeElement) {
+        const updateWidth = (w: number) => {
+          const next = Math.max(460, Math.floor(w) - 8);
+          if (Math.abs(next - this.embeddedWidthPx()) >= 4) {
+            this.embeddedWidthPx.set(next);
+          }
+        };
+        updateWidth(this.mainScrollRef.nativeElement.clientWidth || 780);
+        this.embeddedWidthObserver = new ResizeObserver((entries) => {
+          const w = entries[0]?.contentRect?.width;
+          if (w && w > 0) updateWidth(w);
+        });
+        this.embeddedWidthObserver.observe(this.mainScrollRef.nativeElement);
+      }
     }
     document.fonts?.addEventListener('loadingdone', this.onFontsLoaded);
     this.mainScrollRef?.nativeElement.addEventListener('load', this.onAssetLoaded, true);
@@ -975,7 +1067,17 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['note'] && !changes['note'].firstChange) {
+    if (this.embeddedMode && changes['externalContent'] && !changes['externalContent'].firstChange) {
+      const incomingHtml = typeof this.externalContent?.['html'] === 'string'
+        ? this.externalContent['html']
+        : '';
+      if (incomingHtml !== this.lastEmittedBlockHtml) {
+        this.lastEmittedBlockHtml = incomingHtml;
+        void this.hydrateFromNote();
+      }
+      return;
+    }
+    if (!this.embeddedMode && changes['note'] && !changes['note'].firstChange) {
       const newId = this.note?._id;
       this.canvasEnabled.set(PureDocEditorComponent.canUseCanvas());
       if (newId && newId !== this.loadedNoteId) {
@@ -993,6 +1095,7 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
   }
 
   ngOnDestroy(): void {
+    this.unregisterExport?.();
     this.unregisterAi();
     this.captureLatestSave();
     this.destroyed = true;
@@ -1012,6 +1115,7 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
     this.clearObjectSelection();
     window.removeEventListener('resize', this.onObjectViewportChange);
     this.bodyResizeObserver?.disconnect();
+    this.embeddedWidthObserver?.disconnect();
     document.fonts?.removeEventListener('loadingdone', this.onFontsLoaded);
     this.mainScrollRef?.nativeElement.removeEventListener('load', this.onAssetLoaded, true);
     if (typeof document !== 'undefined') {
@@ -2447,6 +2551,16 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
     }
     this.tablesController.combineCells();
   }
+  noteEmbeddedFocus(): void {
+    if (this.embeddedMode) {
+      this.editorFocused.emit();
+    }
+  }
+
+  recordEmittedBlockHtml(html: string): void {
+    this.lastEmittedBlockHtml = html;
+  }
+
   onPagePointerDown(event: PointerEvent, pageIndex: number): void {
     if (this.imagesController.select(event, pageIndex)) { this.tablesController.clearSelection(); return; }
     this.imagesController.clear();

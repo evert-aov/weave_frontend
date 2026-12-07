@@ -198,4 +198,24 @@ describe('progressive note loading', () => {
     service.toggleSidebar();
     expect(service.isSidebarCollapsed()).toBe(true);
   });
+
+  it('defaults reading mode to false across note loads and clears, and manages notebook vs full width mode', () => {
+    expect(service.isReadingMode()).toBe(false);
+    expect(service.documentWidthMode()).toBe('notebook');
+
+    service.isReadingMode.set(true);
+    service.loadNoteById('n1').subscribe();
+    http.expectOne(`${api}/n1`).flush({ ...fullNote, docType: 'block', docData: { widthMode: 'full' } });
+
+    expect(service.isReadingMode()).toBe(false);
+    expect(service.documentWidthMode()).toBe('full');
+
+    service.setDocumentWidthMode('notebook');
+    expect(service.documentWidthMode()).toBe('notebook');
+    expect(service.currentNote()?.docData?.widthMode).toBe('notebook');
+
+    service.clearState();
+    expect(service.isReadingMode()).toBe(false);
+    expect(service.documentWidthMode()).toBe('notebook');
+  });
 });

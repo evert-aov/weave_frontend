@@ -22,13 +22,13 @@ import {DocumentCanvasEngine} from '../../engine/document-engine';
 @Component({selector:'app-word-canvas-editor',standalone:true,changeDetection:ChangeDetectionStrategy.OnPush,imports:[CanvasPageSurfaceDirective],
  template:`<div class="canvas-document-space" [style.height.px]="totalHeight()" [style.width.px]="spaceWidth()">
  @for (slot of visiblePages(); track slot.page.id) {
-  <canvas class="word-page-sheet canvas-document-page" [class.canvas-continuous-sheet]="viewMode() === 'web' || viewMode() === 'draft'" [attr.data-canvas-page]="slot.page.id" [attr.data-canvas-index]="slot.index"
+  <canvas class="word-page-sheet canvas-document-page" [class.canvas-continuous-sheet]="viewMode() === 'web' || viewMode() === 'draft' || continuous()" [class.canvas-embedded-sheet]="embedded()" [attr.data-canvas-page]="slot.page.id" [attr.data-canvas-index]="slot.index"
    [style.top.px]="slot.top" [style.left.px]="slot.left" [wordCanvasSurface]="slot.page" [canvasZoom]="scale()"
    (pointerdown)="pointerDown($event,slot.page)" (pointermove)="pointerMove($event,slot.page)" (pointerup)="pointerUp()"
    (contextmenu)="onCanvasContextMenu($event,slot.page)"
    (dragover)="onCanvasDragOver($event)" (drop)="onCanvasDrop($event,slot.index)"
    aria-hidden="true"></canvas>
-  @if (pages().length > 1 && !readOnly()) {
+  @if (!embedded() && pages().length > 1 && !readOnly()) {
    <div class="canvas-page-badge"
         [style.top.px]="slot.top + 8"
         [style.left.px]="slot.left + (slot.page.width * scale()) - 108">
@@ -129,7 +129,7 @@ import {DocumentCanvasEngine} from '../../engine/document-engine';
   (compositionstart)="composing=true" (compositionend)="compositionEnd($event)"
   (copy)="copy($event,false)" (cut)="copy($event,true)" (paste)="paste($event)"></textarea>
  </div>`,
- styles:[`:host{display:block;flex-shrink:0;position:relative}.canvas-document-space{position:relative}.canvas-document-page{position:absolute;left:0;background:white;box-shadow:0 3px 10px #0002;touch-action:pan-y;cursor:text}.canvas-continuous-sheet{box-shadow:none;border-bottom:1px dashed #cbd5e1}.canvas-a11y-tree{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.canvas-input-proxy{position:absolute;width:2px;height:20px;opacity:.01;border:0;padding:0;resize:none;overflow:hidden;z-index:2}.canvas-page-badge{position:absolute;z-index:3;display:inline-flex;align-items:center;gap:4px;padding:2px 6px;background:rgba(255,255,255,0.9);backdrop-filter:blur(4px);border:1px solid #cbd5e1;border-radius:4px;box-shadow:0 1px 3px rgba(0,0,0,0.08);opacity:0;transition:opacity .15s ease}.canvas-document-space:hover .canvas-page-badge,.canvas-page-badge:hover{opacity:1}.page-badge-text{font-size:10px;font-family:monospace;color:#64748b;user-select:none}.page-badge-del{display:inline-flex;align-items:center;justify-content:center;padding:2px;border:none;background:transparent;color:#94a3b8;border-radius:3px;cursor:pointer;transition:color .15s,background-color .15s}.page-badge-del:hover{color:#dc2626;background-color:#fee2e2}.canvas-image-selection-box{position:absolute;z-index:10;border:2px solid #2563eb;box-sizing:border-box;pointer-events:none}.canvas-img-toolbar{position:absolute;top:-26px;left:-2px;display:inline-flex;align-items:center;gap:2px;padding:2px 4px;background:rgba(255,255,255,0.97);border:1px solid #93c5fd;border-radius:4px;box-shadow:0 2px 6px rgba(15,23,42,0.14);pointer-events:auto;white-space:nowrap}.canvas-img-tool-btn{border:1px solid #cbd5e1;background:#fff;color:#334155;font-size:10px;line-height:1;padding:2px 5px;border-radius:3px;cursor:pointer}.canvas-img-tool-btn:hover{background:#eff6ff;border-color:#93c5fd;color:#1d4ed8}.canvas-img-tool-accent{color:#1d4ed8;border-color:#bfdbfe;background:#eff6ff}.canvas-img-del-btn{position:absolute;top:-12px;right:-12px;width:22px;height:22px;background:#fff;border:1px solid #93c5fd;color:#1e40af;border-radius:4px;display:flex;align-items:center;justify-content:center;cursor:pointer;pointer-events:auto;box-shadow:0 1px 3px rgba(0,0,0,0.15);transition:background-color .15s,color .15s}.canvas-img-del-btn:hover{background:#fee2e2;color:#dc2626;border-color:#fca5a5}.canvas-img-resize-handle{position:absolute;bottom:-6px;right:-6px;width:12px;height:12px;background:#fff;border:2px solid #2563eb;border-radius:2px;cursor:nwse-resize;pointer-events:auto;touch-action:none;box-shadow:0 1px 2px rgba(0,0,0,0.2)}.canvas-table-resize-guide{position:absolute;z-index:25;pointer-events:none;background:#2563eb}.canvas-table-resize-guide-col{box-shadow:0 0 4px rgba(37,99,235,0.6)}.canvas-table-resize-guide-row{box-shadow:0 0 4px rgba(37,99,235,0.6)}.canvas-region-editor{position:absolute;z-index:20;display:flex;flex-direction:column;gap:4px;background:rgba(255,255,255,0.97);border:1px solid #bfdbfe;border-radius:6px;padding:3px 6px;box-shadow:0 2px 8px rgba(15,23,42,0.14)}.canvas-region-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}.canvas-region-label{font-size:9px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;color:#2563eb}.canvas-region-tools{display:inline-flex;align-items:center;gap:2px}.canvas-region-btn{min-width:22px;height:20px;padding:0 5px;border:1px solid #cbd5e1;border-radius:3px;background:#fff;color:#334155;font-size:10px;line-height:1;cursor:pointer}.canvas-region-btn:hover{background:#eff6ff;border-color:#93c5fd;color:#1d4ed8}.canvas-region-btn-active{background:#dbeafe;border-color:#3b82f6;color:#1d4ed8}.canvas-region-done{background:#2563eb;border-color:#2563eb;color:#fff;font-weight:600}.canvas-region-done:hover{background:#1d4ed8;color:#fff}.canvas-region-sep{width:1px;height:14px;background:#e2e8f0;margin:0 2px}.canvas-region-color{width:20px;height:20px;padding:0;border:1px solid #cbd5e1;border-radius:3px;background:#fff;cursor:pointer}`]})
+ styles:[`:host{display:block;flex-shrink:0;position:relative}.canvas-document-space{position:relative}.canvas-document-page{position:absolute;left:0;background:white;box-shadow:0 3px 10px #0002;touch-action:pan-y;cursor:text}.canvas-continuous-sheet{box-shadow:none;border-bottom:1px dashed #cbd5e1}.canvas-embedded-sheet{background:transparent;box-shadow:none;border-bottom:none}.canvas-a11y-tree{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.canvas-input-proxy{position:absolute;width:2px;height:20px;opacity:.01;border:0;padding:0;resize:none;overflow:hidden;z-index:2}.canvas-page-badge{position:absolute;z-index:3;display:inline-flex;align-items:center;gap:4px;padding:2px 6px;background:rgba(255,255,255,0.9);backdrop-filter:blur(4px);border:1px solid #cbd5e1;border-radius:4px;box-shadow:0 1px 3px rgba(0,0,0,0.08);opacity:0;transition:opacity .15s ease}.canvas-document-space:hover .canvas-page-badge,.canvas-page-badge:hover{opacity:1}.page-badge-text{font-size:10px;font-family:monospace;color:#64748b;user-select:none}.page-badge-del{display:inline-flex;align-items:center;justify-content:center;padding:2px;border:none;background:transparent;color:#94a3b8;border-radius:3px;cursor:pointer;transition:color .15s,background-color .15s}.page-badge-del:hover{color:#dc2626;background-color:#fee2e2}.canvas-image-selection-box{position:absolute;z-index:10;border:2px solid #2563eb;box-sizing:border-box;pointer-events:none}.canvas-img-toolbar{position:absolute;top:-26px;left:-2px;display:inline-flex;align-items:center;gap:2px;padding:2px 4px;background:rgba(255,255,255,0.97);border:1px solid #93c5fd;border-radius:4px;box-shadow:0 2px 6px rgba(15,23,42,0.14);pointer-events:auto;white-space:nowrap}.canvas-img-tool-btn{border:1px solid #cbd5e1;background:#fff;color:#334155;font-size:10px;line-height:1;padding:2px 5px;border-radius:3px;cursor:pointer}.canvas-img-tool-btn:hover{background:#eff6ff;border-color:#93c5fd;color:#1d4ed8}.canvas-img-tool-accent{color:#1d4ed8;border-color:#bfdbfe;background:#eff6ff}.canvas-img-del-btn{position:absolute;top:-12px;right:-12px;width:22px;height:22px;background:#fff;border:1px solid #93c5fd;color:#1e40af;border-radius:4px;display:flex;align-items:center;justify-content:center;cursor:pointer;pointer-events:auto;box-shadow:0 1px 3px rgba(0,0,0,0.15);transition:background-color .15s,color .15s}.canvas-img-del-btn:hover{background:#fee2e2;color:#dc2626;border-color:#fca5a5}.canvas-img-resize-handle{position:absolute;bottom:-6px;right:-6px;width:12px;height:12px;background:#fff;border:2px solid #2563eb;border-radius:2px;cursor:nwse-resize;pointer-events:auto;touch-action:none;box-shadow:0 1px 2px rgba(0,0,0,0.2)}.canvas-table-resize-guide{position:absolute;z-index:25;pointer-events:none;background:#2563eb}.canvas-table-resize-guide-col{box-shadow:0 0 4px rgba(37,99,235,0.6)}.canvas-table-resize-guide-row{box-shadow:0 0 4px rgba(37,99,235,0.6)}.canvas-region-editor{position:absolute;z-index:20;display:flex;flex-direction:column;gap:4px;background:rgba(255,255,255,0.97);border:1px solid #bfdbfe;border-radius:6px;padding:3px 6px;box-shadow:0 2px 8px rgba(15,23,42,0.14)}.canvas-region-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}.canvas-region-label{font-size:9px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;color:#2563eb}.canvas-region-tools{display:inline-flex;align-items:center;gap:2px}.canvas-region-btn{min-width:22px;height:20px;padding:0 5px;border:1px solid #cbd5e1;border-radius:3px;background:#fff;color:#334155;font-size:10px;line-height:1;cursor:pointer}.canvas-region-btn:hover{background:#eff6ff;border-color:#93c5fd;color:#1d4ed8}.canvas-region-btn-active{background:#dbeafe;border-color:#3b82f6;color:#1d4ed8}.canvas-region-done{background:#2563eb;border-color:#2563eb;color:#fff;font-weight:600}.canvas-region-done:hover{background:#1d4ed8;color:#fff}.canvas-region-sep{width:1px;height:14px;background:#e2e8f0;margin:0 2px}.canvas-region-color{width:20px;height:20px;padding:0;border:1px solid #cbd5e1;border-radius:3px;background:#fff;cursor:pointer}`]})
 export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
  readonly pages=input.required<DocumentPage[]>();
  readonly geometry=input.required<PageGeometry>();
@@ -145,6 +145,8 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
  readonly ofLabel=input('de');
  readonly layoutConfig=input<DocumentLayoutConfig|undefined>(undefined);
  readonly viewMode=input<DocumentViewMode>('print');
+ readonly continuous=input(false);
+ readonly embedded=input(false);
  readonly modelSections=input<SerializedDocSectionModel[]|undefined>(undefined);
  readonly darkSheet=input(false);
  readonly trackChangesEnabled=input(false);
@@ -207,6 +209,8 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
    this.scale();
    this.layoutConfig();
    this.viewMode();
+   const continuous=this.continuous();
+   this.embedded();
    this.darkSheet();
    this.trackChangesEnabled();
    this.pageLabel();
@@ -215,13 +219,13 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
    if(!geometry||!pages.length)return;
    untracked(()=>{
     try {
-     const config=JSON.stringify([geometry,defaults]);
+     const config=JSON.stringify([geometry,defaults,continuous]);
      if(!this.session||pages!==this.published){
-      const candidate=new CanvasEditSession(geometry,defaults);candidate.load(pages,modelSections);candidate.trackChangesEnabled=this.trackChangesEnabled();candidate.onCheckpoint=()=>this.checkpoint.emit();this.session=candidate;
+      const candidate=new CanvasEditSession(geometry,defaults);candidate.engine.continuous=continuous;candidate.load(pages,modelSections);candidate.trackChangesEnabled=this.trackChangesEnabled();candidate.onCheckpoint=()=>this.checkpoint.emit();this.session=candidate;
       this.config=config;queueMicrotask(()=>{if(!this.disposed)this.publish();});
      } else {
       this.session.trackChangesEnabled=this.trackChangesEnabled();
-      if(config!==this.config){this.session.engine.reconfigure(geometry,defaults);this.session.geometry=geometry;this.config=config;this.publish();}
+      if(config!==this.config){this.session.engine.continuous=continuous;this.session.engine.reconfigure(geometry,defaults);this.session.geometry=geometry;this.config=config;this.publish();}
      }
      this.refresh();
     } catch { /* Canvas remains primary surface */ }
@@ -301,7 +305,7 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
   const lc=this.layoutConfig();
   this.resolvedSectionsCache=lc?resolveDocumentPageSections(this.session.pages,lc):[];
   let start=0,end=pages.length;
-  if(this.viewport&&pages.length>0){
+  if(!this.embedded()&&this.viewport&&pages.length>0){
    const vh=this.viewport.clientHeight||900;
    const maxScroll=Math.max(0,totalH-vh);
    const scrollTop=Math.min(this.viewport.scrollTop,maxScroll);
@@ -313,7 +317,7 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
    end=start;
    while(end<pages.length&&boxes.tops[end]<maxY)end++;
    if(start>=end){start=Math.max(0,pages.length-1);end=pages.length;}
-  } else {
+  } else if (!this.embedded()) {
    start=0;end=Math.min(pages.length,5);
   }
   const nextVisible=pages.slice(start,end).map((page,offset)=>{
@@ -1014,7 +1018,7 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
     },
    };
   }
-  const simplifiedView=this.viewMode()==='web'||this.viewMode()==='draft';
+  const simplifiedView=this.viewMode()==='web'||this.viewMode()==='draft'||this.embedded();
   const headerHtml=secInfo?.headerHtml??lc?.headerHtml;
   const footerHtml=secInfo?.footerHtml??lc?.footerHtml;
   const headerParsed=simplifiedView?{lines:[],text:''}:this.getParsedRegion(headerHtml);

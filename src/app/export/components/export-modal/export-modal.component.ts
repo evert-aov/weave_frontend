@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output, inject, signal } from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, OnInit, Output, SimpleChanges, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Note } from '../../../core/models/note.model';
@@ -15,7 +15,7 @@ import { DialogService } from '../../../core/services/dialog.service';
   templateUrl: './export-modal.component.html',
   styleUrl: './export-modal.component.css',
 })
-export class ExportModalComponent {
+export class ExportModalComponent implements OnInit, OnChanges {
   @Input({ required: true }) note!: Note;
   @Output() close = new EventEmitter<void>();
 
@@ -23,7 +23,10 @@ export class ExportModalComponent {
   private readonly dialogs = inject(DialogService);
   readonly i18n = inject(I18nService);
 
-  get strategies() { return this.exportService.getAvailableStrategies(this.note?.docType); }
+  get strategies() {
+    return this.exportService.getAvailableStrategies(this.note?.docType, this.note?._id);
+  }
+
   readonly selectedFormat = signal<ExportFormat>('pdf');
   readonly pdfMethod = signal<'download' | 'print'>('download');
   readonly isExporting = signal<boolean>(false);
@@ -32,6 +35,27 @@ export class ExportModalComponent {
   orientation: 'portrait' | 'landscape' = 'portrait';
   includeMetadata = true;
   includeTags = true;
+
+  get showPdfLayoutOptions(): boolean {
+    if (this.selectedFormat() !== 'pdf') return false;
+    const t = this.note?.docType;
+    return !t || t === 'block' || t === 'sheet' || t === 'canvas';
+  }
+
+  get showBlockToggles(): boolean {
+    const t = this.note?.docType;
+    return !t || t === 'block';
+  }
+
+  ngOnInit(): void {
+    this.selectDefaultStrategy();
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['note']) {
+      this.selectDefaultStrategy();
+    }
+  }
 
   async doExport(): Promise<void> {
     this.isExporting.set(true);
@@ -47,9 +71,23 @@ export class ExportModalComponent {
       this.close.emit();
     } catch (err) {
       console.error('[ExportModalComponent] Error during export:', err);
-      this.dialogs.notice('Error al exportar', err instanceof Error ? err.message : 'Ocurrió un error al exportar el documento. Inténtalo de nuevo.');
+      this.dialogs.notice(
+        this.i18n.currentLang() === 'es' ? 'Error al exportar' : 'Export error',
+        err instanceof Error
+          ? err.message
+          : (this.i18n.currentLang() === 'es'
+              ? 'Ocurrió un error al exportar el documento. Inténtalo de nuevo.'
+              : 'An error occurred while exporting the document. Please try again.'),
+      );
     } finally {
       this.isExporting.set(false);
+    }
+  }
+
+  private selectDefaultStrategy(): void {
+    const first = this.strategies[0]?.format;
+    if (first) {
+      this.selectedFormat.set(first);
     }
   }
 }

@@ -7720,9 +7720,9 @@ export class CanvasEditSession {
     const sections = this.engine.getSections();
     const matches: CanvasTextMatch[] = [];
 
-    const foldWithIndexMap = (input: string): { text: string; indexMap: number[] } => {
-      if (!useFolded) {
-        return { text: input, indexMap: [] };
+    const foldWithIndexMap = (input: string): { text: string; indexMap: number[]; folded: boolean } => {
+      if (!useFolded || !/[^\x00-\x7f]/.test(input)) {
+        return { text: input, indexMap: [], folded: false };
       }
       let folded = '';
       const indexMap: number[] = [];
@@ -7730,16 +7730,21 @@ export class CanvasEditSession {
       while (i < input.length) {
         const cp = input.codePointAt(i)!;
         const unitLen = cp > 0xffff ? 2 : 1;
-        const ch = input.slice(i, i + unitLen);
-        const clean = stripDiacritics(ch);
-        for (let k = 0; k < clean.length; k++) {
-          folded += clean[k];
+        if (cp < 128) {
+          folded += input[i];
           indexMap.push(i);
+        } else {
+          const ch = input.slice(i, i + unitLen);
+          const clean = stripDiacritics(ch);
+          for (let k = 0; k < clean.length; k++) {
+            folded += clean[k];
+            indexMap.push(i);
+          }
         }
         i += unitLen;
       }
       indexMap.push(input.length);
-      return { text: folded, indexMap };
+      return { text: folded, indexMap, folded: true };
     };
 
     const collectBlockTextSegments = (nodes: readonly DocumentNode[], segments: Extract<DocumentNode, { kind: 'text' }>[][]) => {
@@ -7771,27 +7776,44 @@ export class CanvasEditSession {
       flush();
     };
 
-    const locatePosition = (sectionIndex: number, basePageIdx: number, pos: DocumentPosition): { pageIndex: number; y: number } => {
+    type NodeLocEntry = { pageIndex: number; startOffset: number; endOffset: number; top: number };
+    const buildSectionLocationIndex = (sectionIndex: number, basePageIdx: number): Map<string, NodeLocEntry[]> => {
       const sec = sections[sectionIndex];
+      const byNode = new Map<string, NodeLocEntry[]>();
       for (let p = 0; p < sec.displayLists.length; p++) {
+        const pageIndex = basePageIdx + p;
         for (const cmd of sec.displayLists[p].commands) {
-          if (
-            cmd.kind === 'text' &&
-            cmd.source &&
-            cmd.source.start.nodeId === pos.nodeId &&
-            pos.offset >= cmd.source.start.offset &&
-            pos.offset <= cmd.source.end.offset
-          ) {
-            return { pageIndex: basePageIdx + p, y: cmd.source.top };
+          if (cmd.kind !== 'text' || !cmd.source) continue;
+          const nodeId = cmd.source.start.nodeId;
+          let list = byNode.get(nodeId);
+          if (!list) {
+            list = [];
+            byNode.set(nodeId, list);
           }
-        }
-        for (const cmd of sec.displayLists[p].commands) {
-          if (cmd.kind === 'text' && cmd.source && cmd.source.start.nodeId === pos.nodeId) {
-            return { pageIndex: basePageIdx + p, y: cmd.source.top };
-          }
+          list.push({
+            pageIndex,
+            startOffset: cmd.source.start.offset,
+            endOffset: cmd.source.end.offset,
+            top: cmd.source.top,
+          });
         }
       }
-      return { pageIndex: basePageIdx, y: 0 };
+      return byNode;
+    };
+
+    const locatePosition = (
+      locIndex: Map<string, NodeLocEntry[]>,
+      basePageIdx: number,
+      pos: DocumentPosition,
+    ): { pageIndex: number; y: number } => {
+      const entries = locIndex.get(pos.nodeId);
+      if (!entries?.length) return { pageIndex: basePageIdx, y: 0 };
+      for (const entry of entries) {
+        if (pos.offset >= entry.startOffset && pos.offset <= entry.endOffset) {
+          return { pageIndex: entry.pageIndex, y: entry.top };
+        }
+      }
+      return { pageIndex: entries[0].pageIndex, y: entries[0].top };
     };
 
     let basePageIdx = 0;
@@ -7799,6 +7821,7 @@ export class CanvasEditSession {
       const sec = sections[s];
       const segments: Extract<DocumentNode, { kind: 'text' }>[][] = [];
       collectBlockTextSegments(sec.model.state.roots, segments);
+      let locIndex: Map<string, NodeLocEntry[]> | null = null;
 
       for (const leaves of segments) {
         let fullText = '';
@@ -7808,7 +7831,7 @@ export class CanvasEditSession {
           fullText += leaf.text;
           offsets.push({ node: leaf, start, end: fullText.length });
         }
-        const { text: searchText, indexMap } = foldWithIndexMap(fullText);
+        const { text: searchText, indexMap, folded } = foldWithIndexMap(fullText);
         regex.lastIndex = 0;
         let hit: RegExpExecArray | null;
         while ((hit = regex.exec(searchText)) !== null) {
@@ -7816,13 +7839,14 @@ export class CanvasEditSession {
             regex.lastIndex++;
             continue;
           }
-          const mStart = useFolded ? indexMap[hit.index] : hit.index;
-          const mEnd = useFolded ? indexMap[hit.index + hit[0].length] : hit.index + hit[0].length;
+          if (!locIndex) locIndex = buildSectionLocationIndex(s, basePageIdx);
+          const mStart = folded ? indexMap[hit.index] : hit.index;
+          const mEnd = folded ? indexMap[hit.index + hit[0].length] : hit.index + hit[0].length;
           const startEntry = offsets.find(o => mStart >= o.start && mStart <= o.end && (mStart < o.end || o.end === o.start)) ?? offsets[0];
           const endEntry = offsets.find(o => mEnd >= o.start && mEnd <= o.end) ?? offsets[offsets.length - 1];
           const anchor: DocumentPosition = { nodeId: startEntry.node.id, offset: mStart - startEntry.start };
           const focus: DocumentPosition = { nodeId: endEntry.node.id, offset: mEnd - endEntry.start };
-          const loc = locatePosition(s, basePageIdx, anchor);
+          const loc = locatePosition(locIndex, basePageIdx, anchor);
           matches.push({ sectionIndex: s, pageIndex: loc.pageIndex, y: loc.y, anchor, focus });
         }
       }

@@ -1,264 +1,118 @@
-import { ElementRef, signal } from '@angular/core';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CellSelection } from '@tiptap/pm/tables';
+import { describe, expect, it, vi } from 'vitest';
 import { TextBlockComponent } from './text-block.component';
 import { NotesService } from '../../core/services/notes.service';
-import { AuthService } from '../../core/services/auth.service';
+import { ThemeService } from '../../core/services/theme.service';
 import { I18nService } from '../../core/services/i18n.service';
+import { AiDocumentService } from '../../core/services/ai-document.service';
 import { DocumentReferenceService } from '../../core/services/document-reference.service';
-import { NoteSummary } from '../../core/models/note.model';
+import { DialogService } from '../../core/services/dialog.service';
+import { Block } from '../../core/models/block.model';
+import { layoutDocument } from '../../editor/pure-doc-editor/engine/document-layout';
+import type { LayoutBlock } from '../../editor/pure-doc-editor/engine/document-layout';
 
-describe('rich text tables', () => {
-  let component: TextBlockComponent;
-  const save = vi.fn();
-  const reading = signal(false);
+describe('TextBlockComponent (Word Canvas Embedded)', () => {
+  function setup(blockContent: Record<string, any>, isReadingMode = false) {
+    const updateBlockContent = vi.fn();
+    const readingSig = signal(isReadingMode);
+    const notesServiceStub = {
+      isReadingMode: readingSig,
+      currentNote: signal({ _id: 'note-1', title: 'Test' }),
+      updateBlockContent,
+      updateDocData: vi.fn(),
+    };
 
-  beforeEach(() => {
-    save.mockReset(); reading.set(false);
-    TestBed.configureTestingModule({ providers: [
-      { provide: NotesService, useValue: { updateBlockContent: save, isReadingMode: reading, currentNote: () => ({ _id: 'source' }) } },
-      { provide: AuthService, useValue: { currentUser: () => null } },
-      { provide: I18nService, useValue: { currentLang: () => 'es' } },
-    ] });
-    component = TestBed.runInInjectionContext(() => new TextBlockComponent());
-    component.block = { id: 'text', type: 'text', order: 0, content: { html: '<p>Before</p>' } };
-    const surface = document.createElement('div'); document.body.append(surface);
-    component.editorElement = new ElementRef(surface);
-  });
-
-  afterEach(() => {
-    component.ngOnDestroy();
-    document.body.replaceChildren();
-    vi.useRealTimers();
-  });
-
-  function start(html?: string): void {
-    if (html) component.block.content['html'] = html;
-    component.ngOnInit();
-  }
-
-  function paste(text: string, html = ''): void {
-    const event = new Event('paste', { bubbles: true, cancelable: true });
-    Object.defineProperty(event, 'clipboardData', { value: { getData: (type: string) => type === 'text/html' ? html : type === 'text/plain' ? text : '' } });
-    component.editor!.view.dom.dispatchEvent(event);
-    expect(event.defaultPrevented).toBe(true);
-  }
-
-  function selectCell(index = 0): void {
-    const positions: number[] = [];
-    component.editor!.state.doc.descendants((node, pos) => {
-      if (node.type.name === 'table_cell' || node.type.name === 'table_header') positions.push(pos);
+    TestBed.configureTestingModule({
+      imports: [TextBlockComponent],
+      providers: [
+        { provide: NotesService, useValue: notesServiceStub },
+        { provide: ThemeService, useValue: { isDark: signal(false), setDark: vi.fn() } },
+        { provide: I18nService, useValue: { currentLang: signal<'es' | 'en'>('es'), t: (k: string) => k } },
+        { provide: AiDocumentService, useValue: { register: vi.fn(() => () => {}) } },
+        { provide: DocumentReferenceService, useValue: { pickDocument: vi.fn() } },
+        { provide: DialogService, useValue: { confirm: vi.fn(), prompt: vi.fn(), alert: vi.fn() } },
+      ],
     });
-    component.editor!.commands.setTextSelection(positions[index] + 2);
+
+    const fixture = TestBed.createComponent(TextBlockComponent);
+    const block: Block = {
+      id: 'block-text-1',
+      type: 'text',
+      content: blockContent,
+      order: 0,
+    };
+    fixture.componentInstance.block = block;
+    fixture.detectChanges();
+
+    return { fixture, component: fixture.componentInstance, readingSig, updateBlockContent };
   }
 
-  it('previews the latest edit without replacing the editor, selection or undo history', () => {
-    vi.useFakeTimers(); start();
-    const editor = component.editor!;
-    editor.commands.setTextSelection(7); editor.commands.insertContent(' latest');
-    const html = editor.getHTML(), selection = editor.state.selection.toJSON();
-    component.setPreview(true);
-    expect(component.editor).toBe(editor); expect(component.isPreview()).toBe(true); expect(editor.isEditable).toBe(false);
-    expect(editor.getHTML()).toBe(html);
-    expect(save).toHaveBeenLastCalledWith('text',expect.objectContaining({format:'richtext',html}),'source');
-    const calls = save.mock.calls.length; vi.advanceTimersByTime(700); expect(save).toHaveBeenCalledTimes(calls);
-    component.setPreview(false);
-    expect(editor.isEditable).toBe(true); expect(editor.state.selection.toJSON()).toEqual(selection);
-    expect(editor.commands.undo()).toBe(true); expect(editor.getHTML()).not.toBe(html);
+  it('mounts embedded PureDocEditorComponent without duplicate ribbon and with compact initial height', () => {
+    const { fixture, component } = setup({ html: '<p>Hola Word Canvas</p>' });
+    const el: HTMLElement = fixture.nativeElement;
+
+    expect(component.wordEditor).toBeTruthy();
+    expect(component.wordEditor?.embeddedMode).toBe(true);
+    expect(component.wordEditor?.hideRibbon).toBe(true);
+    expect(component.wordEditor?.sheetHeightPx()).toBe(110);
+    expect(el.querySelector('app-word-ribbon')).toBeNull();
+    expect(el.querySelector('app-pure-doc-editor')).toBeTruthy();
   });
 
-  it('keeps Markdown documents readable and saves subsequent edits as canonical rich text', () => {
-    vi.useFakeTimers();
-    component.block.content = {format:'markdown',markdown:'## Actual\n\n[Link](/?document=target)\n\n| A | B |\n| --- | --- |\n| 1 | 2 |',html:'<p>stale</p>'};
-    start();
-    expect(component.editor!.getHTML()).toContain('<h2>Actual</h2>');
-    expect(component.editor!.view.dom.querySelectorAll('th')).toHaveLength(2);
-    expect(component.editor!.view.dom.querySelector('a')!.getAttribute('href')).toBe('/?document=target');
-    component.setPreview(true); component.setPreview(false);
-    expect(save).not.toHaveBeenCalled();
-    component.editor!.commands.insertContent('Updated'); vi.advanceTimersByTime(500);
-    expect(save).toHaveBeenLastCalledWith('text',expect.objectContaining({format:'richtext',html:expect.stringContaining('Updated')}),'source');
+  it('converts legacy markdown blocks into HTML and retains richtext/docData content', () => {
+    const { component } = setup({
+      format: 'markdown',
+      markdown: '## Titulo\n\nParrafo inicial',
+      html: '<p>stale</p>',
+    });
+    expect(component.externalContent()['html']).toContain('<h2>Titulo</h2>');
+    expect(component.externalContent()['html']).toContain('Parrafo inicial');
   });
 
-  it('retains the latest HTML for rich-text documents even if old Markdown remains', () => {
-    component.block.content = {format:'richtext',markdown:'old',html:'<p>Newest</p>'}; start();
-    expect(component.editor!.getText()).toBe('Newest');
-    component.setPreview(true); component.setPreview(false); expect(save).not.toHaveBeenCalled();
-  });
+  it('forbids editing in reading mode and emits focus notifications on interaction', () => {
+    const { component, fixture } = setup({ html: '<p>Solo lectura</p>' }, true);
+    expect(component.wordEditor?.isReadMode()).toBe(true);
 
-  it('preserves merged cells in preview and blocks table editing until returning to edit', () => {
-    start('<table><tr><th colspan="2">Merged</th></tr><tr><td>A</td><td>B</td></tr></table>');
-    selectCell(); const html = component.editor!.getHTML(); component.setPreview(true);
-    component.tableAction('deleteTable'); component.insertTable();
-    expect(component.editor!.getHTML()).toBe(html); expect(component.editor!.view.dom.querySelector('[colspan="2"]')).toBeTruthy();
-    component.setPreview(false); component.tableAction('deleteTable');
-    expect(component.editor!.view.dom.querySelector('table')).toBeNull();
-  });
+    const focused: string[] = [];
+    component.blockFocused.subscribe((id) => focused.push(id));
+    component.onEditorFocused();
+    expect(focused).toEqual(['block-text-1']);
 
-  it('cannot enable editing from document reading mode', () => {
-    reading.set(true); start(); component.setPreview(false); component.setPreview(true);
-    expect(component.editor!.isEditable).toBe(false); expect(component.isPreview()).toBe(false); expect(save).not.toHaveBeenCalled();
-  });
-
-  it('shows rich editing controls and a rendered preview with no Vim or source editor', () => {
-    const fixture = TestBed.createComponent(TextBlockComponent);
-    fixture.componentRef.setInput('block', {id:'ui',type:'text',order:0,content:{html:'<h2>Heading</h2><p><strong>Content</strong></p>'}});
+    component.onWordContentChange({
+      format: 'word-canvas',
+      html: '<p>Actualizado</p>',
+      docData: { v: 3, pages: [{ id: 'p1', html: '<p>Actualizado</p>' }] },
+    });
     fixture.detectChanges();
-    try {
-      const root = fixture.nativeElement as HTMLElement;
-      const buttons = root.querySelectorAll<HTMLButtonElement>('.text-view-switch button');
-      expect(root.querySelector('.trilium-top-toolbar')).toBeTruthy();
-      expect(root.querySelector('textarea,.cm-editor')).toBeNull(); expect(root.textContent).not.toContain('Vim');
-      buttons[1].click(); fixture.detectChanges();
-      expect(root.querySelector('.trilium-top-toolbar')).toBeNull();
-      expect(root.querySelector('.ProseMirror')!.getAttribute('contenteditable')).toBe('false');
-      expect(root.querySelector('h2')!.textContent).toBe('Heading'); expect(root.querySelector('strong')!.textContent).toBe('Content');
-      buttons[0].click(); fixture.detectChanges();
-      expect(root.querySelector('.trilium-top-toolbar')).toBeTruthy();
-      expect(root.querySelector('.ProseMirror')!.getAttribute('contenteditable')).toBe('true');
-    } finally { fixture.destroy(); }
   });
 
-  it('restores saved HTML tables with headers, formatting and merged cells', () => {
-    start('<table><tr><th colspan="2">Header</th></tr><tr><td><strong>A</strong></td><td>B</td></tr></table>');
-    expect(component.editor!.getHTML()).toContain('colspan="2"');
-    expect(component.editor!.getHTML()).toContain('<strong>A</strong>');
-    expect(component.editor!.view.dom.querySelectorAll('th')).toHaveLength(1);
-    const saved = component.editor!.getHTML();
-    component.editor!.commands.setContent(saved);
-    const holder = document.createElement('div'); holder.innerHTML = saved;
-    expect(component.editor!.view.dom.querySelector('table')!.outerHTML).toBe(holder.querySelector('table')!.outerHTML);
+  it('forwards embedded saves via NotesService.updateBlockContent', () => {
+    const { component, updateBlockContent } = setup({ html: '<p>Base</p>' });
+    const payload = {
+      format: 'word-canvas',
+      html: '<p>Guardado</p>',
+      docData: { v: 3, pages: [{ id: 'p1', html: '<p>Guardado</p>' }] },
+    };
+    component.onWordContentChange(payload);
+    expect(updateBlockContent).toHaveBeenCalledWith('block-text-1', payload, 'note-1');
   });
 
-  it('pastes HTML tables through the actual ProseMirror clipboard pipeline', () => {
-    start();
-    component.editor!.commands.setTextSelection(7);
-    paste('Name\tAmount\nAna\t10', '<table><tr><th>Name</th><th>Amount</th></tr><tr><td>Ana</td><td>10</td></tr></table>');
-    expect(component.editor!.view.dom.querySelectorAll('table')).toHaveLength(1);
-    expect(component.editor!.view.dom.querySelectorAll('th')).toHaveLength(2);
-    expect(component.editor!.getText()).toContain('Before');
-    expect(component.editor!.getText()).toContain('Ana');
-  });
-
-  it.each(['Name\tAmount\nAna\t10', '| Name | Amount |\n| --- | --- |\n| Ana | 10 |'])('pastes textual tables as editable cells: %s', (text) => {
-    start(); paste(text);
-    expect(component.editor!.view.dom.querySelectorAll('table')).toHaveLength(1);
-    expect(component.editor!.view.dom.querySelectorAll('td,th')).toHaveLength(4);
-  });
-
-  it('fills existing cells when pasting a spreadsheet grid rather than nesting another table', () => {
-    start('<table><tr><td>A</td><td>B</td></tr><tr><td>C</td><td>D</td></tr></table>');
-    selectCell(); paste('1\t2\n3\t4');
-    expect(component.editor!.view.dom.querySelectorAll('table')).toHaveLength(1);
-    expect(Array.from(component.editor!.view.dom.querySelectorAll('td')).map((cell) => cell.textContent)).toEqual(['1', '2', '3', '4']);
-  });
-
-  it('fills existing cells when an HTML table is pasted into the current cell', () => {
-    start('<table><tr><td>A</td><td>B</td></tr><tr><td>C</td><td>D</td></tr></table>');
-    selectCell(); paste('1\t2', '<table><tr><td>1</td><td>2</td></tr></table>');
-    expect(component.editor!.view.dom.querySelectorAll('table')).toHaveLength(1);
-    expect(Array.from(component.editor!.view.dom.querySelectorAll('td')).map((cell) => cell.textContent)).toEqual(['1', '2', 'C', 'D']);
-  });
-
-  it('keeps spreadsheet-looking text as code when the selection is in a code block', () => {
-    start('<pre><code>Example</code></pre>');
-    component.editor!.commands.setTextSelection(8);
-    paste('1\t2\n3\t4');
-    expect(component.editor!.view.dom.querySelector('table')).toBeNull();
-    expect(component.editor!.getText()).toContain('1\t2\n3\t4');
-  });
-
-  it('edits table structure, supports cell merge/split and restores changes with undo', () => {
-    start(); component.insertTable(); selectCell();
-    component.tableAction('addRow'); component.tableAction('addColumn');
-    expect(component.editor!.view.dom.querySelectorAll('tr')).toHaveLength(4);
-    expect(component.editor!.view.dom.querySelector('tr')!.children).toHaveLength(4);
-    component.tableAction('deleteRow'); component.tableAction('deleteColumn');
-    expect(component.editor!.view.dom.querySelectorAll('tr')).toHaveLength(3);
-    const cells: number[] = [];
-    component.editor!.state.doc.descendants((node, pos) => { if (node.type.name === 'table_cell') cells.push(pos); });
-    component.editor!.view.dispatch(component.editor!.state.tr.setSelection(CellSelection.create(component.editor!.state.doc, cells[0], cells[1])));
-    component.tableAction('mergeCells');
-    expect(component.editor!.view.dom.querySelector('[colspan="2"]')).not.toBeNull();
-    component.tableAction('splitCell');
-    expect(component.editor!.view.dom.querySelector('[colspan="2"]')).toBeNull();
-    component.tableAction('deleteTable');
-    expect(component.editor!.view.dom.querySelector('table')).toBeNull();
-    component.editor!.commands.undo();
-    expect(component.editor!.view.dom.querySelector('table')).not.toBeNull();
-  });
-
-  it('Tab moves across cells, adds a final row and Shift+Tab moves back', () => {
-    start('<table><tr><td>A</td><td>B</td></tr></table>');
-    selectCell();
-    component.editor!.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
-    expect(component.editor!.state.selection.$from.parent.textContent).toBe('B');
-    component.editor!.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
-    expect(component.editor!.view.dom.querySelectorAll('tr')).toHaveLength(2);
-    component.editor!.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
-    expect(component.editor!.state.selection.$from.parent.textContent).toBe('B');
-  });
-
-  it('persists table HTML using the existing block save and keeps it after reopening', () => {
-    vi.useFakeTimers(); start(); paste('1\t2');
-    vi.advanceTimersByTime(500);
-    expect(save).toHaveBeenCalledWith('text', expect.objectContaining({ html: expect.stringContaining('<table>') }), 'source');
-    const stored = save.mock.calls.at(-1)![1].html;
-    component.editor!.commands.setContent(stored);
-    expect(component.editor!.view.dom.querySelectorAll('td')).toHaveLength(2);
-  });
-
-  it('flushes a pending table edit once when the text block is destroyed before the debounce', () => {
-    vi.useFakeTimers(); start(); paste('1\t2');
-    expect(save).not.toHaveBeenCalled();
-    component.ngOnDestroy();
-    expect(save).toHaveBeenCalledOnce();
-    expect(save).toHaveBeenCalledWith('text', expect.objectContaining({ html: expect.stringContaining('<table>') }), 'source');
-    vi.advanceTimersByTime(1000);
-    expect(save).toHaveBeenCalledOnce();
-  });
-
-  it('renders tables in reading mode and disables table mutations', () => {
-    reading.set(true);
-    start('<table><tr><td>A</td><td>B</td></tr></table>');
-    expect(component.editor!.isEditable).toBe(false);
-    const before = component.editor!.getHTML();
-    component.insertTable(); component.tableAction('deleteTable');
-    expect(component.editor!.getHTML()).toBe(before);
-  });
-
-  it('inserts a persistent internal link and leaves subsequent typing outside the link', () => {
-    start(); component.editor!.commands.setTextSelection(7);
-    component.insertDocumentReference();
-    TestBed.inject(DocumentReferenceService).choose({ _id: 'target', title: 'Related document' } as NoteSummary);
-    const anchor = component.editor!.view.dom.querySelector('a')!;
-    expect(anchor?.getAttribute('href')).toBe('/?document=target');
-    expect(anchor?.textContent).toBe('Related document');
-    component.editor!.commands.insertContent(' following text');
-    expect(component.editor!.view.dom.querySelector('a')!.textContent).toBe('Related document');
-    const saved = component.editor!.getHTML(); component.editor!.commands.setContent(saved);
-    expect(component.editor!.view.dom.querySelector('a')!.getAttribute('href')).toBe('/?document=target');
-  });
-
-  it('applies a reference to selected text without replacing its label', () => {
-    start('<p>Custom label</p>'); component.editor!.commands.setTextSelection({ from: 1, to: 13 });
-    component.insertDocumentReference();
-    TestBed.inject(DocumentReferenceService).choose({ _id: 'target', title: 'Other title' } as NoteSummary);
-    expect(component.editor!.view.dom.querySelector('a')!.textContent).toBe('Custom label');
-  });
-
-  it('prevents the Tiptap link plugin from opening an internal reference in another window', () => {
-    start('<p><a href="/?document=target">Reference</a> <a href="https://example.test/">External</a></p>');
-    const openWindow = vi.spyOn(window, 'open').mockImplementation(() => null);
-    try {
-      const links = component.editor!.view.dom.querySelectorAll('a');
-      const click = (target: Element) => {
-        const event = new MouseEvent('click', { button: 0 }); Object.defineProperty(event, 'target', { value: target });
-        return component.editor!.view.someProp('handleClick', (handler) => handler(component.editor!.view, 2, event));
-      };
-      expect(click(links[0])).toBe(true); expect(openWindow).not.toHaveBeenCalled();
-      expect(click(links[1])).toBe(true); expect(openWindow).toHaveBeenCalledOnce();
-    } finally { openWindow.mockRestore(); }
+  it('renders unpaginated continuous infinite height without splitting long content into extra pages', () => {
+    const paragraphs: LayoutBlock[] = Array.from({ length: 18 }, (_, i) => ({
+      kind: 'paragraph',
+      id: `p-${i}`,
+      lineHeight: 20,
+      runs: [{ nodeId: `t-${i}`, text: `Linea continua ${i + 1}`, font: '14px sans-serif', color: '#111' }],
+    }));
+    const pages = layoutDocument(
+      paragraphs,
+      { width: 700, height: 110, top: 12, right: 16, bottom: 14, left: 16 },
+      (text) => ({ width: text.length * 7, ascent: 11, descent: 3 }),
+      1,
+      { continuous: true, allowOversized: true },
+    );
+    expect(pages).toHaveLength(1);
+    expect(pages[0].height).toBeGreaterThan(350);
   });
 });

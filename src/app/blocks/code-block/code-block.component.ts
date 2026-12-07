@@ -12,6 +12,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { WeaveCodeEditorComponent, CursorPosition } from '../../shared/code-editor/weave-code-editor.component';
+import { BlockVerticalResizeComponent } from '../../shared/components/block-vertical-resize/block-vertical-resize.component';
 import { Block } from '../../core/models/block.model';
 import { NotesService } from '../../core/services/notes.service';
 import { I18nService } from '../../core/services/i18n.service';
@@ -29,7 +30,7 @@ import {
 @Component({
   selector: 'app-code-block',
   standalone: true,
-  imports: [CommonModule, FormsModule, WeaveCodeEditorComponent, IconComponent],
+  imports: [CommonModule, FormsModule, WeaveCodeEditorComponent, IconComponent, BlockVerticalResizeComponent],
   templateUrl: './code-block.component.html',
   styleUrls: ['./code-block.component.css'],
 })
@@ -48,12 +49,15 @@ export class CodeBlockComponent implements OnInit, OnDestroy {
   readonly executionResult = signal<CodeExecutionResult | null>(null);
   readonly canRun = computed(() => isExecutableLanguage(this.currentLanguage()));
 
+  readonly customHeightPx = signal<number | null>(null);
   private readonly codeRunner = inject(CodeRunnerService, { optional: true });
 
-  readonly editorHeight = computed(() => {
+  readonly autoHeightPx = computed(() => {
     const lineCount = Math.max(1, this.codeValue().split('\n').length);
     return Math.max(80, Math.min(600, lineCount * 19 + 22));
   });
+
+  readonly editorHeight = computed(() => this.customHeightPx() ?? this.autoHeightPx());
 
   private syncTimeout?: ReturnType<typeof setTimeout>;
   private aiOwner?: string;
@@ -75,6 +79,10 @@ export class CodeBlockComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.aiOwner = this.notesService.currentNote()?._id;
     this.currentLanguage.set(this.block.content?.['language'] || 'python');
+    const savedH = this.block.content?.['heightPx'];
+    if (typeof savedH === 'number' && Number.isFinite(savedH)) {
+      this.customHeightPx.set(Math.max(80, Math.min(1000, Math.round(savedH))));
+    }
     const initialCode =
       this.block.content?.['code'] ||
       'def attention(query, key, value):\n    scores = query @ key.transpose(-2, -1)\n    weights = scores.softmax(dim=-1)\n    return weights @ value';
@@ -90,11 +98,31 @@ export class CodeBlockComponent implements OnInit, OnDestroy {
     this.codeValue.set(code);
     clearTimeout(this.syncTimeout);
     this.syncTimeout = setTimeout(() => {
+      const h = this.customHeightPx();
       this.notesService.updateBlockContent(this.block.id, {
         code,
         language: this.currentLanguage(),
+        ...(h !== null ? { heightPx: h } : {}),
       });
     }, 500);
+  }
+
+  onHeightCommit(nextHeight: number): void {
+    this.customHeightPx.set(nextHeight);
+    this.notesService.updateBlockContent(this.block.id, {
+      code: this.codeValue(),
+      language: this.currentLanguage(),
+      heightPx: nextHeight,
+    });
+  }
+
+  onHeightReset(): void {
+    this.customHeightPx.set(null);
+    this.notesService.updateBlockContent(this.block.id, {
+      code: this.codeValue(),
+      language: this.currentLanguage(),
+      heightPx: undefined,
+    });
   }
 
   onCursorChange(pos: CursorPosition): void {
@@ -104,9 +132,11 @@ export class CodeBlockComponent implements OnInit, OnDestroy {
 
   onLanguageChange(lang: string): void {
     this.currentLanguage.set(lang);
+    const h = this.customHeightPx();
     this.notesService.updateBlockContent(this.block.id, {
       code: this.codeValue(),
       language: lang,
+      ...(h !== null ? { heightPx: h } : {}),
     });
   }
 

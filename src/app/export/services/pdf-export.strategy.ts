@@ -1,6 +1,7 @@
 import { renderFormula } from '../../shared/latex/render-formula';
 import { Injectable, inject } from '@angular/core';
 import { DialogService } from '../../core/services/dialog.service';
+import { NotesService } from '../../core/services/notes.service';
 import { NativePdfDocument } from '../../shared/pdf/native-pdf-writer';
 import { createNativeHtmlRasterizer } from '../../shared/pdf/native-html-rasterizer';
 import { Note } from '../../core/models/note.model';
@@ -13,6 +14,7 @@ import { isLatexDocument, normalizeLatexAlignment, normalizeLatexFontSize } from
 })
 export class PdfExportStrategy implements ExportStrategy {
   private readonly dialogs = inject(DialogService);
+  private readonly notesService = inject(NotesService, { optional: true });
   readonly format = 'pdf';
   readonly label = 'Documento PDF';
   readonly description = 'Exportación de alta fidelidad con fórmulas KaTeX, código y tablas maquetadas.';
@@ -22,13 +24,36 @@ export class PdfExportStrategy implements ExportStrategy {
 
   async export(note: Note, options: ExportOptions = {}): Promise<void> {
     const filename = options.filename || this.sanitizeFilename(note.title || 'documento');
+    const previousWidthMode = this.notesService?.documentWidthMode();
+    const switchedToNotebook = previousWidthMode === 'full';
 
-    if (options.method === 'print') {
-      await this.printViaBrowser(note, options);
-      return;
+    if (switchedToNotebook) {
+      this.notesService!.documentWidthMode.set('notebook');
+      await this.waitForNotebookReflow();
     }
 
-    await this.generateDirectPdfDownload(note, filename, options);
+    try {
+      const effectiveNote = switchedToNotebook ? (this.notesService?.currentNote() ?? note) : note;
+      if (options.method === 'print') {
+        await this.printViaBrowser(effectiveNote, options);
+        return;
+      }
+
+      await this.generateDirectPdfDownload(effectiveNote, filename, options);
+    } finally {
+      if (switchedToNotebook && this.notesService?.documentWidthMode() === 'notebook') {
+        this.notesService.documentWidthMode.set('full');
+      }
+    }
+  }
+
+  private async waitForNotebookReflow(): Promise<void> {
+    if (typeof requestAnimationFrame === 'function') {
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      );
+    }
+    await new Promise<void>((resolve) => setTimeout(resolve, 60));
   }
 
   /**
@@ -229,6 +254,10 @@ export class PdfExportStrategy implements ExportStrategy {
               font-size: 14px;
               margin: 0;
               padding: 0;
+            }
+            .weave-pdf-document {
+              max-width: 794px;
+              margin: 0 auto;
             }
             @media print {
               @page {
@@ -434,7 +463,11 @@ export class PdfExportStrategy implements ExportStrategy {
     const content = block.content || {};
     switch (block.type) {
       case 'text': {
-        const textContent = content['html'] || '<p></p>';
+        const docPages = (content['docData'] as { pages?: { html?: string }[] } | undefined)?.pages;
+        const textContent = content['html']
+          || (Array.isArray(docPages) && docPages.length
+            ? docPages.map((p) => p.html || '').join('\n')
+            : '<p></p>');
         const blockStyles = content['blockStyles'];
         const blockClass = `pdf-text-${block.id}`;
 
@@ -1236,7 +1269,8 @@ export class PdfExportStrategy implements ExportStrategy {
 
     if (docType === 'canvas') {
       const mountedCanvas = typeof document !== 'undefined'
-        ? (document.querySelector('.pure-canvas-workspace canvas') as HTMLCanvasElement | null)
+        ? ((document.querySelector('.weave-canvas-surface') ||
+            document.querySelector('.pure-canvas-workspace canvas')) as HTMLCanvasElement | null)
         : null;
       if (mountedCanvas && mountedCanvas.width > 0 && mountedCanvas.height > 0) {
         try {
@@ -1260,7 +1294,9 @@ export class PdfExportStrategy implements ExportStrategy {
 
     if (docType === 'doc') {
       let htmlContent = '';
-      if (docData.type === 'doc' && Array.isArray(docData.content)) {
+      if (Array.isArray(docData.pages) && docData.pages.length > 0) {
+        htmlContent = docData.pages.map((p: { html?: string }) => p.html || '').join('\n');
+      } else if (docData.type === 'doc' && Array.isArray(docData.content)) {
         htmlContent = this.proseMirrorToHtml(docData.content);
       } else if (docData.body?.dataStream) {
         const text = String(docData.body.dataStream).replace(/\r\n/g, '\n');
