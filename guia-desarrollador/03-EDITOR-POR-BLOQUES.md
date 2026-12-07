@@ -8,12 +8,12 @@ orquesta selección, reordenamiento, inserción y renderizado. Su plantilla deci
 
 | Tipo | Implementación | Capacidad |
 | --- | --- | --- |
-| `text` | `blocks/text-block` | Tiptap, listas, tablas y texto enriquecido. |
+| `text` | `blocks/text-block` | Word Canvas incrustado (`PureDocEditorComponent` continuo/infinito) con cinta Word nativa y compatibilidad HTML/Markdown. |
 | `image` | `blocks/image-block` | Subida, cámara y pie de imagen. |
 | `file` | `blocks/file-block` | Adjuntos y previsualización de PDF. |
-| `canvas` | `blocks/canvas-block` | Lienzo HTML5 Canvas 2D nativo (`WeaveCanvasComponent`). |
-| `sheet` | `blocks/sheet-block` | Cuadrícula Angular y evaluador compartido con el editor de hojas. |
-| `code` | `blocks/code-block` | Editor nativo propio (`WeaveCodeEditorComponent`) y selección de lenguaje. |
+| `canvas` | `blocks/canvas-block` | Lienzo HTML5 Canvas 2D nativo (`WeaveCanvasComponent`) redimensionable en vertical (`heightPx`). |
+| `sheet` | `blocks/sheet-block` | Hoja de cálculo Excel completa (`PureSheetEditorComponent` incrustado) con cinta Excel nativa y altura ajustable (`heightPx`). |
+| `code` | `blocks/code-block` | Editor nativo propio (`WeaveCodeEditorComponent`), ejecución en workers, lenguaje y altura ajustable (`heightPx`). |
 | `latex` | `blocks/latex-block` | Edición y renderizado KaTeX. |
 | `mermaid` | `blocks/mermaid-block` | Diagramas declarativos con motor SVG nativo (árboles, flujos, mindmap y secuencias). |
 
@@ -22,9 +22,7 @@ El disparador se activa cuando existe ese bloque en la plantilla; no descarga to
 al abrir una nota solo de texto. Los estados de carga/error usan
 [LazyLoadStateComponent](../src/app/shared/components/lazy-load-state/lazy-load-state.component.ts).
 
-El bloque de hoja usa `SheetGrid` y el evaluador de `pure-sheet-editor`; su interfaz reducida
-no incluye todos los controles del libro completo. Ver [Hojas de cálculo](18-HOJAS-DE-CALCULO.md)
-para la arquitectura del editor y las diferencias de alcance.
+Los documentos híbridos por bloques ofrecen además modo **Cuaderno** / **Pantalla** (`NotesService.documentWidthMode`), buscador/reemplazo transversal (`Ctrl+F` / `Ctrl+H`), apertura en modo edición por defecto (`isReadingMode = false`) y manija vertical compartida (`BlockVerticalResizeComponent`). Ver detalle completo en [23 — Editor híbrido y usabilidad](23-EDITOR-HIBRIDO-Y-USABILIDAD.md).
 
 ## Inserción y orden
 

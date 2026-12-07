@@ -31,6 +31,7 @@ abrir el documento o bloque que los necesita. Las credenciales de proveedores de
 | [17 — Editor Pure Doc (Word Studio)](17-PURE-DOC-EDITOR.md) | Arquitectura de componentes Word, pestañas Home e Insertar, SmartArt, Formas, Iconos SVG y selección. |
 | [18 — Hojas de cálculo](18-HOJAS-DE-CALCULO.md) | Modelo Angular, gráficos y colores, dibujo flotante, portapapeles, referencias entre hojas y rastreo. |
 | [22 — Funcionalidades Fases 1 a 4](22-FUNCIONALIDADES-FASES-1-A-4.md) | Paleta Ctrl+K, versiones, grafo, embeds, slides, RAG/diff/canvas IA, bibliografía, LaTeX multi-archivo, ejecución de código y colaboración. |
+| [23 — Editor híbrido y usabilidad](23-EDITOR-HIBRIDO-Y-USABILIDAD.md) | Word Canvas continuo y Excel en bloques con cintas nativas, modo Cuaderno/Pantalla, PDF automático, redimensionado vertical, traducciones y búsqueda optimizada. |
 
 ## Inicio rápido
 
