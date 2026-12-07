@@ -21,11 +21,11 @@
       @if (canRun()) {
         <button type="button" class="run-btn" [disabled]="isRunning()" (click)="runCode()">
           <app-icon [name]="isRunning() ? 'refresh' : 'arrow-right'" [size]="11"></app-icon>
-          <span>{{ isRunning() ? 'Ejecutando…' : 'Ejecutar' }}</span>
+          <span>{{ isRunning() ? i18n.t('block.action.running') : i18n.t('block.action.run') }}</span>
         </button>
       }
       @if (executionResult()) {
-        <button type="button" class="copy-btn" (click)="clearOutput()">Limpiar</button>
+        <button type="button" class="copy-btn" (click)="clearOutput()">{{ i18n.t('block.code.clear') }}</button>
       }
       <button type="button" class="copy-btn" (click)="copyCode()">
         {{ isCopied() ? i18n.t('block.code.copied') : i18n.t('block.code.copy') }}
@@ -48,8 +48,20 @@
       ariaLabel="Editor de bloque de código"
       (valueChange)="onCodeChange($event)"
       (cursorChange)="onCursorChange($event)"
+      (submitEditor)="runCode()"
     ></app-weave-code-editor>
   </div>
+
+  <app-block-vertical-resize
+    [height]="editorHeight()"
+    [minHeight]="80"
+    [maxHeight]="1000"
+    [defaultHeight]="autoHeightPx()"
+    [readOnly]="notesService.isReadingMode()"
+    (heightChange)="customHeightPx.set($event)"
+    (heightCommit)="onHeightCommit($event)"
+    (resetRequested)="onHeightReset()"
+  />
 
   <!-- Barra inferior de estado -->
   @if (!notesService.isReadingMode()) {
@@ -62,7 +74,7 @@
   @if (executionResult(); as out) {
     <div class="code-output-panel" aria-live="polite">
       <div class="code-output-header">
-        <span>Salida</span>
+        <span>{{ i18n.t('block.code.output') }}</span>
         <span>{{ out.durationMs }} ms</span>
       </div>
       @if (out.stdout) {
@@ -75,7 +87,7 @@
         <pre class="code-stderr">{{ out.stderr }}</pre>
       }
       @if (!out.stdout && !out.stderr && (out.returnValue === undefined || out.returnValue === '')) {
-        <div class="code-output-empty">(Sin salida en consola)</div>
+        <div class="code-output-empty">{{ i18n.t('block.code.empty_output') }}</div>
       }
     </div>
   }

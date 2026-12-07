@@ -11,6 +11,7 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "vendor:codemirror": "node scripts/vendor-codemirror.mjs",
+    "vendor:pyodide": "node scripts/vendor-pyodide.mjs",
     "test:sheets": "ng test --watch=false --runner-config=vitest-spreadsheet.config.mts --include=\"**/pure-sheet-editor/**/*.spec.ts\""
   },
   "private": true,
