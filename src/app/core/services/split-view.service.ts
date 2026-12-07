@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import type { Note } from '../models/note.model';
 import { NotesService } from './notes.service';
@@ -15,6 +15,11 @@ export class SplitViewService {
   readonly isLoading = signal<boolean>(false);
   readonly loadError = signal<string>('');
   readonly splitPercent = signal<number>(50);
+  readonly liveSecondaryNote = computed<Note | null>(() => {
+    const loaded = this.secondaryNote();
+    if (!loaded?._id) return loaded;
+    return this.notesService.getLiveNote(loaded._id) ?? loaded;
+  });
 
   async openInSplit(noteId: string): Promise<void> {
     this.isOpen.set(true);

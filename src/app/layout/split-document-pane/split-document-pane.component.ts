@@ -1,121 +1,223 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  HostListener,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import DOMPurify from 'dompurify';
 import { SplitViewService } from '../../core/services/split-view.service';
 import { NotesService } from '../../core/services/notes.service';
+import { SpacesService } from '../../core/services/spaces.service';
 import { I18nService } from '../../core/services/i18n.service';
-import { IconComponent } from '../../shared/components/icon/icon.component';
-import { Note } from '../../core/models/note.model';
+import { IconComponent, IconName } from '../../shared/components/icon/icon.component';
+import { LazyLoadStateComponent } from '../../shared/components/lazy-load-state/lazy-load-state.component';
+import { PureDocEditorComponent } from '../../editor/pure-doc-editor/pure-doc-editor.component';
+import { PureSheetEditorComponent } from '../../editor/pure-sheet-editor/pure-sheet-editor.component';
+import { PureCanvasEditorComponent } from '../../editor/pure-canvas-editor/pure-canvas-editor.component';
+import { PureSlideEditorComponent } from '../../editor/pure-slide-editor/pure-slide-editor.component';
+import { PureLatexEditorComponent } from '../../editor/pure-latex-editor/pure-latex-editor.component';
+import { DocumentEditorComponent } from '../../editor/document-editor/document-editor.component';
+import { buildSpaceTree } from '../sidebar/space-tree';
+import type { NoteSummary } from '../../core/models/note.model';
+import type { Space } from '../../core/models/space.model';
 
+export interface SplitDirectoryEntry {
+  key: string;
+  name: string;
+  level: number;
+  notes: NoteSummary[];
+}
+
+/**
+ * Panel secundario de Vista Dividida (Split View).
+ * Muestra el editor completo real correspondiente al docType del documento secundario
+ * y permite navegar todos los directorios mostrando la lista de archivos al posar
+ * el cursor o enfocar cada directorio.
+ */
 @Component({
   selector: 'app-split-document-pane',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    CommonModule,
+    FormsModule,
+    IconComponent,
+    LazyLoadStateComponent,
+    PureDocEditorComponent,
+    PureSheetEditorComponent,
+    PureCanvasEditorComponent,
+    PureSlideEditorComponent,
+    PureLatexEditorComponent,
+    DocumentEditorComponent,
+  ],
   templateUrl: './split-document-pane.component.html',
   styleUrl: './split-document-pane.component.css',
 })
-export class SplitDocumentPaneComponent {
+export class SplitDocumentPaneComponent implements OnInit {
   readonly splitView = inject(SplitViewService);
   readonly notesService = inject(NotesService);
+  private readonly spacesService = inject(SpacesService, { optional: true });
   readonly i18n = inject(I18nService);
+  private readonly hostElement = inject<ElementRef<HTMLElement>>(ElementRef);
 
-  readonly activeSheetIndex = signal<number>(0);
+  readonly pickerOpen = signal<boolean>(false);
+  readonly hoveredDirectoryKey = signal<string | null>(null);
+  private readonly fetchedAllNotes = signal<NoteSummary[] | null>(null);
 
-  readonly selectableNotes = computed(() => {
+  readonly allAvailableNotes = computed<NoteSummary[]>(() => {
     const primaryId = this.notesService.currentNote()?._id;
-    return this.notesService.notesList().filter((n) => n._id !== primaryId);
+    const base = this.fetchedAllNotes() ?? this.notesService.notesList();
+    return base.filter((n) => n._id !== primaryId);
   });
 
-  readonly docPagesHtml = computed<string[]>(() => {
-    const note = this.splitView.secondaryNote();
-    if (!note || note.docType !== 'doc') return [];
-    const pages = note.docData?.pages;
-    if (Array.isArray(pages)) {
-      return pages.map((p: { html?: string }) =>
-        DOMPurify.sanitize(String(p?.html || '')),
-      );
+  readonly directoryEntries = computed<SplitDirectoryEntry[]>(() => {
+    const notes = this.allAvailableNotes();
+    const bySpace = new Map<string, NoteSummary[]>();
+    for (const note of notes) {
+      const spaceKey = (note.space || '').trim() || 'General';
+      const list = bySpace.get(spaceKey);
+      if (list) list.push(note);
+      else bySpace.set(spaceKey, [note]);
     }
-    return [];
+
+    const entries: SplitDirectoryEntry[] = [];
+    const seenKeys = new Set<string>();
+    const flatTree: Space[] = [];
+    const walk = (branch: Space[]) => {
+      for (const s of branch) {
+        flatTree.push(s);
+        if (s.children?.length) walk(s.children);
+      }
+    };
+    const rawSpaces = this.spacesService?.spacesList?.() ?? [];
+    walk(buildSpaceTree(rawSpaces));
+
+    for (const space of flatTree) {
+      const key = (space.path || space.name || '').trim();
+      if (!key || seenKeys.has(key)) continue;
+      seenKeys.add(key);
+      entries.push({
+        key,
+        name: space.name || key,
+        level: space.level ?? 0,
+        notes: bySpace.get(key) ?? [],
+      });
+    }
+
+    for (const [spaceKey, list] of bySpace.entries()) {
+      if (!seenKeys.has(spaceKey)) {
+        seenKeys.add(spaceKey);
+        entries.push({
+          key: spaceKey,
+          name: spaceKey,
+          level: 0,
+          notes: list,
+        });
+      }
+    }
+
+    return entries;
   });
 
-  readonly sheetRows = computed<{ sheets: Array<{ name: string; rows: string[][] }> }>(() => {
-    const note = this.splitView.secondaryNote();
-    if (!note || note.docType !== 'sheet') return { sheets: [] };
-    const rawSheets = note.docData?.sheets;
-    const list: Array<{ name: string; data?: Record<string, any>; cellData?: Record<string, any> }> =
-      Array.isArray(rawSheets)
-        ? rawSheets
-        : rawSheets && typeof rawSheets === 'object'
-        ? Object.values(rawSheets)
-        : [];
-
-    const sheets = list.map((sheet, idx) => {
-      const grid = sheet?.data ?? sheet?.cellData ?? {};
-      const rows: string[][] = [];
-      let maxRow = 0;
-      let maxCol = 0;
-      const entries: Array<{ r: number; c: number; val: string }> = [];
-      for (const [key, cell] of Object.entries(grid)) {
-        const match = /^([A-Z]+)(\d+)$/i.exec(key);
-        if (!match || !cell || typeof cell !== 'object') continue;
-        const c = this.colLettersToIndex(match[1].toUpperCase());
-        const r = Number(match[2]) - 1;
-        if (r < 0 || r >= 50 || c < 0 || c >= 16) continue;
-        const rec = cell as Record<string, unknown>;
-        const val = String(rec['raw'] ?? rec['v'] ?? rec['value'] ?? '');
-        if (!val) continue;
-        maxRow = Math.max(maxRow, r);
-        maxCol = Math.max(maxCol, c);
-        entries.push({ r, c, val });
-      }
-      if (entries.length > 0) {
-        for (let r = 0; r <= maxRow; r++) {
-          rows.push(new Array(maxCol + 1).fill(''));
-        }
-        for (const item of entries) {
-          rows[item.r][item.c] = item.val;
-        }
-      }
-      return { name: sheet?.name || `Hoja ${idx + 1}`, rows };
-    });
-    return { sheets };
+  readonly activeDirectoryNotes = computed<NoteSummary[]>(() => {
+    const key = this.hoveredDirectoryKey();
+    if (!key) return [];
+    return this.directoryEntries().find((d) => d.key === key)?.notes ?? [];
   });
+
+  readonly pickerTriggerLabel = computed<string>(() => {
+    const sec = this.splitView.liveSecondaryNote();
+    if (!sec) return this.i18n.t('split.choose_document');
+    return `${sec.title || 'Untitled'} · ${sec.space}`;
+  });
+
+  ngOnInit(): void {
+    this.loadCatalog();
+  }
+
+  togglePicker(): void {
+    const next = !this.pickerOpen();
+    this.pickerOpen.set(next);
+    if (next) {
+      this.loadCatalog();
+      this.hoveredDirectoryKey.set(null);
+    }
+  }
+
+  onDirectoryHover(dirKey: string): void {
+    this.hoveredDirectoryKey.set(dirKey);
+  }
 
   onSelectDocument(noteId: string): void {
     if (!noteId) return;
-    this.activeSheetIndex.set(0);
+    this.pickerOpen.set(false);
+    this.hoveredDirectoryKey.set(null);
     void this.splitView.openInSplit(noteId);
   }
 
-  sanitizeHtml(html: unknown): string {
-    return DOMPurify.sanitize(String(html || ''));
-  }
-
-  updateBlockText(note: Note, blockId: string, event: FocusEvent): void {
-    const html = (event.target as HTMLElement).innerHTML;
-    this.notesService.applyBackgroundPatch(note._id, (current) => ({
-      ...current,
-      blocks: current.blocks.map((b) =>
-        b.id === blockId ? { ...b, content: { ...b.content, html } } : b,
-      ),
-    }));
-    this.splitView.refreshSecondaryFromCache();
-  }
-
-  updateLatexSource(note: Note, source: string): void {
-    this.notesService.applyBackgroundPatch(note._id, (current) => ({
-      ...current,
-      docData: { version: 1, source },
-    }));
-    this.splitView.refreshSecondaryFromCache();
-  }
-
-  private colLettersToIndex(letters: string): number {
-    let col = 0;
-    for (let i = 0; i < letters.length; i++) {
-      col = col * 26 + (letters.charCodeAt(i) - 64);
+  getDocTypeIcon(docType?: string): IconName {
+    switch (docType) {
+      case 'latex':
+        return 'sigma';
+      case 'sheet':
+        return 'sheet';
+      case 'canvas':
+        return 'canvas';
+      case 'slide':
+        return 'presentation';
+      default:
+        return 'file-text';
     }
-    return col - 1;
+  }
+
+  getDocTypeLabel(docType?: string): string {
+    switch (docType) {
+      case 'doc':
+        return 'Word';
+      case 'sheet':
+        return 'Excel';
+      case 'canvas':
+        return 'Canvas';
+      case 'slide':
+        return 'Slides';
+      case 'latex':
+        return 'LaTeX';
+      default:
+        return 'Blocks';
+    }
+  }
+
+  @HostListener('document:pointerdown', ['$event'])
+  onDocumentPointerDown(event: PointerEvent): void {
+    if (!this.pickerOpen()) return;
+    const target = event.target as Node | null;
+    if (target && !this.hostElement.nativeElement.contains(target)) {
+      this.pickerOpen.set(false);
+    }
+  }
+
+  @HostListener('keydown.escape')
+  onEscape(): void {
+    if (this.pickerOpen()) {
+      this.pickerOpen.set(false);
+    }
+  }
+
+  private loadCatalog(): void {
+    const spacesSvc = this.spacesService;
+    if (spacesSvc && spacesSvc.spacesList().length === 0 && typeof spacesSvc.loadSpaces === 'function') {
+      spacesSvc.loadSpaces().subscribe({ error: () => {} });
+    }
+    if (typeof this.notesService.getAllNotesSummary === 'function') {
+      this.notesService.getAllNotesSummary().subscribe({
+        next: (rows) => this.fetchedAllNotes.set(rows),
+        error: () => {},
+      });
+    }
   }
 }
