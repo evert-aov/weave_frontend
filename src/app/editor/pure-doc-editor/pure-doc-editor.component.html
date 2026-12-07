@@ -1,6 +1,10 @@
 <div
-  class="relative h-full w-full overflow-hidden flex flex-col transition-colors"
-  [ngClass]="darkMode() ? 'bg-slate-900 text-slate-100' : 'bg-slate-100 text-slate-800'"
+  (focusin)="noteEmbeddedFocus()"
+  (pointerdown)="noteEmbeddedFocus()"
+  [class]="embeddedMode
+    ? 'word-embedded-root relative w-full flex flex-col transition-colors'
+    : 'relative h-full w-full overflow-hidden flex flex-col transition-colors'"
+  [ngClass]="embeddedMode ? 'bg-transparent' : (darkMode() ? 'bg-slate-900 text-slate-100' : 'bg-slate-100 text-slate-800')"
 >
   <input
     #fileInput
@@ -18,7 +22,7 @@
   />
 
   <!-- Floating Exit Button when in Focus Mode or Read Mode -->
-  @if (focusMode() || isReadMode()) {
+  @if (!embeddedMode && (focusMode() || isReadMode())) {
     <div class="fixed top-4 right-5 z-50 flex items-center gap-2 no-print">
       <button
         type="button"
@@ -31,133 +35,13 @@
     </div>
   }
 
-  <!-- Main Ribbon Toolbar (Hidden in Focus Mode or Read Mode) -->
-  @if (!focusMode() && !isReadMode()) {
-    <app-word-ribbon
-      (openAcademic)="handleOpenAcademic($event)"
-      (updateAcademic)="handleUpdateAcademic()"
-      (insertBibliography)="handleInsertBibliography()"
-      [activeTab]="activeTab()"
-      [totalPages]="pages().length"
-      [activeSectionInfo]="activeSectionInfo()"
-      (setActiveTab)="activeTab.set($event)"
-      [formats]="formats()"
-      [layoutConfig]="layoutConfig()"
-      (updateLayout)="handleUpdateLayout($event)"
-      (insertSectionBreak)="handleInsertSectionBreak($event)"
-      (updateSectionConfig)="handleUpdateSectionConfig($event)"
-      (focusHeaderArea)="handleFocusHeaderArea()"
-      [styleTemplates]="styleTemplates()"
-      [activeTemplateId]="activeTemplateId()"
-      (applyTemplateToDocument)="handleApplyTemplateToDocument($event)"
-      (applyRuleToSelection)="handleApplyRuleToSelection($event)"
-      (openStyleModal)="openStyleDesigner()"
-      (openLatexModal)="openLatexModal()"
-      (insertTabCharacter)="handleInsertTabCharacter()"
-      (command)="onRibbonCommand($event)"
-      (applyHeading)="handleApplyHeading($event)"
-      (applyFontSizePt)="handleApplyFontSizePt($event.pt, $event.cmd)"
-      (insertTable)="handleInsertTable($event.rows, $event.cols)"
-      (updateToc)="handleUpdateToc()"
-      (insertToc)="handleInsertToc()"
-      (insertObjectIndex)="handleInsertObjectIndex($event)"
-      (insertPageBreak)="handleInsertPageBreak()"
-      (addNewPage)="handleAddNewPageAt(activePageIndex())"
-      (deletePage)="handleDeletePage(activePageIndex())"
-      (insertChecklist)="handleInsertChecklist()"
-      (insertImage)="handleInsertImage()"
-      (insertLink)="handleInsertLink()"
-      (insertDocumentReference)="handleInsertDocumentReference()"
-      (insertBlockquote)="handleInsertBlockquote()"
-      (insertCodeBlock)="handleInsertCodeBlock($event)"
-      (insertHorizontalRule)="executeCommand('insertHorizontalRule')"
-      (insertCalloutBox)="handleInsertCalloutBox()"
-      (insertChartTable)="handleInsertChartTable()"
-      (insertAudioPlaceholder)="handleInsertAudioPlaceholder()"
-      (insertVideoPlaceholder)="handleInsertVideoPlaceholder()"
-      (openIconsModal)="iconsModalOpen.set(true)"
-      (openSmartArtModal)="smartArtModalOpen.set(true)"
-      (insertShapeHtml)="handleInsertShapeHtml($event)"
-      (insert3dModel)="handleInsert3dModel()"
-      (insertScreenshot)="handleInsertScreenshot()"
-      (insertComment)="handleInsertComment()"
-      (focusFooterArea)="handleFocusFooterArea()"
-      (insertPageNumber)="handleInsertPageNumber()"
-      (insertTextBox)="handleInsertTextBox()"
-      (insertNote)="handleInsertNote()"
-      (insertWordArt)="handleInsertWordArt($event)"
-      (insertDropCap)="handleInsertDropCap()"
-      (insertSignatureLine)="handleInsertSignatureLine()"
-      (insertDateTime)="handleInsertDateTime()"
-      (insertSymbol)="handleInsertSymbol($event)"
-      (insertDrawingCanvas)="handleInsertDrawingCanvas()"
-      (applyLineHeight)="handleApplyLineHeight($event)"
-      (applySectionColumns)="handleApplySectionColumns($event)"
-      (applyParagraphSpacingAndIndent)="handleApplyParagraphSpacingAndIndent($event)"
-      (copyFormat)="handleCopyFormat()"
-      [formatPainterActive]="formatPainterActive()"
-      [showFormattingMarks]="showFormattingMarks()"
-      [headingNumbering]="headingNumbering()"
-      (captureSelection)="rememberRibbonSelection()"
-      (updateStyleFromSelection)="handleUpdateStyleFromSelection($event)"
-      (importClick)="openFilePicker()"
-      (exportWord)="exportWord()"
-      (exportLegacyDoc)="exportLegacyDoc()"
-      (exportPdf)="exportPdf()"
-      (exportHtml)="exportHtml()"
-      (exportMarkdown)="exportMarkdown()"
-      (exportTxt)="exportTxt()"
-      [viewMode]="viewMode()"
-      (setViewMode)="viewMode.set($event)"
-      [focusMode]="focusMode()"
-      (setFocusMode)="focusMode.set($event)"
-      (readAloud)="handleReadAloud()"
-      [darkMode]="darkMode()"
-      (setDarkMode)="handleSetDarkMode($event)"
-      [darkCanvas]="darkCanvas()"
-      (setDarkCanvas)="darkCanvas.set($event)"
-      [pageMovement]="pageMovement()"
-      (setPageMovement)="pageMovement.set($event)"
-      [showRuler]="showRuler()"
-      (setShowRuler)="showRuler.set($event)"
-      [showGridlines]="showGridlines()"
-      (setShowGridlines)="showGridlines.set($event)"
-      [showTocSidebar]="showTocSidebar()"
-      (setShowTocSidebar)="showTocSidebar.set($event)"
-      [commentsCount]="comments().length"
-      [commentsPanelOpen]="commentsPanelOpen()"
-      [hideCommentsOnExport]="hideCommentsOnExport()"
-      [trackChangesEnabled]="trackChangesEnabled()"
-      [pendingRevisionsCount]="revisions().length"
-      (addAnchoredComment)="openNewCommentPanel()"
-      (toggleCommentsPanel)="toggleCommentsPanel()"
-      (toggleHideCommentsOnExport)="toggleHideCommentsOnExport()"
-      (toggleTrackChanges)="toggleTrackChanges()"
-      (acceptAllRevisions)="acceptAllRevisions()"
-      (rejectAllRevisions)="rejectAllRevisions()"
-      [zoom]="zoom()"
-      (setZoom)="setDocumentZoom($event)"
-      [pdfExporting]="pdfExporting()"
-      [hasActiveTable]="activeTableCell() !== null"
-      [canMergeTableCells]="canMergeTableCells()"
-      [activeTableRowTopBorder]="activeTableRowTopBorder()"
-      [activeTableVerticalAlign]="activeTableVerticalAlign()"
-      [activeTableRepeatHeader]="activeTableRepeatHeader()"
-      [tableStyleRule]="activeTableRule()"
-      (modifyTable)="modifyActiveTable($event)"
-      (combineCells)="combineTableCells()"
-      (setTableCellBackground)="setTableCellBackground($event)"
-      (setTableCellVerticalAlign)="setTableCellVerticalAlign($event)"
-      (toggleTableRowTopBorder)="toggleTableRowTopBorder()"
-      (toggleTableHeaderRepeat)="toggleTableHeaderRepeat()"
-      (applyTableStyle)="handleApplyTableStyleToSelection($event)"
-      (setTableCellPadding)="handleSetTableCellPadding($event)"
-      (distributeColumns)="handleDistributeColumns()"
-    ></app-word-ribbon>
+  <!-- Main Ribbon Toolbar (Hidden in Focus Mode, Read Mode, or when hoisted to DocumentEditor) -->
+  @if (!hideRibbon && !focusMode() && !isReadMode()) {
+    <app-word-ribbon-host [editor]="this"></app-word-ribbon-host>
   }
 
   <!-- Extracted .DOCX Properties Inspector Banner -->
-  @if (!focusMode()) {
+  @if (!embeddedMode && !focusMode()) {
     <app-word-docx-banner
       [properties]="docxProperties()"
       (jumpToTocPage)="jumpToPage($event)"
@@ -188,8 +72,8 @@
   }
 
   <!-- Workspace Body: Fixed Left TOC Sidebar + Continuous Multi-Page Desk -->
-  <div class="flex-1 min-h-0 flex overflow-hidden">
-    @if (!focusMode()) {
+  <div [class]="embeddedMode ? 'w-full flex flex-col' : 'flex-1 min-h-0 flex overflow-hidden'">
+    @if (!embeddedMode && !focusMode()) {
       <app-word-toc-sidebar
         [darkMode]="darkMode()"
         [headings]="headings()"
@@ -211,11 +95,13 @@
       (scroll)="onMainScroll()"
       data-document-scroll
       [attr.data-word-ready]="documentReady()"
-      class="flex-1 min-h-0 overflow-y-auto p-6 sm:p-10 flex flex-col items-center transition-colors"
-      [ngClass]="darkMode() ? 'bg-slate-950' : 'bg-slate-200/75'"
+      [class]="embeddedMode
+        ? 'w-full overflow-x-auto flex flex-col items-start transition-colors'
+        : 'flex-1 min-h-0 overflow-y-auto p-6 sm:p-10 flex flex-col items-center transition-colors'"
+      [ngClass]="embeddedMode ? 'bg-transparent' : (darkMode() ? 'bg-slate-950' : 'bg-slate-200/75')"
     >
       <!-- Interactive Horizontal Ruler -->
-      @if (showRuler() && viewMode() === 'print') {
+      @if (!embeddedMode && showRuler() && viewMode() === 'print') {
         <app-word-interactive-ruler
           [darkMode]="darkMode()"
           [readOnly]="isReadMode()"
@@ -233,8 +119,10 @@
       <!-- Outline View Mode vs Document Sheets -->
       @if (!documentReady()) {
         <div
-          class="w-full max-w-[794px] min-h-[760px] rounded-md p-10 sm:p-14 shadow-md border flex flex-col gap-3.5 animate-pulse"
-          [ngClass]="darkMode() ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+          [class]="embeddedMode
+            ? 'w-full min-h-[96px] rounded-md p-4 flex flex-col gap-2.5 animate-pulse'
+            : 'w-full max-w-[794px] min-h-[760px] rounded-md p-10 sm:p-14 shadow-md border flex flex-col gap-3.5 animate-pulse'"
+          [ngClass]="embeddedMode ? 'bg-transparent' : (darkMode() ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200')"
           role="status"
           aria-live="polite"
         >
@@ -250,7 +138,7 @@
           <div class="h-3.5 w-3/4 rounded" [ngClass]="darkMode() ? 'bg-slate-800' : 'bg-slate-200'"></div>
         </div>
       } @else if (canvasEnabled() && viewMode() !== 'outline') {
-        <app-word-canvas-editor [pages]="pages()" [modelSections]="loadedModelSections()" [viewMode]="viewMode()" [geometry]="canvasGeometry()" [defaults]="canvasDefaults()"
+        <app-word-canvas-editor [pages]="pages()" [modelSections]="loadedModelSections()" [viewMode]="viewMode()" [continuous]="embeddedMode" [embedded]="embeddedMode" [geometry]="canvasGeometry()" [defaults]="canvasDefaults()"
           [styleTemplate]="canvasStyleTemplate()" [headingNumbering]="headingNumbering()" [scale]="zoom()/100" [readOnly]="isReadMode()" [enabled]="active()"
           [layoutConfig]="layoutConfig()" [darkSheet]="darkMode() && darkCanvas() && !layoutConfig().apa"
           [trackChangesEnabled]="trackChangesEnabled()" [hideComments]="hideCommentsOnExport()"
@@ -544,6 +432,7 @@
   </div>
 
   <!-- Bottom Word Status Bar -->
+  @if (!embeddedMode) {
   <footer
     class="border-t px-4 py-1.5 text-xs flex items-center justify-between flex-wrap gap-2 select-none shrink-0 no-print"
     [ngClass]="darkMode() ? 'bg-slate-950 border-slate-800 text-slate-400' : 'bg-white border-slate-200 text-slate-500'"
@@ -658,6 +547,7 @@
       </div>
     </div>
   </footer>
+  }
 
   <!-- LaTeX Formula Editor Modal with Delete Support -->
   @defer (when latexModalOpen()) {

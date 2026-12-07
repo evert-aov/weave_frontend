@@ -1256,23 +1256,29 @@ describe('Word editing across pages', () => {
     } as unknown as PureDocEditorComponent['canvasEditor'];
     editor.pages.set(session.pages);
 
-    editor.openDocumentSearch('find');
-    editor.updateSearchConfig({ query: 'Contrato' });
-    let overlaid = session.overlay(session.displayLists[0]);
-    expect(overlaid.searchHighlights?.length).toBe(3);
-    expect(overlaid.activeSearchHighlight).toBeUndefined();
+    vi.useFakeTimers();
+    try {
+      editor.openDocumentSearch('find');
+      editor.updateSearchConfig({ query: 'Contrato' });
+      vi.advanceTimersByTime(200);
+      let overlaid = session.overlay(session.displayLists[0]);
+      expect(overlaid.searchHighlights?.length).toBe(3);
+      expect(overlaid.activeSearchHighlight).toBeUndefined();
 
-    editor.handleSearchAction('next');
-    overlaid = session.overlay(session.displayLists[0]);
-    expect(overlaid.searchHighlights?.length).toBe(3);
-    expect(overlaid.activeSearchHighlight).toBeTruthy();
-    expect(editor.searchStatus()).toContain('1 de 3');
+      editor.handleSearchAction('next');
+      overlaid = session.overlay(session.displayLists[0]);
+      expect(overlaid.searchHighlights?.length).toBe(3);
+      expect(overlaid.activeSearchHighlight).toBeTruthy();
+      expect(editor.searchStatus()).toContain('1 de 3');
 
-    editor.handleSearchAction('next');
-    expect(editor.searchStatus()).toContain('2 de 3');
+      editor.handleSearchAction('next');
+      expect(editor.searchStatus()).toContain('2 de 3');
 
-    editor.handleSearchAction('close');
-    expect(session.overlay(session.displayLists[0]).searchHighlights).toBeUndefined();
+      editor.handleSearchAction('close');
+      expect(session.overlay(session.displayLists[0]).searchHighlights).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
 
     // Interactive ruler first-line / APA hanging indent
     editor.handleApplyParagraphSpacingAndIndent({ indentLeftCm: 1.27, firstLineIndentPt: -36 });

@@ -34,13 +34,38 @@ type WordSearchControllerHooks = Pick<WordEditorHooks,
   | 'savedRange'>;
 
 /** Search behavior owned by one editor instance. */
+const MIN_LIVE_SEARCH_CHARS = 3;
+const LIVE_SEARCH_DEBOUNCE_MS = 180;
+const MAX_HIGHLIGHT_MATCHES = 1000;
+
 export class WordSearchController {
   constructor(private readonly editor: WordSearchControllerHost, private readonly hooks: WordSearchControllerHooks) {}
 
   private searchMatchIndex = -1;
+  private liveSearchTimer: ReturnType<typeof setTimeout> | null = null;
 
-  private syncHighlights(refreshStatus = false): void {
+  private cancelPendingLiveSearch(): void {
+    if (this.liveSearchTimer !== null) {
+      clearTimeout(this.liveSearchTimer);
+      this.liveSearchTimer = null;
+    }
+  }
+
+  private capHighlights<T>(matches: T[], activeIndex: number): { items: T[]; activeIndex: number } {
+    if (matches.length <= MAX_HIGHLIGHT_MATCHES) {
+      return { items: matches, activeIndex };
+    }
+    const items = matches.slice(0, MAX_HIGHLIGHT_MATCHES);
+    if (activeIndex >= MAX_HIGHLIGHT_MATCHES && activeIndex < matches.length) {
+      items.push(matches[activeIndex]);
+      return { items, activeIndex: items.length - 1 };
+    }
+    return { items, activeIndex };
+  }
+
+  private syncHighlights(refreshStatus = false, allowShortQuery = false): void {
     const query = this.editor.searchQuery();
+    const trimmedLen = query.trim().length;
     const session = this.editor.canvasEnabled?.() ? this.editor.canvasEditor?.session : null;
     if (session && this.editor.canvasEditor) {
       if (!query || !this.editor.searchMode()) {
@@ -48,9 +73,18 @@ export class WordSearchController {
         this.editor.canvasEditor.refresh?.();
         return;
       }
+      if (!allowShortQuery && trimmedLen < MIN_LIVE_SEARCH_CHARS) {
+        session.clearSearchHighlights();
+        this.editor.canvasEditor.refresh?.();
+        if (refreshStatus) {
+          this.editor.searchStatus.set(`Escribe al menos ${MIN_LIVE_SEARCH_CHARS} caracteres (o pulsa Enter)`);
+        }
+        return;
+      }
       const matches = session.findMatches(query, this.editor.searchCase(), this.editor.searchWholeWord());
       const clampedIdx = this.searchMatchIndex >= 0 && this.searchMatchIndex < matches.length ? this.searchMatchIndex : -1;
-      session.setSearchHighlights(matches, clampedIdx);
+      const capped = this.capHighlights(matches, clampedIdx);
+      session.setSearchHighlights(capped.items, capped.activeIndex);
       this.editor.canvasEditor.refresh?.();
       if (refreshStatus) {
         this.editor.searchStatus.set(
@@ -67,10 +101,18 @@ export class WordSearchController {
       clearDomSearchHighlights(bodies);
       return;
     }
+    if (!allowShortQuery && trimmedLen < MIN_LIVE_SEARCH_CHARS) {
+      clearDomSearchHighlights(bodies);
+      if (refreshStatus) {
+        this.editor.searchStatus.set(`Escribe al menos ${MIN_LIVE_SEARCH_CHARS} caracteres (o pulsa Enter)`);
+      }
+      return;
+    }
     clearDomSearchHighlights(bodies);
     const matches = findDocumentText(bodies, query, this.editor.searchCase(), this.editor.searchWholeWord());
     const clampedIdx = this.searchMatchIndex >= 0 && this.searchMatchIndex < matches.length ? this.searchMatchIndex : -1;
-    applyDomSearchHighlights(bodies, matches, clampedIdx);
+    const capped = this.capHighlights(matches, clampedIdx);
+    applyDomSearchHighlights(bodies, capped.items, capped.activeIndex);
     if (refreshStatus) {
       this.editor.searchStatus.set(
         matches.length
@@ -81,6 +123,7 @@ export class WordSearchController {
   }
 
   openDocumentSearch(mode: 'find' | 'replace'): void {
+    this.cancelPendingLiveSearch();
     this.editor.rememberRibbonSelection();
     const session = this.editor.canvasEnabled?.() ? this.editor.canvasEditor?.session : null;
     const text = session ? session.selectedText().trim() : window.getSelection()?.toString().trim();
@@ -92,18 +135,51 @@ export class WordSearchController {
   }
 
   updateSearchConfig(patch: Partial<WordSearchConfig>): void {
+    const queryChanged = patch.query !== undefined && patch.query !== this.editor.searchQuery();
+    const optionChanged =
+      (patch.matchCase !== undefined && patch.matchCase !== this.editor.searchCase()) ||
+      (patch.wholeWord !== undefined && patch.wholeWord !== this.editor.searchWholeWord());
+
     if (patch.query !== undefined) this.editor.searchQuery.set(patch.query);
     if (patch.replacement !== undefined) this.editor.replacementText.set(patch.replacement);
     if (patch.matchCase !== undefined) this.editor.searchCase.set(patch.matchCase);
     if (patch.wholeWord !== undefined) this.editor.searchWholeWord.set(patch.wholeWord);
-    this.resetDocumentSearch();
-    if (this.editor.searchMode()) {
-      this.syncHighlights(Boolean(this.editor.searchQuery()));
+
+    // Si solo cambió el texto de reemplazo, no volver a buscar ni repintar.
+    if (!queryChanged && !optionChanged) return;
+
+    this.cancelPendingLiveSearch();
+    this.searchMatchIndex = -1;
+
+    if (!this.editor.searchMode()) return;
+
+    const query = this.editor.searchQuery();
+    if (!query) {
+      this.resetDocumentSearch();
+      return;
     }
+
+    if (query.trim().length < MIN_LIVE_SEARCH_CHARS) {
+      this.syncHighlights(true, false);
+      return;
+    }
+
+    if (optionChanged && !queryChanged) {
+      this.syncHighlights(true, false);
+      return;
+    }
+
+    this.liveSearchTimer = setTimeout(() => {
+      this.liveSearchTimer = null;
+      if (this.editor.searchMode()) {
+        this.syncHighlights(true, false);
+      }
+    }, LIVE_SEARCH_DEBOUNCE_MS);
   }
 
   handleSearchAction(action: WordSearchAction): void {
     if (action === 'close') {
+      this.cancelPendingLiveSearch();
       this.searchMatchIndex = -1;
       this.editor.searchMode.set(null);
       const session = this.editor.canvasEnabled?.() ? this.editor.canvasEditor?.session : null;
@@ -120,6 +196,7 @@ export class WordSearchController {
   }
 
   resetDocumentSearch(): void {
+    this.cancelPendingLiveSearch();
     this.searchMatchIndex = -1;
     this.editor.searchStatus.set('');
     const session = this.editor.canvasEnabled?.() ? this.editor.canvasEditor?.session : null;
@@ -132,6 +209,7 @@ export class WordSearchController {
   }
 
   findNextMatch(backwards = false): void {
+    this.cancelPendingLiveSearch();
     const session = this.editor.canvasEnabled?.() ? this.editor.canvasEditor?.session : null;
     if (session && this.editor.canvasEditor) {
       const matches = session.findMatches(this.editor.searchQuery(), this.editor.searchCase(), this.editor.searchWholeWord());
@@ -145,7 +223,8 @@ export class WordSearchController {
         ? (backwards ? matches.length - 1 : 0)
         : (this.searchMatchIndex + (backwards ? -1 : 1) + matches.length) % matches.length;
       const match = matches[this.searchMatchIndex];
-      session.setSearchHighlights(matches, this.searchMatchIndex);
+      const capped = this.capHighlights(matches, this.searchMatchIndex);
+      session.setSearchHighlights(capped.items, capped.activeIndex);
       session.selectMatch(match);
       this.editor.activePageIndex.set(match.pageIndex);
       this.editor.canvasEditor.jump(match.pageIndex, match.y);
@@ -241,7 +320,8 @@ export class WordSearchController {
     if (!matches.length) { this.editor.searchStatus.set('No se encontraron coincidencias'); return; }
     const selection = window.getSelection();
     const selectedRange = selection?.rangeCount ? selection.getRangeAt(0) : this.hooks.savedRange;
-    const index = matches.findIndex(match => selectedRange && match.range.compareBoundaryPoints(Range.START_TO_START, selectedRange) === 0 && match.range.compareBoundaryPoints(Range.END_TO_END, selectedRange) === 0);
+    const rangeIndex = matches.findIndex(match => selectedRange && match.range.compareBoundaryPoints(Range.START_TO_START, selectedRange) === 0 && match.range.compareBoundaryPoints(Range.END_TO_END, selectedRange) === 0);
+    const index = rangeIndex >= 0 ? rangeIndex : (this.searchMatchIndex >= 0 && this.searchMatchIndex < matches.length ? this.searchMatchIndex : -1);
     // Reemplazar primero localiza una coincidencia; nunca modifica texto que el usuario no vio.
     if (!all && index < 0) { this.findNextMatch(); return; }
     this.editor.pushUndoSnapshot();

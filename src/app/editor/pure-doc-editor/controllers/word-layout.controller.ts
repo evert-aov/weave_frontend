@@ -11,6 +11,7 @@ type WordLayoutControllerHost = Pick<PureDocEditorComponent,
   | 'checkAndPaginateOverflow'
   | 'commitPageDomToState'
   | 'documentReady'
+  | 'embeddedMode'
   | 'getPageBody'
   | 'layoutConfig'
   | 'pages'
@@ -331,18 +332,22 @@ export class WordLayoutController {
   }
 
   pagePaddingTop(): number {
+    if (this.editor.embeddedMode) return 12;
     return this.editor.viewMode() === 'draft' ? 32 : this.editor.layoutConfig().margins.topPx;
   }
 
   pagePaddingRight(): number {
+    if (this.editor.embeddedMode) return 16;
     return this.editor.viewMode() === 'draft' ? 36 : this.editor.layoutConfig().margins.rightPx;
   }
 
   pagePaddingBottom(): number {
+    if (this.editor.embeddedMode) return 14;
     return this.editor.viewMode() === 'draft' ? 32 : this.editor.layoutConfig().margins.bottomPx;
   }
 
   pagePaddingLeft(): number {
+    if (this.editor.embeddedMode) return 16;
     const layout = this.editor.layoutConfig();
     return this.editor.viewMode() === 'draft'
       ? 36

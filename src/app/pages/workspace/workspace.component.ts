@@ -93,7 +93,7 @@ export class WorkspaceComponent implements OnDestroy {
 
   @HostListener('window:keydown', ['$event'])
   onWorkspaceKeydown(event: KeyboardEvent): void {
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    if (this.layout.globalSearchEnabled && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
       event.preventDefault();
       this.layout.commandPaletteOpen.update((v) => !v);
     }

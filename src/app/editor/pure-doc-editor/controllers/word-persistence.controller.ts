@@ -24,6 +24,7 @@ type WordPersistenceControllerHost = Pick<PureDocEditorComponent,
   | 'activeTemplateId'
   | 'bibliographicSources'
   | 'academic'
+  | 'blockContentChange'
   | 'copiedInlineStyle'
   | 'comments'
   | 'commentsPanelOpen'
@@ -38,7 +39,11 @@ type WordPersistenceControllerHost = Pick<PureDocEditorComponent,
   | 'docxProperties'
   | 'editingLatexCode'
   | 'editingLatexElement'
+  | 'embeddedMode'
+  | 'externalBlockId'
+  | 'externalContent'
   | 'focusMode'
+  | 'recordEmittedBlockHtml'
   | 'formatPainterActive'
   | 'headingNumbering'
   | 'importedTocEntries'
@@ -90,11 +95,20 @@ export class WordPersistenceController {
     this.hooks.pendingRenderPages = null;
     this.hooks.lastFlowPages = null;
 
-    const doc = sourceNote?.docData ? normalizeLoadedDocData(sourceNote.docData) : null;
+    const rawDocData = this.editor.embeddedMode
+      ? this.editor.externalContent?.['docData']
+      : sourceNote?.docData;
+    const doc = rawDocData ? normalizeLoadedDocData(rawDocData) : null;
+    const fallbackEmbeddedHtml =
+      this.editor.embeddedMode && typeof this.editor.externalContent?.['html'] === 'string' && this.editor.externalContent['html'].trim()
+        ? String(this.editor.externalContent['html'])
+        : null;
     const rawPages =
       doc && Array.isArray(doc.pages) && doc.pages.length > 0
         ? doc.pages.map((p) => ({ ...p }))
-        : [...INITIAL_DOCUMENT_PAGES];
+        : fallbackEmbeddedHtml
+          ? [{ id: INITIAL_DOCUMENT_PAGES[0].id, html: fallbackEmbeddedHtml }]
+          : [...INITIAL_DOCUMENT_PAGES];
 
     const pages = await Promise.all(
       rawPages.map(async (p) => ({ ...p, html: await this.hooks.imageStore.resolveImages(p.html) }))
@@ -116,8 +130,11 @@ export class WordPersistenceController {
       footerHtml: await this.hooks.imageStore.resolveImages(baseLayout.footerHtml),
     };
 
-    if (this.hooks.destroyed || version !== this.hydrationVersion || sourceNote?._id !== this.editor.note?._id) return;
-    this.loadedNoteId = sourceNote?._id ?? null;
+    if (this.hooks.destroyed || version !== this.hydrationVersion) return;
+    if (!this.editor.embeddedMode && sourceNote?._id !== this.editor.note?._id) return;
+    this.loadedNoteId = this.editor.embeddedMode
+      ? (this.editor.externalBlockId || sourceNote?._id || 'embedded-word')
+      : (sourceNote?._id ?? null);
 
     const customTemplates =
       doc && Array.isArray(doc.customTemplates) ? doc.customTemplates : [];
@@ -139,16 +156,16 @@ export class WordPersistenceController {
     this.editor.activeTemplateId.set(doc?.activeTemplateId || 'corporate-modern');
     this.editor.docTitle.set(doc?.docTitle ?? (sourceNote?.title || DEFAULT_DOC_TITLE));
 
-    this.editor.viewMode.set(doc?.viewMode ?? 'print');
+    this.editor.viewMode.set(doc?.viewMode ?? (this.editor.embeddedMode ? 'web' : 'print'));
     this.editor.focusMode.set(false);
-    if (this.editor.active() && doc?.darkMode !== undefined && this.hooks.themeService && this.hooks.themeService.isDark() !== doc.darkMode) {
+    if (!this.editor.embeddedMode && this.editor.active() && doc?.darkMode !== undefined && this.hooks.themeService && this.hooks.themeService.isDark() !== doc.darkMode) {
       this.hooks.themeService.setDark(doc.darkMode);
     }
     this.editor.darkCanvas.set(doc?.darkCanvas ?? true);
     this.editor.pageMovement.set(doc?.pageMovement ?? 'vertical');
-    this.editor.showRuler.set(doc?.showRuler ?? true);
+    this.editor.showRuler.set(doc?.showRuler ?? (this.editor.embeddedMode ? false : true));
     this.editor.showGridlines.set(doc?.showGridlines ?? false);
-    this.editor.showTocSidebar.set(true);
+    this.editor.showTocSidebar.set(!this.editor.embeddedMode);
     this.editor.zoom.set(doc?.zoom ?? 100);
 
     this.editor.activePageIndex.set(0);
@@ -174,13 +191,18 @@ export class WordPersistenceController {
     this.redoStack = [];
 
     const savedSlim = await this.buildSlimDocData(this.collectDocData());
-    if (this.hooks.destroyed || version !== this.hydrationVersion || sourceNote?._id !== this.editor.note?._id) return;
+    if (this.hooks.destroyed || version !== this.hydrationVersion) return;
+    if (!this.editor.embeddedMode && sourceNote?._id !== this.editor.note?._id) return;
     try {
       this.lastSavedJson = JSON.stringify(savedSlim);
     } catch {
       this.lastSavedJson = '';
     }
     this.editor.documentReady.set(true);
+    if (this.editor.embeddedMode) {
+      const initHtml = (savedSlim.pages ?? []).map((p) => p.html || '').join('\n') || '<p></p>';
+      this.editor.recordEmittedBlockHtml(initHtml);
+    }
     this.hooks.syncInnerHtml();
     this.hooks.scheduleDocumentFlow();
   }
@@ -297,6 +319,16 @@ export class WordPersistenceController {
     }
     if (json === this.lastSavedJson) return;
     this.lastSavedJson = json;
+    if (this.editor.embeddedMode) {
+      const combinedHtml = (slim.pages ?? []).map((p) => p.html || '').join('\n') || '<p></p>';
+      this.editor.recordEmittedBlockHtml(combinedHtml);
+      this.editor.blockContentChange.emit({
+        format: 'word-canvas',
+        html: combinedHtml,
+        docData: slim,
+      });
+      return;
+    }
     this.hooks.notesService.updateDocData(slim, targetNoteId);
   }
 

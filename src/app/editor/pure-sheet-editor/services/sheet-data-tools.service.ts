@@ -182,8 +182,9 @@ export function replaceAllWorkbookMatches(
     const existing = nextGrid[m.cellId];
     if (!existing) continue;
     const raw = String(existing.raw ?? '');
+    if (raw.startsWith('=') && options.searchIn === 'display') continue;
     const nextRaw = computeReplacedCellRaw(raw, options);
-    if (nextRaw !== raw || options.wholeCell) {
+    if (nextRaw !== raw) {
       nextGrid[m.cellId] = {
         ...existing,
         raw: nextRaw,

@@ -133,12 +133,12 @@
       <app-icon [name]="isFullscreen() ? 'minimize' : 'maximize'" [size]="15"></app-icon>
     </button>
 
-    <!-- Botón para Exportar documento (PDF, Markdown, etc.) -->
+    <!-- Botón para Exportar documento -->
     <button
       type="button"
       class="export-btn"
       (click)="showExportModal.set(true)"
-      [title]="i18n.currentLang() === 'es' ? 'Exportar documento (PDF, Markdown, HTML)' : 'Export document (PDF, Markdown, HTML)'"
+      [title]="i18n.currentLang() === 'es' ? 'Exportar documento' : 'Export document'"
     >
       <app-icon name="download" [size]="14"></app-icon>
       <span>{{ i18n.currentLang() === 'es' ? 'Exportar' : 'Export' }}</span>

@@ -56,7 +56,7 @@
     </div>
   </main>
 </div>
-@if (layout.commandPaletteOpen()) {
+@if (layout.globalSearchEnabled && layout.commandPaletteOpen()) {
   @defer (on immediate) {
     <app-command-palette
       (close)="layout.commandPaletteOpen.set(false)"

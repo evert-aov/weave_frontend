@@ -138,8 +138,8 @@ function joinSectionHtml(pages: readonly DocumentPage[]): string {
   return container.innerHTML || '<p><br></p>';
 }
 
-function geometrySignature(geometry: PageGeometry): string {
-  return `${geometry.width}:${geometry.height}:${geometry.top}:${geometry.right}:${geometry.bottom}:${geometry.left}`;
+function geometrySignature(geometry: PageGeometry, continuous = false): string {
+  return `${geometry.width}:${geometry.height}:${geometry.top}:${geometry.right}:${geometry.bottom}:${geometry.left}:${continuous ? '1' : '0'}`;
 }
 
 function sectionGeometryFor(base: PageGeometry, config?: SectionPageConfig): PageGeometry {
@@ -161,6 +161,7 @@ export class DocumentCanvasEngine {
   private measurer: MeasureText;
   private defaultStyle: Partial<ResolvedLayoutStyle>;
   readonly perf = new CanvasPerfMonitor();
+  public continuous = false;
 
   constructor(
     measure?: MeasureText,
@@ -251,7 +252,7 @@ export class DocumentCanvasEngine {
         activeLogicalConfig = groupSectionConfig;
       }
       const effectiveGeom = sectionGeometryFor(geometry, activeLogicalConfig);
-      const gKey = geometrySignature(effectiveGeom);
+      const gKey = geometrySignature(effectiveGeom, this.continuous);
 
       const existing = this.sections[i];
       const samePages =
@@ -401,7 +402,7 @@ export class DocumentCanvasEngine {
     const docStates = states as readonly DocumentState[];
     const next = this.sections.map((section, i) => {
       const effectiveGeom = sectionGeometryFor(geometry, this.logicalConfigForSectionIndex(i));
-      const gKey = geometrySignature(effectiveGeom);
+      const gKey = geometrySignature(effectiveGeom, this.continuous);
       if (section.model.state === docStates[i] && section.geometryKey === gKey && !defaultsChanged) {
         return section;
       }
@@ -548,6 +549,7 @@ export class DocumentCanvasEngine {
     const styles = resolveDefaultModelStyles(state, this.defaultStyle);
     const rawPages = layoutModelDocument(state, geometry, this.measurer, styles, {
       allowOversized: true,
+      continuous: this.continuous,
       pageIds: existingPageIds,
     });
     const sel = state.selection;
@@ -587,7 +589,7 @@ export class DocumentCanvasEngine {
     // The new display lists always invalidate the derived page projection.
     section.pagesRevision = undefined;
     section.laidOutRevision = state.revision;
-    section.geometryKey = geometrySignature(geometry);
+    section.geometryKey = geometrySignature(geometry, this.continuous);
     if (deriveHtml) {
       this.deriveSectionPages(section, previousPages);
     }

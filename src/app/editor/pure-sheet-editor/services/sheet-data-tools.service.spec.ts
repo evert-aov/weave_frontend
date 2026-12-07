@@ -64,6 +64,43 @@ describe('sheet-data-tools.service', () => {
     expect(replacedAll.updatedGrids.get('s2')?.['C3'].raw).toBe('Zona Sur');
   });
 
+  it('matches display values without jumping to numeric formulas and never falsely replaces formula references', () => {
+    const sheets: Sheet[] = [
+      {
+        id: 's1',
+        name: 'Juan',
+        type: 'grid',
+        data: {
+          A1: { raw: '=Juan!B1+10' },
+          B1: { raw: '100' },
+          A2: { raw: 'Juan' },
+          A3: { raw: '=A2' },
+        },
+      },
+    ];
+    const cache: FormulaCalculationCache = new WeakMap();
+
+    const displayMatches = findWorkbookMatches(
+      sheets,
+      's1',
+      { query: 'Juan', replaceWith: 'Carlos', scope: 'sheet', matchCase: false, wholeCell: false, searchIn: 'display' },
+      cache
+    );
+    // No incluye A1 (numérica que solo menciona "Juan" en la fórmula)
+    expect(displayMatches.map((m) => m.cellId)).toEqual(['A2', 'A3']);
+
+    // Reemplazar todo en modo display solo modifica A2 (texto literal), no la fórmula referencia A3
+    const replaced = replaceAllWorkbookMatches(
+      sheets,
+      's1',
+      { query: 'Juan', replaceWith: 'Carlos', scope: 'sheet', matchCase: false, wholeCell: true, searchIn: 'display' },
+      cache
+    );
+    expect(replaced.replacedCount).toBe(1);
+    expect(replaced.updatedGrids.get('s1')?.['A2'].raw).toBe('Carlos');
+    expect(replaced.updatedGrids.get('s1')?.['A3'].raw).toBe('=A2');
+  });
+
   it('resolves list options from inline strings or cell ranges and validates inputs', () => {
     const sheets: Sheet[] = [
       {

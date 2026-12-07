@@ -120,7 +120,18 @@ export class VersionHistoryModalComponent implements OnInit {
     this.notesService.createVersion(this.note._id, this.snapshotLabel().trim() || undefined).subscribe({
       next: (created) => {
         this.snapshotLabel.set('');
-        this.versions.update((prev) => [created, ...prev]);
+        if ((created as NoteVersionSummary & { unchanged?: boolean }).unchanged) {
+          this.errorMsg.set(
+            this.i18n.currentLang() === 'es'
+              ? 'No hay cambios respecto a la última versión guardada.'
+              : 'No changes compared to the latest saved version.',
+          );
+          this.selectVersion(created);
+          this.isBusy.set(false);
+          return;
+        }
+        this.errorMsg.set('');
+        this.versions.update((prev) => [created, ...prev.filter((v) => v._id !== created._id)]);
         this.selectVersion(created);
         this.isBusy.set(false);
       },

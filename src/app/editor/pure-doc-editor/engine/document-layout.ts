@@ -99,6 +99,7 @@ export interface PageGeometry { width: number; height: number; top: number; righ
 export type MeasureText = (text: string, font: string) => { width: number; ascent: number; descent: number };
 export interface LayoutOptions {
   allowOversized?: boolean;
+  continuous?: boolean;
   pageIds?: readonly string[];
   footnotes?: ReadonlyMap<string, readonly ParagraphBlock[]>;
 }
@@ -148,6 +149,7 @@ export function layoutDocument(
   options?: LayoutOptions,
 ): PageDisplayList[] {
   const { width, height, top, right, bottom, left } = geometry;
+  const continuous = Boolean(options?.continuous);
   const usableWidth = width - left - right, usableHeight = height - top - bottom;
   if (![width, height, usableWidth, usableHeight].every(positive) || ![top, right, bottom, left].every(v => Number.isFinite(v) && v >= 0)) {
     throw new Error('Invalid page geometry');
@@ -186,10 +188,11 @@ export function layoutDocument(
     return next ?? pageFootnoteIds;
   };
   const flush = () => {
+    let fnEndY = 0;
     if (pageFootnoteIds.length) {
       const { fnBoxes, fnContentHeight } = measureFootnotes(pageFootnoteIds);
       if (fnBoxes.length) {
-        const startY = Math.max(y + 8, usableHeight - fnContentHeight - 6);
+        const startY = continuous ? y + 8 : Math.max(y + 8, usableHeight - fnContentHeight - 6);
         commands.push({
           kind: 'rect',
           x: left,
@@ -209,14 +212,18 @@ export function layoutDocument(
           }
           curFnY += box.height;
         }
+        fnEndY = curFnY;
       }
     }
     const id = options?.pageIds?.[pages.length] ?? `layout-${pages.length}`;
+    const resolvedHeight = continuous
+      ? Math.max(height, Math.ceil(top + Math.max(y, fnEndY) + bottom))
+      : height;
     pages.push({
       id,
       revision,
       width,
-      height,
+      height: resolvedHeight,
       commands,
       ...(pageTables.length ? { tables: pageTables } : {}),
     });
@@ -227,10 +234,12 @@ export function layoutDocument(
     pageFootnoteSet.clear();
   };
   const place = (box: Box) => {
-    if (box.height > usableHeight && !options?.allowOversized) throw new Error('Indivisible content exceeds page height');
-    const nextFnIds = appendNewFootnotes(box.footnoteIds);
-    const { reservedHeight } = measureFootnotes(nextFnIds);
-    if (y + box.height + reservedHeight > usableHeight && y > 0) flush();
+    if (!continuous) {
+      if (box.height > usableHeight && !options?.allowOversized) throw new Error('Indivisible content exceeds page height');
+      const nextFnIds = appendNewFootnotes(box.footnoteIds);
+      const { reservedHeight } = measureFootnotes(nextFnIds);
+      if (y + box.height + reservedHeight > usableHeight && y > 0) flush();
+    }
     if (box.footnoteIds?.length && options?.footnotes) {
       for (const id of box.footnoteIds) {
         if (options.footnotes.has(id) && !pageFootnoteSet.has(id)) {
@@ -287,7 +296,7 @@ export function layoutDocument(
   for (const block of blocks) {
     if (block.kind === 'paragraph') {
       const boxes = getCachedBoxes(block, usableWidth, measure, () => paragraphLines(block, usableWidth, measure));
-      if ((block.tocRightRuns?.length || block.tocLeaderNodeId) && boxes.length > 1 && y > 0) {
+      if (!continuous && (block.tocRightRuns?.length || block.tocLeaderNodeId) && boxes.length > 1 && y > 0) {
         const totalHeight = boxes.reduce((sum, b) => sum + b.height, 0);
         const nextFnIds = appendNewFootnotes(boxes.flatMap(b => b.footnoteIds ?? []));
         const { reservedHeight } = measureFootnotes(nextFnIds);
@@ -297,7 +306,7 @@ export function layoutDocument(
       }
       for (const box of boxes) place(box);
     } else if (block.kind === 'image') {
-      place(imageBox(block, usableWidth, options?.allowOversized ? usableHeight : undefined));
+      place(imageBox(block, usableWidth, !continuous && options?.allowOversized ? usableHeight : undefined));
     } else if (block.kind === 'rule') {
       const before = block.before || 0, after = block.after || 0;
       const thickness = block.thickness ?? 1.5;
@@ -380,8 +389,8 @@ export function layoutDocument(
       if (fnBoxes.length) {
         const separatorGap = 14;
         const totalFnHeight = fnContentHeight + separatorGap;
-        if (y + totalFnHeight > usableHeight && y > 0) flush();
-        const startY = Math.max(y + 8, usableHeight - fnContentHeight - 6);
+        if (!continuous && y + totalFnHeight > usableHeight && y > 0) flush();
+        const startY = continuous ? y + 8 : Math.max(y + 8, usableHeight - fnContentHeight - 6);
         commands.push({
           kind: 'rect',
           nodeId: block.nodeId,
@@ -421,7 +430,7 @@ export function layoutDocument(
       for (const group of groups) {
         const nextGroupFnIds = appendNewFootnotes(group.footnoteIds);
         const { reservedHeight: groupFnReserve } = measureFootnotes(nextGroupFnIds);
-        if (!group.isHeaderGroup && headerGroups.length > 0 && y > 0 && y + group.height + groupFnReserve > usableHeight && headerHeight + group.height <= usableHeight) {
+        if (!continuous && !group.isHeaderGroup && headerGroups.length > 0 && y > 0 && y + group.height + groupFnReserve > usableHeight && headerHeight + group.height <= usableHeight) {
           flush();
           for (const repeated of repeatedHeaders()) place(repeated);
         }

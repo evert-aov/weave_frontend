@@ -85,9 +85,9 @@ import { FindMatch, FindReplaceOptions } from '../../services/sheet-data-tools.s
                       [class.border-slate-700]="themeService.isDark()"
                       [class.bg-slate-900]="themeService.isDark()"
                       [class.border-slate-300]="!themeService.isDark()">
+                <option value="display">{{ isEs ? 'Valores mostrados' : 'Display values' }}</option>
                 <option value="both">{{ isEs ? 'Fórmulas y valores' : 'Formulas & Values' }}</option>
                 <option value="raw">{{ isEs ? 'Solo contenido / fórmulas' : 'Raw / Formulas only' }}</option>
-                <option value="display">{{ isEs ? 'Solo valores mostrados' : 'Display values only' }}</option>
               </select>
             </div>
           </div>
@@ -202,7 +202,7 @@ export class ExcelFindReplaceModalComponent implements OnChanges {
   query = '';
   replaceWith = '';
   scope: 'sheet' | 'workbook' = 'sheet';
-  searchIn: 'raw' | 'display' | 'both' = 'both';
+  searchIn: 'raw' | 'display' | 'both' = 'display';
   matchCase = false;
   wholeCell = false;
 

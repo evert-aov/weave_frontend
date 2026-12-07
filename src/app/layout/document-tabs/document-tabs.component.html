@@ -89,16 +89,18 @@
       </span>
     }
 
-    <button
-      type="button"
-      class="action-box"
-      (click)="layout.commandPaletteOpen.set(true)"
-      [title]="i18n.t('nav.command_palette')"
-      [attr.aria-label]="i18n.t('nav.command_palette')"
-    >
-      <app-icon name="search" [size]="13"></app-icon>
-      <span class="box-label">Ctrl+K</span>
-    </button>
+    @if (layout.globalSearchEnabled) {
+      <button
+        type="button"
+        class="action-box"
+        (click)="layout.commandPaletteOpen.set(true)"
+        [title]="i18n.t('nav.command_palette')"
+        [attr.aria-label]="i18n.t('nav.command_palette')"
+      >
+        <app-icon name="search" [size]="13"></app-icon>
+        <span class="box-label">Ctrl+K</span>
+      </button>
+    }
 
     <button
       type="button"
@@ -174,7 +176,7 @@
       class="action-box export-box"
       (click)="openExport()"
       [disabled]="!notesService.currentNote()"
-      [title]="i18n.currentLang() === 'es' ? 'Exportar documento (PDF, Markdown, HTML)' : 'Export document (PDF, Markdown, HTML)'"
+      [title]="i18n.currentLang() === 'es' ? 'Exportar documento' : 'Export document'"
       [attr.aria-label]="i18n.currentLang() === 'es' ? 'Exportar documento' : 'Export document'"
     >
       <app-icon name="download" [size]="13"></app-icon>

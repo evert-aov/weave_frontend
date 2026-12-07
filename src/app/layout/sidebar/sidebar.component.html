@@ -43,15 +43,17 @@
       @if (searchQuery) {
         <button type="button" class="clear-search" (click)="searchQuery = ''">×</button>
       }
-      <button
-        type="button"
-        class="palette-trigger-btn"
-        (click)="layout.commandPaletteOpen.set(true)"
-        [title]="i18n.t('nav.command_palette')"
-        [attr.aria-label]="i18n.t('nav.command_palette')"
-      >
-        <app-icon name="command" [size]="12"></app-icon>
-      </button>
+      @if (layout.globalSearchEnabled) {
+        <button
+          type="button"
+          class="palette-trigger-btn"
+          (click)="layout.commandPaletteOpen.set(true)"
+          [title]="i18n.t('nav.command_palette')"
+          [attr.aria-label]="i18n.t('nav.command_palette')"
+        >
+          <app-icon name="command" [size]="12"></app-icon>
+        </button>
+      }
     </div>
     <button type="button" class="new-document-btn" (click)="createNoteInActiveSpace()">
       <app-icon name="plus" [size]="16"></app-icon>
