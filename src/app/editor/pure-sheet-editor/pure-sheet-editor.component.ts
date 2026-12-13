@@ -14,6 +14,8 @@ import { I18nService } from '../../core/services/i18n.service';
 import { AiService } from '../../core/services/ai.service';
 import { ExportModalComponent } from '../../export/components/export-modal/export-modal.component';
 import { DocumentExportBridgeService } from '../../export/services/document-export-bridge.service';
+import { LiveEmbedPickerService } from '../../core/services/live-embed-picker.service';
+import { parseRangeA1 } from '../../shared/utils/live-sheet-embed';
 import { AiDocumentService } from '../../core/services/ai-document.service';
 import { sheetAiAdapter } from '../../shared/utils/ai-sheet-adapter';
 import { BorderLineStyle, BorderPreset, CellBorders, CellData, CellStyle, CellValidationRule, ChartCategory, ChartSubType, ClipboardMatrix, ColumnFilters, ConditionalRule, DrawBorderMode, DrawToolId, EmbeddedChart, InkStroke, MergeRegion, NumberFormat, OutlineGroup, PageLayoutConfig, PasteSpecialMode, PivotTableDefinition, PresetStyle, SelectionRange, Sheet, SheetGrid, SparklineConfig } from './models/excel.model';
@@ -116,6 +118,7 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
   @Input() externalContent?: Record<string, any>;
   @Input() active = true;
   @Input() readOnly = false;
+  @Input() compactViewer = false;
   @Input() embeddedHeightPx?: number;
   @Output() readonly blockContentChange = new EventEmitter<Record<string, any>>();
   @Output() readonly editorFocused = new EventEmitter<void>();
@@ -140,6 +143,7 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
   readonly clipboard = inject(SpreadsheetClipboardService);
   private readonly aiDocuments = inject(AiDocumentService);
   private readonly exportBridge = inject(DocumentExportBridgeService, { optional: true });
+  readonly liveEmbedPicker = inject(LiveEmbedPickerService, { optional: true });
   private unregisterExport?: () => void;
 
   // Weave top bar & menu states
@@ -398,6 +402,7 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
     if (!this.embeddedMode) {
       this.registerAiAdapter();
       this.registerExportBridge();
+      this.applyInitialPickSelection();
     }
   }
 
@@ -439,6 +444,7 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
         }
         this.registerAiAdapter();
         this.registerExportBridge();
+        this.applyInitialPickSelection();
         this.renderRevision += 1;
         this.canvasGrid?.renderNow(true);
         this.scheduleBackgroundRecalc();
@@ -556,6 +562,60 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
       minRow: Math.min(this.selectionRange.startRow, this.selectionRange.endRow),
       maxRow: Math.max(this.selectionRange.startRow, this.selectionRange.endRow),
     };
+  }
+
+  get isLiveEmbedPickingTarget() {
+    if (this.embeddedMode || !this.note?._id) return null;
+    const session = this.liveEmbedPicker?.activeSession();
+    return session && session.targetWorkbookId === this.note._id ? session : null;
+  }
+
+  private applyInitialPickSelection(): void {
+    const session = this.isLiveEmbedPickingTarget;
+    if (!session) return;
+    if (session.initialSheetName) {
+      const target = this.sheets.find(
+        (s) => s.name.trim().toLowerCase() === session.initialSheetName!.trim().toLowerCase(),
+      );
+      if (target) {
+        this.activeSheetId = target.id;
+      }
+    }
+    if (session.initialRange) {
+      const b = parseRangeA1(session.initialRange);
+      this.selectedCell = { col: b.startCol, row: b.startRow };
+      this.selectionRange = {
+        startCol: b.startCol,
+        startRow: b.startRow,
+        endCol: b.endCol,
+        endRow: b.endRow,
+      };
+    }
+  }
+
+  confirmLiveEmbedPick(mode: 'table' | 'chart'): void {
+    const session = this.isLiveEmbedPickingTarget;
+    if (!session || !this.liveEmbedPicker) return;
+    this.commitCellEdit();
+    this.workbook.ensureWorkbookContext();
+    const chartId =
+      this.selectedChartId ||
+      this.activeSheet.charts?.[0]?.id ||
+      '';
+    this.liveEmbedPicker.confirmSelection({
+      workbookTitle: this.note?.title || session.targetWorkbookTitle,
+      sheets: this.sheets,
+      activeSheetName: this.activeSheet.name,
+      rangeA1: this.selectionReference || 'A1:D6',
+      mode,
+      chartId,
+      resolveCellValue: (sheet, cellId) =>
+        evaluateCellValueCached(cellId, sheet.data, this.calculationCache),
+    });
+  }
+
+  cancelLiveEmbedPick(): void {
+    this.liveEmbedPicker?.cancel();
   }
 
   get selectionStats(): { average: string; count: number; numCount: number; min: string; max: string; sum: string } { return this.workbook.selectionStats; }

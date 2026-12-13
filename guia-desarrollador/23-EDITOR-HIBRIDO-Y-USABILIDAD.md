@@ -91,6 +91,11 @@ Este capítulo documenta la evolución del editor por bloques hacia un editor h�
   - `angular.json` (cabeceras de `ng serve`), `nginx-security-headers.conf` y `vercel.json` habilitan `'wasm-unsafe-eval'` en `script-src` para compilar `pyodide.asm.wasm` sin abrir `'unsafe-eval'`, y `nginx.conf` sirve `location ^~ /vendor/` con `try_files $uri =404`.
 - **Atajo de teclado**: `Ctrl+Enter` / `Cmd+Enter` en `CodeBlockComponent` (`submitEditor`) ejecuta directamente el bloque activo.
 
+- **Bloque `Embed Excel` con motor nativo y selector gráfico (`LiveEmbedBlockComponent` + `LiveEmbedPickerService`)**:
+  - Renderiza tablas y gráficos sincronizados usando directamente `PureSheetEditorComponent` (`compactViewer`, `readOnly`) para conservar fielmente estilos, colores de celda, bordes, formatos numéricos, celdas combinadas (`merges`), anchos de columna y alturas de fila, además de permitir redimensionado vertical con `BlockVerticalResizeComponent`.
+  - Al elegir un libro Excel en el bloque (o pulsar **Elegir en Excel**), `LiveEmbedPickerService` redirige al libro origen con un banner superior para cambiar entre hojas, arrastrar el rango deseado (`Hoja!A1:D6`) o elegir un gráfico y confirmar, volviendo automáticamente al documento origen.
+  - También soporta notación `Hoja!Rango` (`'Mi Hoja'!B2:F25`) en el campo de rango y evalúa fórmulas (`cell.computed` / `evaluateCellValueCached`) para reflejar valores calculados fieles.
+
 ---
 
 ## Verificación recomendada

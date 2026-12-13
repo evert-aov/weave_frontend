@@ -6,6 +6,9 @@
         <button type="button" class="source-link-btn" (click)="openSourceWorkbook()">
           {{ sourceTitle() }}
         </button>
+        @if (sheetName()) {
+          <span class="sheet-badge">{{ sheetName() }}</span>
+        }
       } @else {
         <span>{{ i18n.t('slash.live_embed_title') }}</span>
       }
@@ -44,8 +47,8 @@
           [ngModel]="mode()"
           (ngModelChange)="onConfigChange({ mode: $event })"
         >
-          <option value="table">Tabla</option>
-          <option value="chart">Gráfico</option>
+          <option value="table">{{ i18n.currentLang() === 'es' ? 'Tabla' : 'Table' }}</option>
+          <option value="chart">{{ i18n.currentLang() === 'es' ? 'Gráfico' : 'Chart' }}</option>
         </select>
 
         @if (mode() === 'table') {
@@ -55,9 +58,31 @@
             [ngModel]="range()"
             (blur)="onConfigChange({ range: $any($event.target).value })"
             (keydown.enter)="onConfigChange({ range: $any($event.target).value })"
-            placeholder="A1:D6"
+            placeholder="A1:D6 / Hoja!A1:D6"
+            [title]="i18n.currentLang() === 'es' ? 'Rango (ej. A1:D6 o Hoja2!B2:F25)' : 'Range (e.g. A1:D6 or Sheet2!B2:F25)'"
           />
+        } @else if ((chartData()?.charts?.length || 0) > 1) {
+          <select
+            class="embed-select"
+            [ngModel]="chartId()"
+            (ngModelChange)="onConfigChange({ chartId: $event })"
+          >
+            @for (ch of chartData()!.charts; track ch.id) {
+              <option [value]="ch.id">{{ ch.title }}</option>
+            }
+          </select>
         }
+
+        <button
+          type="button"
+          class="pick-btn"
+          [disabled]="!sourceNoteId()"
+          (click)="pickInExcel()"
+          [title]="i18n.currentLang() === 'es' ? 'Ir al libro Excel y seleccionar el rango gráficamente' : 'Open Excel workbook and select range graphically'"
+        >
+          <app-icon name="canvas" [size]="13"></app-icon>
+          <span>{{ i18n.t('live_embed.pick_in_excel') }}</span>
+        </button>
 
         <button
           type="button"
@@ -77,74 +102,63 @@
   }
 
   @if (mode() === 'chart') {
-    @if (chartData(); as cd) {
-      @if (cd.series.length > 0) {
-        <div class="embed-chart-box">
-          @if (cd.title) {
-            <strong class="embed-chart-title">{{ cd.title }}</strong>
-          }
-          <svg viewBox="0 0 520 200" class="embed-chart-svg">
-            @for (label of cd.labels; track $index; let gIdx = $index) {
-              @for (s of cd.series; track s.name; let sIdx = $index) {
-                <rect
-                  [attr.x]="30 + gIdx * groupStep(cd.labels.length) + sIdx * 16"
-                  [attr.y]="165 - barHeight(s.values[gIdx] || 0)"
-                  width="12"
-                  [attr.height]="barHeight(s.values[gIdx] || 0)"
-                  [attr.fill]="s.color"
-                  rx="2"
-                >
-                  <title>{{ s.name }} · {{ label }}: {{ s.values[gIdx] }}</title>
-                </rect>
-              }
-              <text
-                [attr.x]="36 + gIdx * groupStep(cd.labels.length)"
-                y="185"
-                font-size="10"
-                fill="currentColor"
-              >{{ label }}</text>
-            }
-          </svg>
-          <div class="embed-chart-legend">
-            @for (s of cd.series; track s.name) {
-              <span><i [style.background]="s.color"></i> {{ s.name }}</span>
-            }
-          </div>
+    @if (previewChart(); as ch) {
+      <div class="live-sheet-frame">
+        <div class="live-chart-viewport" [style.height.px]="activeHeightPx()">
+          <app-excel-chart-renderer
+            [dataRevision]="chartRevision()"
+            [grid]="previewChartGrid()"
+            [range]="ch.range"
+            [dataConfig]="ch.dataConfig"
+            [seriesColors]="ch.seriesColors"
+            [appearance]="ch.appearance"
+            [category]="ch.category"
+            [subType]="ch.subType"
+            [palette]="ch.colorPalette || 'excel'"
+            [chartTitle]="ch.chartTitle || ch.title || ''"
+          />
         </div>
-      } @else {
-        <p class="embed-empty">
-          {{ i18n.currentLang() === 'es' ? 'El libro seleccionado no tiene gráficos configurados.' : 'Selected workbook has no configured charts.' }}
-        </p>
-      }
-    }
-  } @else {
-    @if (headers().length > 0 || rows().length > 0) {
-      <div class="embed-table-wrap">
-        <table class="embed-table">
-          @if (headers().length > 0) {
-            <thead>
-              <tr>
-                @for (h of headers(); track $index) {
-                  <th>{{ h }}</th>
-                }
-              </tr>
-            </thead>
-          }
-          <tbody>
-            @for (row of rows(); track $index) {
-              <tr>
-                @for (cell of row; track $index) {
-                  <td>{{ cell }}</td>
-                }
-              </tr>
-            }
-          </tbody>
-        </table>
+        <app-block-vertical-resize
+          [height]="activeHeightPx()"
+          [minHeight]="200"
+          [maxHeight]="1000"
+          [defaultHeight]="340"
+          [readOnly]="notesService.isReadingMode()"
+          (heightChange)="heightPx.set($event)"
+          (heightCommit)="onHeightCommit($event)"
+        />
       </div>
     } @else {
       <p class="embed-empty">
-        {{ i18n.currentLang() === 'es' ? 'Selecciona un libro Excel y pulsa Sincronizar.' : 'Choose an Excel workbook and click Sync.' }}
+        {{ i18n.currentLang() === 'es' ? 'La hoja seleccionada no tiene gráficos configurados. Cambia a Tabla o elige otra hoja.' : 'Selected sheet has no configured charts. Switch to Table or pick another sheet.' }}
       </p>
     }
+  } @else if (embeddedContent(); as sheetContent) {
+    <div class="live-sheet-frame">
+      <app-pure-sheet-editor
+        [note]="syntheticNote()"
+        [embeddedMode]="true"
+        [hideRibbon]="true"
+        [compactViewer]="true"
+        [readOnly]="true"
+        [active]="false"
+        [externalBlockId]="block.id"
+        [externalContent]="sheetContent"
+        [embeddedHeightPx]="activeHeightPx()"
+      />
+      <app-block-vertical-resize
+        [height]="activeHeightPx()"
+        [minHeight]="160"
+        [maxHeight]="1000"
+        [defaultHeight]="300"
+        [readOnly]="notesService.isReadingMode()"
+        (heightChange)="heightPx.set($event)"
+        (heightCommit)="onHeightCommit($event)"
+      />
+    </div>
+  } @else {
+    <p class="embed-empty">
+      {{ i18n.currentLang() === 'es' ? 'Selecciona un libro Excel para elegir el rango gráficamente o pulsa Sincronizar.' : 'Select an Excel workbook to pick cells graphically or click Sync.' }}
+    </p>
   }
 </div>

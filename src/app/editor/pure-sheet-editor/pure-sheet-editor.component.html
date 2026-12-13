@@ -28,7 +28,7 @@
   }
 
   <!-- 2. FORMULA BAR STRIP -->
-  @if (showFormulaBar && activeSheet.type === 'grid') {
+  @if (showFormulaBar && !compactViewer && activeSheet.type === 'grid') {
     <div class="px-3 py-1.5 border-b flex items-center gap-2 text-xs shrink-0 select-none"
          [class.bg-[#1b1b1b]]="themeService.isDark()"
          [class.border-[#2e2e2e]]="themeService.isDark()"
@@ -112,6 +112,59 @@
          [class.text-blue-300]="themeService.isDark()">
       <span>{{ i18n.t('excel.formula.origin', { cell: formulaOriginLabel, sheet: activeSheet.name }) }}</span>
       <button type="button" class="underline" (click)="returnToFormulaOrigin()">{{ i18n.t('excel.formula.return') }}</button>
+    </div>
+  }
+
+  @if (isLiveEmbedPickingTarget; as pick) {
+    <div
+      data-testid="live-embed-pick-banner"
+      class="px-3 py-2 border-b flex flex-wrap items-center justify-between gap-3 text-xs shrink-0 select-none"
+      [class.bg-emerald-950/60]="themeService.isDark()"
+      [class.border-emerald-700]="themeService.isDark()"
+      [class.text-emerald-100]="themeService.isDark()"
+      [class.bg-emerald-50]="!themeService.isDark()"
+      [class.border-emerald-300]="!themeService.isDark()"
+      [class.text-emerald-950]="!themeService.isDark()"
+    >
+      <div class="flex flex-wrap items-center gap-2 min-w-0">
+        <span class="font-semibold">
+          {{ i18n.currentLang() === 'es' ? 'Seleccionando para' : 'Selecting for' }} «{{ pick.sourceDocTitle || (i18n.currentLang() === 'es' ? 'Documento' : 'Document') }}»:
+        </span>
+        <span class="opacity-85">
+          {{ i18n.currentLang() === 'es' ? 'arrastra sobre las celdas o cambia de hoja y confirma.' : 'drag across cells or switch sheets and confirm.' }}
+        </span>
+        <code class="px-2 py-0.5 rounded font-mono font-semibold bg-emerald-600/15 text-emerald-600 dark:text-emerald-300">
+          {{ activeSheet.name }}!{{ selectionReference }}
+        </code>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button
+          type="button"
+          data-testid="live-embed-confirm-range"
+          (click)="confirmLiveEmbedPick('table')"
+          class="px-3 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer transition-colors"
+        >
+          {{ i18n.currentLang() === 'es' ? 'Confirmar rango' : 'Use range' }}
+        </button>
+        @if ((activeSheet.charts?.length || 0) > 0) {
+          <button
+            type="button"
+            data-testid="live-embed-confirm-chart"
+            (click)="confirmLiveEmbedPick('chart')"
+            class="px-3 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white font-semibold cursor-pointer transition-colors"
+          >
+            {{ i18n.currentLang() === 'es' ? 'Usar gráfico' : 'Use chart' }}
+          </button>
+        }
+        <button
+          type="button"
+          data-testid="live-embed-cancel-pick"
+          (click)="cancelLiveEmbedPick()"
+          class="px-2.5 py-1 rounded-md border border-current/25 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer transition-colors"
+        >
+          {{ i18n.currentLang() === 'es' ? 'Cancelar' : 'Cancel' }}
+        </button>
+      </div>
     </div>
   }
 
@@ -541,6 +594,7 @@
   </div>
 
   <!-- 5. SHEET TABS BAR (BOTTOM) -->
+  @if (!compactViewer) {
   <div class="sheet-footer relative z-40 px-2 py-1 border-t flex flex-nowrap items-center justify-between gap-3 text-xs shrink-0 min-w-0 h-9 max-h-9 whitespace-nowrap"
        [class.bg-slate-900]="themeService.isDark()"
        [class.border-slate-800]="themeService.isDark()"
@@ -698,6 +752,7 @@
       </div>
     </div>
   </div>
+  }
 
 
 
