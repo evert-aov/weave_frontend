@@ -5627,11 +5627,27 @@ export class CanvasEditSession {
   }
 
   deleteImage(nodeId: string): boolean {
+    const hasRemainingImage = (node: DocumentNode): boolean =>
+      node.kind === 'element' &&
+      node.id !== nodeId &&
+      (node.tag === 'img' || node.children.some(hasRemainingImage));
+
     const sections = this.engine.getSections();
     for (let sIdx = 0; sIdx < sections.length; sIdx++) {
       let removed = false;
       const filterNodes = (nodes: readonly DocumentNode[]): readonly DocumentNode[] => {
-        const filtered = nodes.filter(n => n.id !== nodeId);
+        const filtered = nodes.filter(n => {
+          if (n.id === nodeId) return false;
+          if (
+            n.kind === 'element' &&
+            n.tag === 'figure' &&
+            getSubtreeIds(n).has(nodeId) &&
+            !n.children.some(hasRemainingImage)
+          ) {
+            return false;
+          }
+          return true;
+        });
         if (filtered.length !== nodes.length) {
           removed = true;
           if (!filtered.length) {

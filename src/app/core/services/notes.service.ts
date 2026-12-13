@@ -981,8 +981,17 @@ export class NotesService {
   }
 
   fetchFreshNoteById(id: string): Observable<Note> {
+    if (this.pendingSaveIds.has(id)) {
+      const cached = this.loadedNotes.get(id);
+      if (cached) return of(cached);
+    }
     return this.http.get<Note>(`${this.apiUrl}/${id}`).pipe(
-      tap((note) => this.loadedNotes.set(note._id, note)),
+      map((note) => (this.pendingSaveIds.has(id) ? (this.loadedNotes.get(id) ?? note) : note)),
+      tap((note) => {
+        if (!this.pendingSaveIds.has(id)) {
+          this.loadedNotes.set(note._id, note);
+        }
+      }),
     );
   }
 

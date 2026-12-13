@@ -336,6 +336,28 @@ describe('persistent Canvas editing',()=>{
   expect(s.undo(true)).toBe(true);expect(html()).not.toContain('photo.png');
  });
 
+ it('removes the enclosing figure and caption when deleting an uploaded figure image', () => {
+  const s = new CanvasEditSession({ width: 500, height: 400, top: 15, right: 20, bottom: 15, left: 20 }, { lineHeight: 20 }, measure);
+  s.load([{
+   id: 'fig-page',
+   html: '<p>Antes</p><figure><img src="arthur_v10.jpg" alt="arthur_v10.jpg" width="120" height="80"><figcaption>Figura: arthur_v10.jpg</figcaption></figure><p>Después</p>',
+  }]);
+  const image = s.displayLists.flatMap(p => p.commands).find(c => c.kind === 'image');
+  expect(image?.nodeId).toBeDefined();
+  expect(s.deleteImage(image!.nodeId!)).toBe(true);
+  const afterDelete = s.pages.map(p => p.html).join('');
+  expect(afterDelete).not.toContain('<img');
+  expect(afterDelete).not.toContain('<figure');
+  expect(afterDelete).not.toContain('arthur_v10.jpg');
+  expect(afterDelete).toContain('Antes');
+  expect(afterDelete).toContain('Después');
+
+  expect(s.undo()).toBe(true);
+  const afterUndo = s.pages.map(p => p.html).join('');
+  expect(afterUndo).toContain('arthur_v10.jpg');
+  expect(afterUndo).toContain('<figcaption');
+ });
+
  it('copies image dimensions and pastes a distinct node with undo support',()=>{
   const s=new CanvasEditSession({width:500,height:400,top:15,right:20,bottom:15,left:20},{lineHeight:20},measure);
   s.load([{id:'p',html:'<img src="photo.png" width="80" height="50" alt="Foto">'}]);
