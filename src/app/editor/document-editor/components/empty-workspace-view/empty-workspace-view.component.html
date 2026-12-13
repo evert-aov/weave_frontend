@@ -1,0 +1,121 @@
+<div class="home-container">
+  <header class="home-header">
+    <span class="home-eyebrow">{{ i18n.t('app.name') }}</span>
+    <h1 class="home-title font-display">{{ i18n.t('home.title') }}</h1>
+    <p class="home-subtitle">{{ i18n.t('doc.select_document') }}</p>
+
+    <div class="home-actions">
+      <button type="button" class="btn-primary" (click)="createNewDocument()">
+        <app-icon name="plus" [size]="14"></app-icon>
+        <span>{{ i18n.t('topbar.new_note') }}</span>
+      </button>
+      <button type="button" class="btn-secondary" (click)="createDirectory()">
+        <app-icon name="folder" [size]="14"></app-icon>
+        <span>{{ i18n.t('nav.create_space') }}</span>
+      </button>
+      @if (notesService.isSidebarCollapsed()) {
+        <button type="button" class="btn-secondary" (click)="expandNavigation()">
+          <app-icon name="panel" [size]="14"></app-icon>
+          <span>{{ i18n.t('nav.expand_navigation') }}</span>
+        </button>
+      }
+    </div>
+  </header>
+
+  <section class="directories-section" [attr.aria-label]="i18n.t('home.directories')">
+    <div class="section-header">
+      <h2 class="section-title">
+        <span>{{ i18n.t('home.directories') }}</span>
+        <span class="section-count font-mono">{{ directories().length }}</span>
+      </h2>
+    </div>
+
+    @if (directories().length > 0) {
+      <div class="directories-grid">
+        @for (dir of directories(); track dir.key) {
+          <article class="dir-card">
+            <div class="dir-card-head">
+              <button
+                type="button"
+                class="dir-open-btn"
+                (click)="openDirectoryInSidebar(dir)"
+                [title]="dir.path || dir.name"
+              >
+                <span class="folder-icon" [ngClass]="dir.color">
+                  <app-icon name="folder" [size]="16"></app-icon>
+                </span>
+                <span class="dir-name-wrap">
+                  @if (dir.parentPath) {
+                    <span class="dir-parent">{{ dir.parentPath }}</span>
+                  }
+                  <span class="dir-name">{{ dir.name }}</span>
+                </span>
+                <span class="dir-count font-mono">{{ dir.notes.length }}</span>
+              </button>
+
+              <button
+                type="button"
+                class="dir-add-btn"
+                (click)="createDocumentInDirectory(dir, $event)"
+                [title]="i18n.t('home.new_in_directory', { name: dir.name })"
+                [attr.aria-label]="i18n.t('home.new_in_directory', { name: dir.name })"
+              >
+                <app-icon name="plus" [size]="14"></app-icon>
+              </button>
+            </div>
+
+            @if (dir.notes.length > 0) {
+              <div class="dir-files">
+                @for (note of dir.notes.slice(0, maxPreviewNotes); track note._id) {
+                  <button
+                    type="button"
+                    class="dir-file-row"
+                    (click)="openNote(note)"
+                    [title]="note.title || 'Untitled'"
+                  >
+                    <app-icon
+                      [name]="getNoteIcon(note.docType)"
+                      [size]="13"
+                      class="doc-icon"
+                      [ngClass]="note.docType || 'block'"
+                    ></app-icon>
+                    <span class="dir-file-title">{{ note.title || 'Untitled' }}</span>
+                    @if (note.isFavorite) {
+                      <app-icon name="star" [size]="11" class="fav-icon"></app-icon>
+                    }
+                  </button>
+                }
+
+                @if (dir.notes.length > maxPreviewNotes) {
+                  <button
+                    type="button"
+                    class="dir-more-btn"
+                    (click)="openDirectoryInSidebar(dir)"
+                  >
+                    {{ i18n.t('home.view_all_count', { count: dir.notes.length }) }}
+                  </button>
+                }
+              </div>
+            } @else {
+              <div class="dir-empty">
+                <span>{{ i18n.t('split.empty_directory') }}</span>
+                <button
+                  type="button"
+                  class="dir-empty-create"
+                  (click)="createDocumentInDirectory(dir, $event)"
+                >
+                  {{ i18n.t('nav.new_document') }}
+                </button>
+              </div>
+            }
+          </article>
+        }
+      </div>
+    } @else {
+      <div class="empty-directories-box">
+        <app-icon name="folder" [size]="20"></app-icon>
+        <p>{{ i18n.t('home.empty_directories') }}</p>
+      </div>
+    }
+  </section>
+</div>

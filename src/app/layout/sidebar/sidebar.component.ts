@@ -247,21 +247,29 @@ export class SidebarComponent implements OnInit {
     this.notesService.loadNotes(targetSpace).subscribe();
   }
 
-  showAllNotes(): void {
+  showAllNotes(expand = false): void {
     this.layout.sidebarViewMode.set('all');
     this.notesService.activeSpace.set('all');
     this.notesService.loadNotes().subscribe();
+    if (expand) this.notesService.isSidebarCollapsed.set(false);
   }
 
-  showFavorites(): void {
+  showFavorites(expand = false): void {
     this.layout.sidebarViewMode.set('favorites');
     this.notesService.activeSpace.set('all');
     this.notesService.loadNotes('all').subscribe();
+    if (expand) this.notesService.isSidebarCollapsed.set(false);
   }
 
-  showTrash(): void {
+  showTrash(expand = false): void {
     this.layout.sidebarViewMode.set('trash');
     this.notesService.loadTrash().subscribe();
+    if (expand) this.notesService.isSidebarCollapsed.set(false);
+  }
+
+  openDirectories(): void {
+    this.layout.sidebarViewMode.set('all');
+    this.notesService.isSidebarCollapsed.set(false);
   }
 
   restoreFromTrash(noteId: string): void {

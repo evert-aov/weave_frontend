@@ -389,27 +389,6 @@ h1:empty::before {
   border-radius: 8px;
   margin-left: 44px;
 }
-.no-note-selected {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  height: 70vh;
-  gap: 16px;
-  color: var(--muted);
-}
-.btn-create {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 16px;
-  background: var(--accent);
-  color: #fff;
-  border-radius: 7px;
-  font-size: 12px;
-  font-weight: 600;
-}
-
 .word-session { width:100%; height:100%; }
 
 .block-editor-shell {

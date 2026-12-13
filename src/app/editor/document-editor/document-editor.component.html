@@ -515,13 +515,7 @@
     }
   }
 } @else {
-  <div class="no-note-selected">
-    <p>{{ i18n.t('doc.select_document') }}</p>
-    <button type="button" class="btn-create" (click)="createNewNote()">
-      <app-icon name="plus" [size]="14"></app-icon>
-      {{ i18n.t('topbar.new_note') }}
-    </button>
-  </div>
+  <app-empty-workspace-view />
 }
 
 @defer (when wordSessions().length > 0) {

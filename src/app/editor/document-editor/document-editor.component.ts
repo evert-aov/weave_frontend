@@ -51,6 +51,7 @@ import { WordRibbonHostComponent } from '../pure-doc-editor/components/word-ribb
 import { ExcelRibbonHostComponent } from '../pure-sheet-editor/components/excel-ribbon-host/excel-ribbon-host.component';
 import { PureCanvasEditorComponent } from '../pure-canvas-editor/pure-canvas-editor.component';
 import { PureSlideEditorComponent } from '../pure-slide-editor/pure-slide-editor.component';
+import { EmptyWorkspaceViewComponent } from './components/empty-workspace-view/empty-workspace-view.component';
 
 /**
  * Editor Principal del Documento de Weave.
@@ -85,6 +86,7 @@ import { PureSlideEditorComponent } from '../pure-slide-editor/pure-slide-editor
     ExcelRibbonHostComponent,
     PureCanvasEditorComponent,
     PureSlideEditorComponent,
+    EmptyWorkspaceViewComponent,
   ],
   templateUrl: './document-editor.component.html',
   styleUrl: './document-editor.component.css',

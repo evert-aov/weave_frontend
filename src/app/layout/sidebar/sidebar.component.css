@@ -31,8 +31,11 @@
   .nav-primary {
     width: 100%;
     display: flex;
-    justify-content: center;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
     padding: 8px 0 10px;
+    margin-bottom: 10px;
 
     button {
       justify-content: center;
@@ -40,6 +43,39 @@
       width: 32px;
       height: 32px;
       min-height: 32px;
+
+      &.active {
+        background: var(--accent-soft);
+        color: var(--accent);
+      }
+    }
+  }
+
+  .collapsed-spaces {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .collapsed-dir-btn {
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border-radius: 6px;
+    color: var(--muted);
+    transition: background-color 0.15s ease, color 0.15s ease;
+
+    &:hover {
+      background: var(--soft);
+      color: var(--text);
+    }
+
+    &.active {
+      background: var(--accent-soft);
+      color: var(--accent);
     }
   }
 

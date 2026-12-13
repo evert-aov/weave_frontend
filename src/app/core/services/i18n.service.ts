@@ -165,6 +165,12 @@ const TRANSLATIONS: Record<Language, Record<string, string>> = {
     'doc.none_open': 'Sin documento abierto',
     'doc.select_document':
       'Selecciona un archivo del directorio o crea un documento para comenzar.',
+    'home.title': 'Tu espacio de trabajo',
+    'home.directories': 'Directorios',
+    'home.empty_directories':
+      'Aún no tienes directorios creados. Crea uno para organizar tus documentos o empieza con un documento nuevo.',
+    'home.view_all_count': 'Ver los {count} documentos',
+    'home.new_in_directory': 'Nuevo documento en {name}',
 
     // Tipos de documentos especializados
     'doc_type.create_title': 'Crear documento',
@@ -1177,6 +1183,7 @@ const TRANSLATIONS: Record<Language, Record<string, string>> = {
     'slash.live_embed_desc': 'Incrusta un rango o gráfico de un libro Excel sincronizable',
     'live_embed.sync': 'Sincronizar desde Excel',
     'live_embed.select_sheet': 'Seleccionar libro Excel…',
+    'live_embed.pick_in_excel': 'Elegir en Excel',
     'slides.generate_from_doc': 'Generar desde documento',
     'slides.present': 'Presentar',
     'slides.add_slide': 'Nueva diapositiva',
@@ -1341,6 +1348,12 @@ const TRANSLATIONS: Record<Language, Record<string, string>> = {
     'doc.empty_note': 'This document has no blocks yet. Type "/" or press "+" to start.',
     'doc.none_open': 'No document open',
     'doc.select_document': 'Select a file from the directory or create a document to get started.',
+    'home.title': 'Your workspace',
+    'home.directories': 'Directories',
+    'home.empty_directories':
+      'No directories created yet. Create one to organize your documents or start with a new document.',
+    'home.view_all_count': 'View all {count} documents',
+    'home.new_in_directory': 'New document in {name}',
 
     // Specialized document types
     'doc_type.create_title': 'Create document',
@@ -2353,6 +2366,7 @@ const TRANSLATIONS: Record<Language, Record<string, string>> = {
     'slash.live_embed_desc': 'Embed a syncable range or chart from an Excel workbook',
     'live_embed.sync': 'Sync from Excel',
     'live_embed.select_sheet': 'Select Excel workbook…',
+    'live_embed.pick_in_excel': 'Pick in Excel',
     'slides.generate_from_doc': 'Generate from document',
     'slides.present': 'Present',
     'slides.add_slide': 'New slide',

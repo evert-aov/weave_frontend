@@ -66,7 +66,7 @@
     <button
       type="button"
       [class.active]="layout.sidebarViewMode() === 'all' && (!notesService.activeSpace() || notesService.activeSpace() === 'all')"
-      (click)="showAllNotes()"
+      (click)="showAllNotes(notesService.isSidebarCollapsed())"
       [title]="i18n.t('nav.all_documents')"
     >
       <app-icon name="grid" [size]="15"></app-icon>
@@ -78,7 +78,7 @@
     <button
       type="button"
       [class.active]="layout.sidebarViewMode() === 'favorites'"
-      (click)="showFavorites()"
+      (click)="showFavorites(notesService.isSidebarCollapsed())"
       [title]="i18n.t('nav.favorites')"
     >
       <app-icon name="star" [size]="15"></app-icon>
@@ -90,7 +90,7 @@
     <button
       type="button"
       [class.active]="layout.sidebarViewMode() === 'trash'"
-      (click)="showTrash()"
+      (click)="showTrash(notesService.isSidebarCollapsed())"
       [title]="i18n.t('nav.trash')"
     >
       <app-icon name="trash" [size]="15"></app-icon>
@@ -124,6 +124,21 @@
       }
     </button>
   </nav>
+
+  @if (notesService.isSidebarCollapsed()) {
+    <div class="collapsed-spaces">
+      <button
+        type="button"
+        class="collapsed-dir-btn"
+        [class.active]="layout.sidebarViewMode() === 'all' && !!notesService.activeSpace() && notesService.activeSpace() !== 'all'"
+        (click)="openDirectories()"
+        [title]="i18n.t('home.directories')"
+        [attr.aria-label]="i18n.t('home.directories')"
+      >
+        <app-icon name="folder" [size]="15"></app-icon>
+      </button>
+    </div>
+  }
 
   <!-- Sección de Papelera o Espacios / Jerarquía de Directorios -->
   @if (!notesService.isSidebarCollapsed()) {
