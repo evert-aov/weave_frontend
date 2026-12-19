@@ -3,7 +3,7 @@ import { LucideDynamicIcon, provideLucideIcons } from '../../../../shared/compon
 import { ChangeDetectionStrategy, Component, ElementRef, EventEmitter, Input, OnChanges, OnDestroy, OnInit, Output, SimpleChanges, ViewChild, inject, signal, } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
-  lucideAlignCenter, lucideAlignJustify, lucideAlignLeft, lucideAlignRight, lucideArrowDownUp, lucideArrowLeftRight, lucideArrowRightToLine, lucideArrowUpDown, lucideBarChart3, lucideBold, lucideBookOpen, lucideChevronDown, lucideChevronUp, lucideCode, lucideColumns, lucideCornerDownLeft, lucideDownload, lucideEraser, lucideFileCheck2, lucideFilePlus2, lucideFileText, lucideFrame, lucideGlobe, lucideHash, lucideImage, lucideIndentDecrease, lucideIndentIncrease, lucideItalic, lucideLink, lucideList, lucideListChecks, lucideListOrdered, lucideListTree, lucideMaximize, lucideMinus, lucideMoon, lucideMusic, lucidePaintBucket, lucidePaintbrush, lucidePalette, lucidePanelTop, lucidePrinter, lucideQuote, lucideRedo2, lucideRotateCw, lucideRuler, lucideScissors, lucideSliders, lucideSparkles, lucideStrikethrough, lucideSubscript, lucideSun, lucideSuperscript, lucideTable, lucideUnderline, lucideUndo2, lucideUpload, lucideVideo, lucideVolume2, lucideZoomIn, lucideZoomOut } from '@ng-icons/lucide';
+  lucideAlignCenter, lucideAlignJustify, lucideAlignLeft, lucideAlignRight, lucideArrowDownUp, lucideArrowLeftRight, lucideArrowRightToLine, lucideArrowUpDown, lucideBarChart3, lucideBold, lucideBookOpen, lucideChevronDown, lucideChevronUp, lucideCode, lucideColumns, lucideCornerDownLeft, lucideDownload, lucideEraser, lucideFileCheck2, lucideFilePlus2, lucideFileText, lucideFrame, lucideGlobe, lucideHash, lucideImage, lucideIndentDecrease, lucideIndentIncrease, lucideItalic, lucideLink, lucideList, lucideListChecks, lucideListOrdered, lucideListTree, lucideMaximize, lucideMinus, lucideMoon, lucideMusic, lucidePaintBucket, lucidePaintbrush, lucidePalette, lucidePanelTop, lucidePrinter, lucideQuote, lucideRedo2, lucideRotateCw, lucideRuler, lucideScissors, lucideSliders, lucideSparkles, lucideStrikethrough, lucideSubscript, lucideSun, lucideSuperscript, lucideTable, lucideTrash2, lucideUnderline, lucideUndo2, lucideUpload, lucideVideo, lucideVolume2, lucideZoomIn, lucideZoomOut } from '@ng-icons/lucide';
 import {
   DocumentLayoutConfig,
   DocumentViewMode,
@@ -36,6 +36,7 @@ import { WordInsertToolbarComponent } from '../word-insert-toolbar/word-insert-t
 import { WordDesignToolbarComponent } from '../word-design-toolbar/word-design-toolbar.component';
 import { WordLayoutToolbarComponent } from '../word-layout-toolbar/word-layout-toolbar.component';
 import { WordTableToolbarComponent } from '../word-table-toolbar/word-table-toolbar.component';
+import { WordImageToolbarComponent, WordImageWrapMode } from '../word-image-toolbar/word-image-toolbar.component';
 import { WordArtPreset } from '../../models/word-insert.model';
 import { I18nService } from '../../../../core/services/i18n.service';
 
@@ -72,6 +73,7 @@ const BORDER_STYLES_LIST: { id: PageBorderStyle; label: string; preview: string 
     WordDesignToolbarComponent,
     WordLayoutToolbarComponent,
     WordTableToolbarComponent,
+    WordImageToolbarComponent,
   ],
   providers: [
     provideLucideIcons({ lucideUndo2,
@@ -134,7 +136,8 @@ const BORDER_STYLES_LIST: { id: PageBorderStyle; label: string; preview: string 
       lucideArrowDownUp,
       lucideArrowLeftRight,
       lucideVolume2,
-      lucideHash }),
+      lucideHash,
+      lucideTrash2 }),
   ],
   templateUrl: './word-ribbon.component.html',
   styleUrls: ['./word-ribbon.component.css'],
@@ -173,6 +176,17 @@ export class WordRibbonComponent implements OnInit, OnChanges, OnDestroy {
   @Input() activeTableVerticalAlign: 'top' | 'middle' | 'bottom' = 'top';
   @Input() activeTableRepeatHeader = true;
   @Input() tableStyleRule: TableStyleRule | null = null;
+  @Input() activeTableTitle = '';
+  @Input() hasActiveImage = false;
+  @Input() activeImageTitle = '';
+  @Input() activeImageWidth = 0;
+  @Input() activeImageHeight = 0;
+  @Input() activeImageWrap: WordImageWrapMode = 'inline';
+  @Input() activeImageAlign: 'left' | 'center' | 'right' = 'left';
+  @Input() activeImageIsDrawing = false;
+  @Input() localDocxMode = false;
+  @Input() localDocxFileName = '';
+  @Input() hasUnsavedLocalChanges = false;
 
   @Output() setActiveTab = new EventEmitter<RibbonTab>();
   @Output() updateLayout = new EventEmitter<(prev: DocumentLayoutConfig) => DocumentLayoutConfig>();
@@ -191,6 +205,8 @@ export class WordRibbonComponent implements OnInit, OnChanges, OnDestroy {
   @Output() updateToc = new EventEmitter<void>();
   @Output() insertToc = new EventEmitter<void>();
   @Output() insertObjectIndex = new EventEmitter<'table' | 'figure'>();
+  @Output() removeToc = new EventEmitter<void>();
+  @Output() removeObjectIndex = new EventEmitter<'table' | 'figure'>();
   @Output() insertPageBreak = new EventEmitter<void>();
   @Output() addNewPage = new EventEmitter<void>();
   @Output() deletePage = new EventEmitter<void>();
@@ -199,7 +215,7 @@ export class WordRibbonComponent implements OnInit, OnChanges, OnDestroy {
   @Output() insertLink = new EventEmitter<void>();
   @Output() openIconsModal = new EventEmitter<void>();
   @Output() openSmartArtModal = new EventEmitter<void>();
-  @Output() insertShapeHtml = new EventEmitter<string>();
+  @Output() insertShape = new EventEmitter<string>();
   @Output() insert3dModel = new EventEmitter<void>();
   @Output() insertScreenshot = new EventEmitter<void>();
   @Output() insertComment = new EventEmitter<void>();
@@ -267,6 +283,16 @@ export class WordRibbonComponent implements OnInit, OnChanges, OnDestroy {
   @Output() applyTableStyle = new EventEmitter<{ rule: TableStyleRule; fixed: boolean; preserveExplicitCellFormatting?: boolean }>();
   @Output() setTableCellPadding = new EventEmitter<number>();
   @Output() distributeColumns = new EventEmitter<void>();
+  @Output() setTableTitle = new EventEmitter<string>();
+  @Output() setImageTitle = new EventEmitter<string>();
+  @Output() resizeActiveImage = new EventEmitter<{ width: number; height: number }>();
+  @Output() alignActiveImage = new EventEmitter<'left' | 'center' | 'right'>();
+  @Output() setActiveImageWrap = new EventEmitter<WordImageWrapMode>();
+  @Output() addActiveImageCaption = new EventEmitter<void>();
+  @Output() editActiveImageDrawing = new EventEmitter<void>();
+  @Output() deleteActiveImage = new EventEmitter<void>();
+  @Output() openLocalDocx = new EventEmitter<void>();
+  @Output() saveLocalDocx = new EventEmitter<void>();
 
   @ViewChild('toolbarRef') toolbarRef?: ElementRef<HTMLDivElement>;
 
@@ -288,6 +314,7 @@ export class WordRibbonComponent implements OnInit, OnChanges, OnDestroy {
     { id: 'home', labelKey: 'word.tab.home' },
     { id: 'insert', labelKey: 'word.tab.insert' },
     { id: 'table', labelKey: 'word.tab.table' },
+    { id: 'image', labelKey: 'word.tab.image' },
     { id: 'styles', labelKey: 'word.tab.styles' },
     { id: 'layout', labelKey: 'word.tab.layout' },
     { id: 'references', labelKey: 'word.academic.tab' },

@@ -629,6 +629,21 @@ export function layoutModelDocument(
       const style = styleFor(node);
       return [toFormulaBlock(node, style)];
     }
+    if (node.attributes['data-drawing-id']) {
+      const style = styleFor(node);
+      const w = Math.max(24, style.width || parsePx(node.attributes['data-width'], 280));
+      const h = Math.max(24, style.height || parsePx(node.attributes['data-height'], 180));
+      const wrap = (node.attributes['data-word-wrap'] as 'inline' | 'square' | 'tight' | 'behind' | 'infront' | undefined) || 'inline';
+      return [{
+        kind: 'image',
+        nodeId: node.id,
+        assetId: `weave-drawing://${node.attributes['data-drawing-id']}`,
+        align: style.align === 'justify' ? 'left' : (style.align ?? 'center'),
+        wrap,
+        width: w,
+        height: h,
+      }];
+    }
     if (node.tag === 'hr') {
       const style = styles.get(node.id) || { font: '12px serif', color: '#cbd5e1', lineHeight: 12 };
       return [{ kind: 'rule', nodeId: node.id, height: style.lineHeight || 12, thickness: 1.5, color: style.color || '#cbd5e1', before: style.before, after: style.after }];
@@ -910,7 +925,8 @@ export function layoutModelDocument(
     }
     if (node.tag === 'img') {
       if (!node.attributes['src'] || !style.width || !style.height) throw new Error('Unresolved image resource/dimensions');
-      return [{ kind: 'image', nodeId: node.id, assetId: node.attributes['src'], align: style.align==='justify'?'left':style.align, width: style.width, height: style.height }];
+      const wrap = (node.attributes['data-word-wrap'] as 'inline' | 'square' | 'tight' | 'behind' | 'infront' | undefined) || 'inline';
+      return [{ kind: 'image', nodeId: node.id, assetId: node.attributes['src'], align: style.align==='justify'?'left':style.align, wrap, width: style.width, height: style.height }];
     }
     if (node.tag === 'table') {
       if (!style.columns) throw new Error('Unresolved table columns');
@@ -1523,12 +1539,12 @@ export function resolveDefaultModelStyles(
       resolved.indentLeft = (resolved.indentLeft || 0) + 16;
       resolved.borderLeft = { width: 3, color: '#3b82f6' };
     }
-    if (node.tag === 'img' || node.tag === 'svg') {
+    if (node.tag === 'img' || node.tag === 'svg' || node.attributes['data-drawing-id']) {
       const vbParts = (node.attributes['viewBox'] || '').trim().split(/[\s,]+/).map(Number);
       const vbW = node.tag === 'svg' && vbParts.length === 4 && Number.isFinite(vbParts[2]) && vbParts[2] > 0 ? vbParts[2] : undefined;
       const vbH = node.tag === 'svg' && vbParts.length === 4 && Number.isFinite(vbParts[3]) && vbParts[3] > 0 ? vbParts[3] : undefined;
-      resolved.width = parsePx(inline['width'] || node.attributes['width'], vbW ?? (node.tag === 'svg' ? 120 : 160));
-      resolved.height = parsePx(inline['height'] || node.attributes['height'], vbH ?? (node.tag === 'svg' ? 80 : 120));
+      resolved.width = parsePx(inline['width'] || node.attributes['width'] || node.attributes['data-width'], vbW ?? (node.tag === 'svg' ? 120 : 160));
+      resolved.height = parsePx(inline['height'] || node.attributes['height'] || node.attributes['data-height'], vbH ?? (node.tag === 'svg' ? 80 : 120));
     }
     if (node.tag === 'table') {
       const trNodes: Extract<DocumentNode, { kind: 'element' }>[] = [];

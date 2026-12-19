@@ -8,12 +8,14 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import { NotesService } from '../../core/services/notes.service';
 import { AuthService } from '../../core/services/auth.service';
 import { SpacesService } from '../../core/services/spaces.service';
 import { I18nService } from '../../core/services/i18n.service';
+import { ThemeService } from '../../core/services/theme.service';
 import { IconComponent, IconName } from '../../shared/components/icon/icon.component';
-import { NoteStatus, NoteSummary } from '../../core/models/note.model';
+import { DocType, NoteStatus, NoteSummary } from '../../core/models/note.model';
 import { Space } from '../../core/models/space.model';
 import { WorkspaceLayoutService } from '../../core/services/workspace-layout.service';
 import { SplitViewService } from '../../core/services/split-view.service';
@@ -56,14 +58,23 @@ export class SidebarComponent implements OnInit {
   readonly i18n = inject(I18nService);
   readonly layout = inject(WorkspaceLayoutService);
   readonly splitView = inject(SplitViewService);
+  readonly theme = inject(ThemeService);
   private readonly actions = inject(WorkspaceActionsService);
   private readonly dialogs = inject(DialogService);
+  private readonly router = inject(Router, { optional: true });
 
   searchQuery = '';
   readonly statusFilter = signal<NoteStatus | 'all'>('all');
   readonly tagFilter = signal<string>('');
   readonly showUserMenu = signal<boolean>(false);
+  readonly showSettingsMenu = signal<boolean>(false);
   readonly expandedSpaces = signal<Set<string>>(new Set<string>());
+
+  isAuthenticated(): boolean {
+    const auth = this.authService as AuthService & { isAuthenticated?: () => boolean };
+    if (typeof auth.isAuthenticated === 'function') return auth.isAuthenticated();
+    return Boolean(auth.currentUser?.());
+  }
 
   readonly favoritesCount = computed<number>(
     () => this.notesService.notesList().filter((n) => Boolean(n.isFavorite)).length,
@@ -142,24 +153,66 @@ export class SidebarComponent implements OnInit {
     if (this.showUserMenu()) {
       this.showUserMenu.set(false);
     }
+    if (this.showSettingsMenu()) {
+      this.showSettingsMenu.set(false);
+    }
   }
 
   ngOnInit(): void {
+    if (!this.isAuthenticated()) {
+      if (typeof window !== 'undefined' && window.innerWidth > 760) {
+        this.notesService.isSidebarCollapsed.set(false);
+      }
+      return;
+    }
     this.spacesService.loadSpaces().subscribe({
       next: (spaces) => {
         // Expandir por defecto todos los directorios al iniciar
         const allIds = new Set(spaces.map((s) => s._id));
         this.expandedSpaces.set(allIds);
       },
+      error: () => {
+        // Sin conexión o sesión caducada: el árbol queda vacío.
+      },
     });
-    this.notesService.loadNotes().subscribe();
+    this.notesService.loadNotes().subscribe({ error: () => {} });
   }
 
   toggleUserMenu(event?: MouseEvent): void {
     if (event) {
       event.stopPropagation();
     }
+    this.showSettingsMenu.set(false);
     this.showUserMenu.update((prev) => !prev);
+  }
+
+  toggleSettingsMenu(event?: MouseEvent): void {
+    if (event) {
+      event.stopPropagation();
+    }
+    this.showUserMenu.set(false);
+    this.showSettingsMenu.update((prev) => !prev);
+  }
+
+  toggleTheme(): void {
+    this.theme.toggleTheme();
+  }
+
+  toggleLanguage(): void {
+    this.i18n.toggleLanguage();
+  }
+
+  goToLogin(): void {
+    this.showSettingsMenu.set(false);
+    if (this.router) {
+      void this.router.navigate(['/login'], {
+        queryParams: { document: this.notesService.currentNote()?._id || undefined },
+      });
+      return;
+    }
+    if (typeof window !== 'undefined') {
+      window.location.assign('/login');
+    }
   }
 
   readonly loggingOut = signal(false);
@@ -244,26 +297,63 @@ export class SidebarComponent implements OnInit {
     });
 
     // Cargar o filtrar las notas del espacio
-    this.notesService.loadNotes(targetSpace).subscribe();
+    if (this.isAuthenticated()) {
+      this.notesService.loadNotes(targetSpace).subscribe({ error: () => {} });
+    }
   }
 
   showAllNotes(expand = false): void {
     this.layout.sidebarViewMode.set('all');
     this.notesService.activeSpace.set('all');
-    this.notesService.loadNotes().subscribe();
+    if (this.isAuthenticated()) {
+      this.notesService.loadNotes().subscribe({ error: () => {} });
+    }
+    if (expand) this.notesService.isSidebarCollapsed.set(false);
+  }
+
+  showDashboard(expand = false): void {
+    this.layout.sidebarViewMode.set('dashboard');
+    this.notesService.activeSpace.set('all');
+    this.notesService.currentNote.set(null);
+    this.layout.dashboardTab?.set('all');
+    if (expand) this.notesService.isSidebarCollapsed.set(false);
+  }
+
+  showRecentDocuments(expand = false): void {
+    this.layout.sidebarViewMode.set('recent');
+    this.notesService.activeSpace.set('all');
+    this.notesService.currentNote.set(null);
+    this.layout.dashboardTab?.set('all');
+    if (this.isAuthenticated()) {
+      this.notesService.loadNotes().subscribe({ error: () => {} });
+    }
+    if (expand) this.notesService.isSidebarCollapsed.set(false);
+  }
+
+  showLocalFiles(expand = false): void {
+    this.layout.sidebarViewMode.set('local');
+    this.notesService.currentNote.set(null);
+    this.layout.dashboardTab?.set('local');
     if (expand) this.notesService.isSidebarCollapsed.set(false);
   }
 
   showFavorites(expand = false): void {
     this.layout.sidebarViewMode.set('favorites');
     this.notesService.activeSpace.set('all');
-    this.notesService.loadNotes('all').subscribe();
+    if (this.isAuthenticated()) {
+      this.notesService.loadNotes('all').subscribe({ error: () => {} });
+    } else {
+      this.notesService.currentNote.set(null);
+      this.layout.dashboardTab?.set('favorites');
+    }
     if (expand) this.notesService.isSidebarCollapsed.set(false);
   }
 
   showTrash(expand = false): void {
     this.layout.sidebarViewMode.set('trash');
-    this.notesService.loadTrash().subscribe();
+    if (this.isAuthenticated()) {
+      this.notesService.loadTrash().subscribe({ error: () => {} });
+    }
     if (expand) this.notesService.isSidebarCollapsed.set(false);
   }
 
@@ -273,7 +363,8 @@ export class SidebarComponent implements OnInit {
   }
 
   restoreFromTrash(noteId: string): void {
-    this.notesService.restoreNote(noteId).subscribe();
+    if (!this.isAuthenticated()) return;
+    this.notesService.restoreNote(noteId).subscribe({ error: () => {} });
   }
 
   permanentlyDeleteFromTrash(note: NoteSummary): void {
@@ -321,7 +412,8 @@ export class SidebarComponent implements OnInit {
   }
 
   openNote(note: NoteSummary): void {
-    this.notesService.loadNoteById(note._id).subscribe();
+    this.layout.sidebarViewMode.set('all');
+    this.notesService.loadNoteById(note._id).subscribe({ error: () => {} });
     if (typeof window !== 'undefined' && window.innerWidth <= 760) {
       this.notesService.isSidebarCollapsed.set(true);
     }
@@ -329,9 +421,20 @@ export class SidebarComponent implements OnInit {
 
   openCreateDocModal(space?: Space, event?: MouseEvent): void {
     event?.stopPropagation();
+    if (!this.isAuthenticated()) {
+      this.actions.createLocalDocumentFlow?.(space, () => {
+        if (space) this.expandedSpaces.update((previous) => new Set(previous).add(space._id));
+      });
+      return;
+    }
     this.actions.createDocument(space, () => {
       if (space) this.expandedSpaces.update((previous) => new Set(previous).add(space._id));
     });
+  }
+
+  createTypedDocument(type: DocType, event?: MouseEvent): void {
+    event?.stopPropagation();
+    this.actions.createDocumentByType?.(type, !this.isAuthenticated());
   }
 
   getNoteIcon(docType?: string): IconName {
@@ -346,6 +449,8 @@ export class SidebarComponent implements OnInit {
         return 'canvas';
       case 'slide':
         return 'presentation';
+      case 'pdf':
+        return 'file-text';
       default:
         return 'file-text';
     }
@@ -357,6 +462,10 @@ export class SidebarComponent implements OnInit {
 
   createNoteInSpace(space: Space, event?: MouseEvent): void {
     this.openCreateDocModal(space, event);
+  }
+
+  createInActiveSpace(): void {
+    this.createNoteInActiveSpace();
   }
 
   createDirectory(): void {
@@ -380,7 +489,7 @@ export class SidebarComponent implements OnInit {
     }
     this.actions.renameDirectory(space, (updated) => {
       if (this.notesService.activeSpace() === (space.path || space.name)) this.notesService.activeSpace.set(updated.path || updated.name);
-      this.notesService.loadNotes().subscribe();
+      this.notesService.loadNotes().subscribe({ error: () => {} });
     });
   }
 

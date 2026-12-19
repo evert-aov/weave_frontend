@@ -17,6 +17,7 @@ import { Block, BlockType } from '../models/block.model';
 import { DocumentTab } from '../models/tab.model';
 import { DocumentHistoryService } from './document-history.service';
 import { OfflineSyncService } from './offline-sync.service';
+import { LocalFileRegistryService } from './local-file-registry.service';
 
 import { environment } from '../../../environments/environment';
 
@@ -31,6 +32,7 @@ import { environment } from '../../../environments/environment';
 export class NotesService {
   private readonly documentHistory = inject(DocumentHistoryService);
   private readonly offlineSync = inject(OfflineSyncService);
+  private readonly localFiles = inject(LocalFileRegistryService);
   private readonly http = inject(HttpClient);
   private readonly serverBaseUrl = environment.serverBaseUrl;
   private readonly apiUrl = `${environment.apiUrl}/notes`;
@@ -268,6 +270,11 @@ export class NotesService {
 
     const updatedTabs = currentTabs.filter((t) => t.noteId !== noteId);
     this.openTabs.set(updatedTabs);
+    if (this.isLocalNoteId(noteId)) {
+      this.loadedNotes.delete(noteId);
+      this.localFiles.remove(noteId);
+      this.notesList.update((list) => list.filter((item) => item._id !== noteId));
+    }
 
     if (this.currentNote()?._id === noteId) {
       if (updatedTabs.length > 0) {
@@ -352,10 +359,181 @@ export class NotesService {
     return this.http.get<NoteSummary[]>(`${this.apiUrl}?view=summary`);
   }
 
+  isLocalNoteId(id?: string | null): boolean {
+    return Boolean(id && id.startsWith('local-'));
+  }
+
+  /** Abre una nota local efímera (.docx / .xlsx / .pdf) sin guardarla en la base de datos. */
+  openLocalNote(note: Note): Note {
+    const now = new Date().toISOString();
+    const normalized: Note = {
+      ...note,
+      space: note.space || 'Local',
+      tags: note.tags || [],
+      blocks: note.blocks || [],
+      isFavorite: Boolean(note.isFavorite),
+      status: note.status ?? 'draft',
+      createdAt: note.createdAt || now,
+      updatedAt: note.updatedAt || now,
+    };
+    this.loadedNotes.set(normalized._id, normalized);
+    this.currentNote.set(normalized);
+    this.saveStatus.set('saved');
+    this.isReadingMode.set(false);
+    this.documentWidthMode.set('notebook');
+    this.openTab(normalized);
+    this.notesList.update((list) => [this.summarize(normalized), ...list.filter((item) => item._id !== normalized._id)]);
+    this.syncLocalRecent(normalized);
+    return normalized;
+  }
+
+  private syncLocalRecent(note: Note): void {
+    const fileEntry = this.localFiles.get(note._id);
+    const existingRecent = this.localFiles.getRecent(note._id);
+    const isDisk = Boolean(fileEntry?.filePath || existingRecent?.source === 'disk');
+    const sizeBytes = isDisk
+      ? (fileEntry?.bytes?.byteLength ?? existingRecent?.sizeBytes)
+      : this.localFiles.saveLocalNoteSnapshot(note);
+
+    this.localFiles.upsertRecent({
+      id: note._id,
+      title: note.title || 'Untitled',
+      docType: (note.docType || 'block') as DocType,
+      ...(fileEntry?.fileName ? { fileName: fileEntry.fileName } : existingRecent?.fileName ? { fileName: existingRecent.fileName } : {}),
+      ...(fileEntry?.filePath ? { filePath: fileEntry.filePath } : existingRecent?.filePath ? { filePath: existingRecent.filePath } : {}),
+      ...(sizeBytes !== undefined ? { sizeBytes } : {}),
+      space: note.space || 'Local',
+      isFavorite: Boolean(note.isFavorite),
+      updatedAt: note.updatedAt || new Date().toISOString(),
+      source: isDisk ? 'disk' : 'created',
+    });
+  }
+
+  /** Guarda localmente documentos no binarios (block, canvas, slide, latex) pidiendo ubicación la primera vez. */
+  async saveLocalNoteToDisk(note: Note): Promise<void> {
+    const docType: DocType = (note.docType || 'block') as DocType;
+    const extension = docType === 'latex' ? 'tex' : 'weave.json';
+    const safeTitle = (note.title || 'documento').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'documento';
+    if (!this.localFiles.get(note._id)) {
+      this.localFiles.register({
+        noteId: note._id,
+        docType,
+        fileName: `${safeTitle}.${extension}`,
+        fileHandle: null,
+        lastModified: Date.now(),
+        dirty: true,
+      });
+    }
+
+    let blob: Blob;
+    if (docType === 'latex') {
+      const dd = (note.docData || {}) as Record<string, unknown>;
+      const source = typeof dd['source'] === 'string'
+        ? dd['source']
+        : typeof dd['latex'] === 'string'
+          ? dd['latex']
+          : typeof dd['content'] === 'string'
+            ? dd['content']
+            : '';
+      blob = new Blob([source], { type: 'text/x-tex;charset=utf-8' });
+    } else {
+      const payload = {
+        weaveFormat: 1,
+        docType,
+        title: note.title || 'Untitled',
+        lead: note.lead || '',
+        space: note.space || 'Local',
+        tags: note.tags || [],
+        blocks: note.blocks || [],
+        docData: note.docData ?? null,
+      };
+      blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    }
+
+    this.saveStatus.set('saving');
+    try {
+      const res = await this.localFiles.writeLocalBlob(note._id, blob);
+      if (res.mode === 'cancelled') {
+        this.saveStatus.set('unsaved');
+        return;
+      }
+      this.localFiles.markDirty(note._id, false);
+      this.saveStatus.set('saved');
+      this.syncLocalRecent({ ...note, updatedAt: new Date(res.lastModified).toISOString() });
+    } catch (err) {
+      console.error('Error saving local note to disk:', err);
+      this.saveStatus.set('unsaved');
+    }
+  }
+
+  /**
+   * Crea una nota local efímera (sin backend) para trabajar sin iniciar sesión.
+   * No se persiste en MongoDB; los archivos binarios asociados se registran aparte.
+   */
+  createLocalNote(options: { title?: string; space?: string; docType?: DocType; docData?: any } = {}): Note {
+    const docType = options.docType ?? 'block';
+    const defaultTitles: Record<DocType, string> = {
+      block: 'Untitled note',
+      sheet: 'Nueva Hoja de Cálculo',
+      doc: 'Nuevo Documento',
+      canvas: 'Nuevo Lienzo',
+      slide: 'Nueva Presentación PowerPoint',
+      latex: 'Nuevo documento LaTeX',
+      pdf: 'Documento PDF',
+    };
+    const title = options.title?.trim() || defaultTitles[docType] || 'Untitled note';
+    const now = new Date().toISOString();
+    const blocks: Block[] =
+      docType === 'block'
+        ? [
+            {
+              id: `b-${Date.now()}-1`,
+              type: 'text',
+              order: 0,
+              content: { format: 'richtext', html: '<p></p>' },
+              metadata: {},
+            },
+          ]
+        : [];
+    const note: Note = {
+      _id: `local-${docType}-${typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : Math.random().toString(36).slice(2)}`,
+      userId: 'local',
+      title,
+      lead: '',
+      space: options.space || 'Local',
+      docType,
+      docData: options.docData ?? null,
+      tags: [],
+      isFavorite: false,
+      status: 'draft',
+      deletedAt: null,
+      blocks,
+      createdAt: now,
+      updatedAt: now,
+    };
+    return this.openLocalNote(note);
+  }
+
   /**
    * Selecciona o carga una nota por su ID.
    */
   loadNoteById(id: string, historyIndex?: number): Observable<Note> {
+    if (this.isLocalNoteId(id)) {
+      const local = this.loadedNotes.get(id);
+      if (local) {
+        this.currentNote.set(local);
+        this.isLoadingNote.set(false);
+        this.noteLoadFailed.set(false);
+        this.openTab(local);
+        return of(local);
+      }
+      const snapshot = this.localFiles.loadLocalNoteSnapshot(id);
+      if (snapshot) {
+        this.isLoadingNote.set(false);
+        this.noteLoadFailed.set(false);
+        return of(this.openLocalNote(snapshot));
+      }
+    }
     return defer(() => {
       const version = ++this.noteLoadVersion;
       this.isLoadingNote.set(true);
@@ -407,6 +585,12 @@ export class NotesService {
   }
 
   private commitUpdatedNote(updated: Note, syncMeta = false): void {
+    if (this.isLocalNoteId(updated._id)) {
+      updated = { ...updated, updatedAt: new Date().toISOString() };
+      this.notesList.update((list) =>
+        list.map((n) => (n._id === updated._id ? this.summarize(updated) : n)),
+      );
+    }
     this.loadedNotes.set(updated._id, updated);
     if (this.currentNote()?._id === updated._id) {
       this.currentNote.set(updated);
@@ -491,6 +675,7 @@ export class NotesService {
       canvas: 'Nuevo Lienzo',
       slide: 'Nueva Presentación PowerPoint',
       latex: 'Nuevo documento LaTeX',
+      pdf: 'Documento PDF',
     };
     const t = title || defaultTitles[docType] || 'Untitled note';
 
@@ -564,6 +749,11 @@ export class NotesService {
   saveCurrentNote(): void {
     const note = this.currentNote();
     if (!note) return;
+    if (this.isLocalNoteId(note._id)) {
+      if (note.docType === 'doc' || note.docType === 'sheet' || note.docType === 'pdf') return;
+      void this.saveLocalNoteToDisk(note);
+      return;
+    }
     this.saveStatus.set('saving');
     this.http
       .put<Note>(`${this.apiUrl}/${note._id}`, {
@@ -794,17 +984,23 @@ export class NotesService {
 
   /** El ID queda fijado al abrir la confirmación, aunque después cambie el archivo activo. */
   deleteNote(noteIdToDelete: string): Observable<any> {
+    const removeLocal = () => {
+      this.loadedNotes.delete(noteIdToDelete);
+      this.localFiles.remove(noteIdToDelete);
+      this.documentHistory.remove(noteIdToDelete);
+      this.savedPayloads.delete(noteIdToDelete);
+      this.pendingSaveIds.delete(noteIdToDelete);
+      this.closeTab(noteIdToDelete);
+      if (this.currentNote()?._id === noteIdToDelete) this.currentNote.set(null);
+      const remaining = this.notesList().filter((n) => n._id !== noteIdToDelete);
+      this.notesList.set(remaining);
+    };
+    if (this.isLocalNoteId(noteIdToDelete)) {
+      removeLocal();
+      return of({ success: true });
+    }
     return this.http.delete(`${this.apiUrl}/${noteIdToDelete}`).pipe(
-      tap(() => {
-        this.loadedNotes.delete(noteIdToDelete);
-        this.documentHistory.remove(noteIdToDelete);
-        this.savedPayloads.delete(noteIdToDelete);
-        this.pendingSaveIds.delete(noteIdToDelete);
-        this.closeTab(noteIdToDelete);
-        if (this.currentNote()?._id === noteIdToDelete) this.currentNote.set(null);
-        const remaining = this.notesList().filter((n) => n._id !== noteIdToDelete);
-        this.notesList.set(remaining);
-      }),
+      tap(removeLocal),
     );
   }
 
@@ -961,6 +1157,12 @@ export class NotesService {
 
   private triggerAutoSave(note: Note): void {
     this.loadedNotes.set(note._id, note);
+    if (this.isLocalNoteId(note._id)) {
+      this.localFiles.markDirty(note._id, true);
+      this.saveStatus.set('unsaved');
+      this.syncLocalRecent({ ...note, updatedAt: new Date().toISOString() });
+      return;
+    }
     const payload = this.getNotePayload(note);
     if (payload === this.savedPayloads.get(note._id) && !this.pendingSaveIds.has(note._id)) {
       return; // El contenido es idéntico al guardado: no activar guardado en base de datos
@@ -977,6 +1179,7 @@ export class NotesService {
 
   /** Solo metadatos para referencias; no cambia selección, pestañas ni espacio activo. */
   listDocumentReferences(): Observable<NoteSummary[]> {
+    if (this.isLocalNoteId(this.currentNote()?._id)) return of([]);
     return this.http.get<NoteSummary[]>(`${this.apiUrl}?view=summary`);
   }
 
@@ -996,6 +1199,7 @@ export class NotesService {
   }
 
   getBacklinks(noteId: string): Observable<NoteSummary[]> {
+    if (this.isLocalNoteId(noteId)) return of([]);
     return this.http.get<NoteSummary[]>(`${this.apiUrl}/${noteId}/backlinks`);
   }
 
@@ -1033,6 +1237,18 @@ export class NotesService {
         ? this.currentNote()!
         : this.notesList().find((n) => n._id === targetId);
     const nextFavorite = !Boolean(currentItem?.isFavorite);
+
+    if (this.isLocalNoteId(targetId)) {
+      if (this.currentNote()?._id === targetId) {
+        this.updateMeta({ isFavorite: nextFavorite });
+      } else {
+        this.notesList.update((list) =>
+          list.map((n) => (n._id === targetId ? { ...n, isFavorite: nextFavorite } : n)),
+        );
+      }
+      this.localFiles.toggleRecentFavorite(targetId);
+      return of(null);
+    }
 
     if (this.currentNote()?._id === targetId) {
       this.updateMeta({ isFavorite: nextFavorite });

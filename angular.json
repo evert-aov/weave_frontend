@@ -28,6 +28,11 @@
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "pdf.worker.min.mjs",
+                "input": "node_modules/pdfjs-dist/build",
+                "output": "assets/pdfjs"
               }
             ],
             "styles": [
@@ -49,7 +54,8 @@
               "core-js",
               "raf",
               "rgbcolor",
-              "saxes"
+              "saxes",
+              "pako"
             ]
           },
           "configurations": {
@@ -122,12 +128,15 @@
             "host": "127.0.0.1",
             "port": 5000,
             "proxyConfig": "proxy.conf.json",
+            "prebundle": {
+              "exclude": ["pdfjs-dist", "pdf-lib", "tesseract.js"]
+            },
             "headers": {
               "X-Frame-Options": "DENY",
               "X-Content-Type-Options": "nosniff",
               "Referrer-Policy": "strict-origin-when-cross-origin",
               "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
-              "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://api.dicebear.com http://127.0.0.1:5001 http://localhost:5001; connect-src 'self' blob: ws://localhost:5000 ws://127.0.0.1:5000 http://127.0.0.1:5001 http://localhost:5001; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+              "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://api.dicebear.com http://127.0.0.1:5001 http://localhost:5001 https://weavebackend-production-9161f381.up.railway.app; connect-src 'self' blob: ws://localhost:5000 ws://127.0.0.1:5000 http://127.0.0.1:5001 http://localhost:5001 https://weavebackend-production-9161f381.up.railway.app; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
             }
           },
           "configurations": {

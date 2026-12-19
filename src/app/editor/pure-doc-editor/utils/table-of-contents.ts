@@ -290,3 +290,53 @@ export function rebuildObjectIndexInDomPages(
   content.splice(position, 0, ...builtPages);
   return { pages: content, index: position, entries: shifted, found };
 }
+
+
+export function removeTableOfContentsFromDomPages(pages: DocumentPage[]): { pages: DocumentPage[]; found: boolean } {
+  let found = false;
+  const next: DocumentPage[] = [];
+  for (const page of pages) {
+    const body = document.createElement('div');
+    body.innerHTML = page.html;
+    const matches = body.querySelectorAll(TOC_SELECTOR);
+    if (matches.length) {
+      found = true;
+      matches.forEach(node => node.remove());
+    }
+    if (meaningful(body) || !matches.length) {
+      next.push({ ...page, html: body.innerHTML });
+    }
+  }
+  if (!found) return { pages, found: false };
+  return {
+    pages: next.length ? next : [{ id: pages[0]?.id || crypto.randomUUID(), html: '<p><br></p>' }],
+    found: true,
+  };
+}
+
+export function removeObjectIndexFromDomPages(
+  pages: DocumentPage[],
+  kind: 'table' | 'figure',
+): { pages: DocumentPage[]; found: boolean } {
+  const attr = kind === 'table' ? 'tables' : 'figures';
+  const selector = `[data-word-list-of="${attr}"]`;
+  let found = false;
+  const next: DocumentPage[] = [];
+  for (const page of pages) {
+    const body = document.createElement('div');
+    body.innerHTML = page.html;
+    const matches = body.querySelectorAll(selector);
+    if (matches.length) {
+      found = true;
+      matches.forEach(node => node.remove());
+    }
+    if (meaningful(body) || !matches.length) {
+      next.push({ ...page, html: body.innerHTML });
+    }
+  }
+  if (!found) return { pages, found: false };
+  return {
+    pages: next.length ? next : [{ id: pages[0]?.id || crypto.randomUUID(), html: '<p><br></p>' }],
+    found: true,
+  };
+}

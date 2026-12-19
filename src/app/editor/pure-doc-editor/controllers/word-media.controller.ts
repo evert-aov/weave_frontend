@@ -3,6 +3,9 @@ import { markDocumentSelection } from '../utils/document-selection';
 import { applyInlineProperties, inlineProperties } from '../utils/home-editing';
 import { clipboardTableHtml } from '../../../shared/utils/clipboard-table';
 import { SmartArtItem } from '../models/word-insert.model';
+import { DocFloatingArtwork } from '../models/word-document.model';
+import type { CanvasSceneData } from '../../pure-canvas-editor/engine/canvas-model';
+import type { DocumentCaptureBounds } from '../components/word-screenshot-overlay/word-screenshot-overlay.component';
 import { ICON_SVG_PATHS } from '../constants/word-insert.constants';
 
 import type { PureDocEditorComponent } from '../pure-doc-editor.component';
@@ -14,9 +17,11 @@ type WordMediaControllerHost = Pick<PureDocEditorComponent,
   | 'checkAndPaginateOverflow'
   | 'commitPageDomToState'
   | 'copiedInlineStyle'
+  | 'drawings'
   | 'editingLatexCode'
   | 'editingLatexElement'
   | 'executeCommand'
+  | 'floatingArtwork'
   | 'formatPainterActive'
   | 'getPageBody'
   | 'headings'
@@ -27,6 +32,8 @@ type WordMediaControllerHost = Pick<PureDocEditorComponent,
   | 'latexModalOpen'
   | 'pages'
   | 'pushUndoSnapshot'
+  | 'screenshotModeOpen'
+  | 'selectedArtworkId'
   | 'smartArtModalOpen'
   | 'updateSelectionFormats'>;
 type WordMediaControllerHooks = Pick<WordEditorHooks,
@@ -40,6 +47,7 @@ type WordMediaControllerHooks = Pick<WordEditorHooks,
   | 'liveBodies'
   | 'notesService'
   | 'pendingTypingStyle'
+  | 'pushCanvasMetaHistory'
   | 'restoreSelection'
   | 'saveSelection'
   | 'scheduleAutoSave'
@@ -86,34 +94,81 @@ export class WordMediaController {
         return;
       }
 
-      const activeEl = this.editor.getPageBody(this.editor.pages()[targetIdx]?.id) || this.hooks.getActivePageElement();
-
-      if (activeEl) {
-        activeEl.focus();
-        const sel = window.getSelection();
-        if (sel && sel.rangeCount > 0 && activeEl.contains(sel.anchorNode)) {
-          document.execCommand('insertHTML', false, figureHtml);
-        } else {
-          activeEl.insertAdjacentHTML('beforeend', figureHtml);
-        }
-        this.editor.commitPageDomToState(targetIdx);
-        this.editor.checkAndPaginateOverflow(targetIdx);
-        this.hooks.scheduleAutoSave(this.hooks.collectDocData());
-        this.hooks.showToast('Imagen persistida físicamente en servidor con éxito');
-      } else {
-        this.editor.insertHtmlAtCursorOrActivePage(figureHtml);
-        this.hooks.showToast('Imagen persistida físicamente en servidor con éxito');
-      }
+      this.insertHtmlIntoPage(figureHtml, targetIdx);
+      this.hooks.showToast('Imagen persistida físicamente en servidor con éxito');
     } catch (err) {
       console.error('[PureDocEditor] Error subiendo imagen:', err);
       this.hooks.showToast('Error al subir la imagen al servidor');
     }
   }
 
+  /** Inserta HTML en la selección activa de la página y sincroniza el estado del documento. */
+  private insertHtmlIntoPage(html: string, targetIdx: number): void {
+    const activeEl = this.editor.getPageBody(this.editor.pages()[targetIdx]?.id) || this.hooks.getActivePageElement();
+    if (activeEl) {
+      activeEl.focus();
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount > 0 && activeEl.contains(sel.anchorNode)) {
+        document.execCommand('insertHTML', false, html);
+      } else {
+        activeEl.insertAdjacentHTML('beforeend', html);
+      }
+      this.editor.commitPageDomToState(targetIdx);
+      this.editor.checkAndPaginateOverflow(targetIdx);
+      this.hooks.scheduleAutoSave(this.hooks.collectDocData());
+    } else {
+      this.editor.insertHtmlAtCursorOrActivePage(html);
+    }
+  }
+
+  /**
+   * Re-aloja en el servidor toda imagen (`<img src="...">`) pegada vía HTML para crear
+   * un archivo físico propio en la nota actual en lugar de compartir URLs externas o de otro usuario.
+   */
+  private async rehostPastedHtmlImages(rawHtml: string, pageIndex: number): Promise<void> {
+    const container = document.createElement('div');
+    container.innerHTML = rawHtml;
+    const imgs = Array.from(container.querySelectorAll('img'));
+    if (!imgs.length) return;
+
+    this.hooks.saveSelection();
+    this.hooks.showToast('Guardando copia física de imagen pegada...');
+    let uploadedCount = 0;
+
+    for (const img of imgs) {
+      const src = img.getAttribute('src')?.trim() || '';
+      if (!src) continue;
+      try {
+        const resolved = new URL(src, document.baseURI);
+        if (!['http:', 'https:', 'data:', 'blob:'].includes(resolved.protocol)) continue;
+        const response = await fetch(resolved.href, {
+          credentials: resolved.origin === location.origin ? 'same-origin' : 'omit',
+        });
+        if (!response.ok) continue;
+        const blob = await response.blob();
+        if (!blob.type.startsWith('image/')) continue;
+        const ext = blob.type.split('/')[1]?.split('+')[0] || 'png';
+        const file = new File([blob], `pasted-image.${ext}`, { type: blob.type });
+        const uploaded = await firstValueFrom(this.hooks.notesService.uploadImage(file));
+        img.setAttribute('src', this.hooks.imageStore.toDisplayUrl(uploaded.url));
+        uploadedCount++;
+      } catch {
+        // Si falla (ej. CORS externo), conserva el src original para no perder la figura.
+      }
+    }
+
+    this.hooks.restoreSelection();
+    this.insertHtmlIntoPage(container.innerHTML, pageIndex);
+    if (uploadedCount > 0) {
+      this.hooks.showToast('Imagen persistida físicamente en servidor con éxito');
+    }
+  }
+
   async onPagePaste(e: ClipboardEvent, pageIndex: number): Promise<void> {
     if (this.editor.isReadMode()) return;
     const clipboard = e.clipboardData;
-    const html = clipboardTableHtml(clipboard?.getData('text/html') ?? '', clipboard?.getData('text/plain') ?? '');
+    const rawHtml = clipboard?.getData('text/html') ?? '';
+    const html = clipboardTableHtml(rawHtml, clipboard?.getData('text/plain') ?? '');
     if (html) {
       e.preventDefault();
       this.editor.activePageIndex.set(pageIndex);
@@ -122,19 +177,24 @@ export class WordMediaController {
       return;
     }
     const items = e.clipboardData?.items;
-    if (!items) return;
-
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i];
-      if (item.type.startsWith('image/')) {
-        e.preventDefault();
-        const file = item.getAsFile();
-        if (file) {
-          this.editor.activePageIndex.set(pageIndex);
-          await this.uploadAndInsertImageFile(file, pageIndex);
+    if (items) {
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (item.type.startsWith('image/')) {
+          e.preventDefault();
+          const file = item.getAsFile();
+          if (file) {
+            this.editor.activePageIndex.set(pageIndex);
+            await this.uploadAndInsertImageFile(file, pageIndex);
+          }
+          return;
         }
-        return;
       }
+    }
+    if (/<img\b/i.test(rawHtml)) {
+      e.preventDefault();
+      this.editor.activePageIndex.set(pageIndex);
+      await this.rehostPastedHtmlImages(rawHtml, pageIndex);
     }
   }
 
@@ -158,10 +218,96 @@ export class WordMediaController {
     }
   }
 
-  handleInsertShapeHtml(shapeHtml: string): void {
-    const wrappedHtml = `<div class="word-shape-wrapper" style="margin:14px 0;text-align:center;">${shapeHtml}</div><p><br/></p>`;
-    this.editor.insertHtmlAtCursorOrActivePage(wrappedHtml);
-    this.hooks.showToast('Forma insertada con éxito');
+  private pushArtworkUndoSnapshot(): void {
+    if (this.editor.canvasEnabled()) {
+      this.hooks.pushCanvasMetaHistory?.();
+    } else {
+      this.editor.pushUndoSnapshot();
+    }
+  }
+
+  handleInsertShape(shapeId: string): void {
+    if (this.editor.isReadMode() || !shapeId) return;
+    this.pushArtworkUndoSnapshot();
+    const pageIndex = Math.max(0, Math.min(this.editor.activePageIndex(), Math.max(0, this.editor.pages().length - 1)));
+    const countOnPage = this.editor.floatingArtwork().filter(a => a.pageIndex === pageIndex).length;
+    const cascade = (countOnPage % 6) * 20;
+    const item: DocFloatingArtwork = {
+      id: `artwork-${typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`}`,
+      kind: 'shape',
+      itemId: shapeId,
+      pageIndex,
+      x: 100 + cascade,
+      y: 100 + cascade,
+      width: 160,
+      height: 100,
+    };
+    this.editor.floatingArtwork.set([...this.editor.floatingArtwork(), item]);
+    this.editor.selectedArtworkId.set(item.id);
+    this.hooks.scheduleAutoSave(this.hooks.collectDocData());
+    this.hooks.showToast('Forma insertada');
+  }
+
+  handleSaveDrawing(
+    payload: { scene: CanvasSceneData; width: number; height: number },
+    editingTarget: { drawingId: string; nodeId?: string } | null = null,
+    resizeDrawingNode?: (nodeId: string, width: number, height: number) => void,
+  ): void {
+    if (this.editor.isReadMode() || !payload.scene?.elements?.length) return;
+    const clonedScene: CanvasSceneData = JSON.parse(JSON.stringify(payload.scene));
+    if (editingTarget?.drawingId) {
+      this.pushArtworkUndoSnapshot();
+      this.editor.drawings.set({
+        ...this.editor.drawings(),
+        [editingTarget.drawingId]: clonedScene,
+      });
+      if (editingTarget.nodeId && resizeDrawingNode) {
+        resizeDrawingNode(editingTarget.nodeId, payload.width, payload.height);
+      }
+      this.hooks.scheduleAutoSave(this.hooks.collectDocData());
+      this.hooks.showToast('Dibujo actualizado');
+      return;
+    }
+    const drawingId = `drw-${typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`}`;
+    this.editor.drawings.set({
+      ...this.editor.drawings(),
+      [drawingId]: clonedScene,
+    });
+    const drawingHtml = `<figure class="word-drawing-figure" style="margin: 12px auto; text-align: center; max-width: 100%;"><div class="word-canvas-drawing" data-drawing-id="${drawingId}" data-width="${payload.width}" data-height="${payload.height}" style="width: ${payload.width}px; height: ${payload.height}px; max-width: 100%; display: inline-block;"></div></figure><p><br/></p>`;
+    this.hooks.restoreSelection();
+    this.editor.insertHtmlAtCursorOrActivePage(drawingHtml);
+    this.hooks.scheduleAutoSave(this.hooks.collectDocData());
+    this.hooks.showToast('Dibujo insertado');
+  }
+
+  beginArtworkChange(): void {
+    if (this.editor.isReadMode()) return;
+    this.pushArtworkUndoSnapshot();
+  }
+
+  updateArtwork(id: string, geometry: Pick<DocFloatingArtwork, 'x' | 'y' | 'width' | 'height'>): void {
+    if (this.editor.isReadMode()) return;
+    this.editor.floatingArtwork.set(
+      this.editor.floatingArtwork().map(item =>
+        item.id === id ? { ...item, ...geometry } : item,
+      ),
+    );
+  }
+
+  finishArtworkChange(): void {
+    if (this.editor.isReadMode()) return;
+    this.hooks.scheduleAutoSave(this.hooks.collectDocData());
+  }
+
+  removeArtwork(id: string): void {
+    if (this.editor.isReadMode()) return;
+    if (!this.editor.floatingArtwork().some(item => item.id === id)) return;
+    this.pushArtworkUndoSnapshot();
+    this.editor.floatingArtwork.set(this.editor.floatingArtwork().filter(item => item.id !== id));
+    if (this.editor.selectedArtworkId() === id) {
+      this.editor.selectedArtworkId.set(null);
+    }
+    this.hooks.scheduleAutoSave(this.hooks.collectDocData());
   }
 
   handleInsertSmartArt(item: SmartArtItem): void {
@@ -194,16 +340,121 @@ export class WordMediaController {
   }
 
   handleInsertScreenshot(): void {
-    const cameraSvg = '<svg class="word-doc-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#475569" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>';
-    const figureHtml = `
-      <figure class="word-screenshot-placeholder" contenteditable="false" style="margin:16px auto;text-align:center;max-width:100%;border:1.5px dashed #94a3b8;border-radius:8px;padding:16px;background:#f8fafc;">
-        <div style="display:flex;justify-content:center;margin-bottom:6px;">${cameraSvg}</div>
-        <div contenteditable="true" style="font-weight:600;font-size:13px;color:#334155;outline:none;">Captura de Pantalla</div>
-        <div style="font-size:11px;color:#64748b;margin-top:2px;">(Pega una imagen con Ctrl+V o arrastra una imagen aquí)</div>
-      </figure><p><br/></p>
-    `;
+    if (this.editor.isReadMode()) return;
+    this.hooks.saveSelection();
+    this.editor.screenshotModeOpen.set(true);
+  }
+
+  async capturePanoramicScreenshot(bounds: DocumentCaptureBounds, scrollEl: HTMLElement | null): Promise<void> {
+    this.editor.screenshotModeOpen.set(false);
+    if (this.editor.isReadMode() || !scrollEl) return;
+
+    const canvases = Array.from(scrollEl.querySelectorAll<HTMLCanvasElement>('canvas[data-canvas-page]'));
+    if (!canvases.length) {
+      this.hooks.showToast('No hay páginas renderizadas para capturar');
+      return;
+    }
+
+    const scrollRect = scrollEl.getBoundingClientRect();
+    const scrollLeft = scrollEl.scrollLeft;
+    const scrollTop = scrollEl.scrollTop;
+    const sourceDensities = canvases.map(c => {
+      const r = c.getBoundingClientRect();
+      return r.width > 0 && c.width > 0 ? c.width / r.width : 1;
+    });
+    const dpr = Math.min(4, Math.max(2, ...sourceDensities, (typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1));
+
+    const outW = Math.max(1, Math.round(bounds.width * dpr));
+    const outH = Math.max(1, Math.round(bounds.height * dpr));
+    const offscreen = document.createElement('canvas');
+    offscreen.width = outW;
+    offscreen.height = outH;
+    const ctx = offscreen.getContext('2d');
+    if (!ctx) return;
+
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, outW, outH);
+
+    let drewAny = false;
+    const selRight = bounds.left + bounds.width;
+    const selBottom = bounds.top + bounds.height;
+
+    for (const pageCanvas of canvases) {
+      const r = pageCanvas.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0 || pageCanvas.width <= 0 || pageCanvas.height <= 0) continue;
+      const pLeft = r.left - scrollRect.left + scrollLeft;
+      const pTop = r.top - scrollRect.top + scrollTop;
+      const pRight = pLeft + r.width;
+      const pBottom = pTop + r.height;
+
+      const ixLeft = Math.max(bounds.left, pLeft);
+      const ixTop = Math.max(bounds.top, pTop);
+      const ixRight = Math.min(selRight, pRight);
+      const ixBottom = Math.min(selBottom, pBottom);
+      const ixW = ixRight - ixLeft;
+      const ixH = ixBottom - ixTop;
+      if (ixW <= 0 || ixH <= 0) continue;
+
+      const scaleX = pageCanvas.width / r.width;
+      const scaleY = pageCanvas.height / r.height;
+      const sx = (ixLeft - pLeft) * scaleX;
+      const sy = (ixTop - pTop) * scaleY;
+      const sw = ixW * scaleX;
+      const sh = ixH * scaleY;
+
+      const dx = (ixLeft - bounds.left) * dpr;
+      const dy = (ixTop - bounds.top) * dpr;
+      const dw = ixW * dpr;
+      const dh = ixH * dpr;
+
+      ctx.drawImage(pageCanvas, sx, sy, sw, sh, dx, dy, dw, dh);
+      drewAny = true;
+    }
+
+    if (!drewAny) {
+      this.hooks.showToast('Selecciona un área dentro de las páginas del documento');
+      return;
+    }
+
+    const blob = await new Promise<Blob | null>(resolve => offscreen.toBlob(resolve, 'image/png'));
+    let copiedToClipboard = false;
+    if (blob) {
+      copiedToClipboard = await this.copyPngBlobToClipboard(blob);
+      const file = new File([blob], `captura-documento-${Date.now()}.png`, { type: 'image/png' });
+      try {
+        await this.uploadAndInsertImageFile(file);
+        if (copiedToClipboard) {
+          this.hooks.showToast('Captura insertada y copiada al portapapeles');
+        }
+        return;
+      } catch {
+        // Fallback to inline data URL below if server upload is unavailable
+      }
+    }
+
+    const dataUrl = offscreen.toDataURL('image/png');
+    const displayW = Math.min(540, Math.round(bounds.width));
+    const displayH = Math.max(24, Math.round((bounds.height / Math.max(1, bounds.width)) * displayW));
+    const figureHtml = `<figure style="margin: 1.5rem auto; text-align: center; max-width: 100%;"><img src="${dataUrl}" alt="Captura del documento" width="${displayW}" height="${displayH}" style="width: ${displayW}px; height: ${displayH}px; max-width: 100%; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); display: inline-block;" /></figure><p><br/></p>`;
+    this.hooks.restoreSelection();
     this.editor.insertHtmlAtCursorOrActivePage(figureHtml);
-    this.hooks.showToast('Área de captura de pantalla insertada');
+    this.hooks.showToast(
+      copiedToClipboard ? 'Captura insertada y copiada al portapapeles' : 'Captura de pantalla insertada',
+    );
+  }
+
+  private async copyPngBlobToClipboard(blob: Blob): Promise<boolean> {
+    if (typeof navigator === 'undefined' || !navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
+      return false;
+    }
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   handleEditorMouseUp(e: MouseEvent): void {

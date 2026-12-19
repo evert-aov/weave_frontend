@@ -4,6 +4,8 @@
  * (`{ elements, appState }`) para no perder ningún lienzo guardado.
  */
 
+import type { CanvasShapeKind } from './canvas-shapes';
+
 export type CanvasTool =
   | 'hand'
   | 'select'
@@ -48,6 +50,8 @@ export interface CanvasElement {
   opacity: number; // 0..100
   roughness?: number;
   roundness?: number;
+  /** Subtipo de forma vectorial cuando `type === 'rectangle'` */
+  shapeKind?: CanvasShapeKind;
   /** Puntos relativos a (x, y) para line, arrow y freedraw */
   points?: [number, number][];
   /** Conexión dinámica a nodos (para árboles, grafos y mapas) */

@@ -80,21 +80,20 @@
 }
 
 .stacked-setup-col {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 1.5px;
-  min-width: 110px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(106px, auto));
+  align-content: center;
+  gap: 3px 6px;
 }
 
 .btn-compact-row {
   display: flex;
   align-items: center;
   gap: 5px;
-  padding: 1.5px 6px;
-  height: 14.5px;
+  padding: 2px 7px;
+  height: 21px;
   border: 1px solid transparent;
-  border-radius: 3px;
+  border-radius: 4px;
   background: transparent;
   color: #334155;
   cursor: pointer;

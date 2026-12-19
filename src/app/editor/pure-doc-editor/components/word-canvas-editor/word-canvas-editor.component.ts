@@ -1,4 +1,5 @@
-import type { DocumentLayoutConfig, DocumentViewMode, StyleTemplate } from '../../models/word-document.model';
+import type { DocFloatingArtwork, DocumentLayoutConfig, DocumentViewMode, StyleTemplate } from '../../models/word-document.model';
+import type { CanvasSceneData } from '../../../pure-canvas-editor/engine/canvas-model';
 import type { SerializedDocSectionModel } from '../../models/word-editor-state.model';
 import {AfterViewInit,ChangeDetectionStrategy,ChangeDetectorRef,Component,ElementRef,OnDestroy,computed,effect,inject,input,linkedSignal,output,signal,untracked,viewChild} from '@angular/core';
 import {CanvasAccessibleBlock,CanvasEditSession,CanvasImageHit,CanvasLatexFormulaHit,CanvasTableBorderHit,CanvasTocEntryHit} from '../../engine/canvas-edit-session';
@@ -15,11 +16,13 @@ import {caretForPosition} from '../../engine/canvas-caret';
 import {clipboardTableHtml} from '../../../../shared/utils/clipboard-table';
 import {hasRichClipboardFormatting,sanitizeClipboardHtml} from '../../../../shared/utils/clipboard-rich-html';
 import {ProofreadingService} from '../../../../core/services/proofreading.service';
+import {I18nService} from '../../../../core/services/i18n.service';
 import {resolveDocumentPageSections, type ResolvedPageSectionInfo} from '../../utils/page-section-layout';
 import {stripCommentMarkersFromNodes} from '../../utils/document-review';
 import {DocumentCanvasEngine} from '../../engine/document-engine';
+import {WordFloatingArtworkComponent} from '../word-floating-artwork/word-floating-artwork.component';
 
-@Component({selector:'app-word-canvas-editor',standalone:true,changeDetection:ChangeDetectionStrategy.OnPush,imports:[CanvasPageSurfaceDirective],
+@Component({selector:'app-word-canvas-editor',standalone:true,changeDetection:ChangeDetectionStrategy.OnPush,imports:[CanvasPageSurfaceDirective,WordFloatingArtworkComponent],
  template:`<div class="canvas-document-space" [style.height.px]="totalHeight()" [style.width.px]="spaceWidth()">
  @for (slot of visiblePages(); track slot.page.id) {
   <canvas class="word-page-sheet canvas-document-page" [class.canvas-continuous-sheet]="viewMode() === 'web' || viewMode() === 'draft' || continuous()" [class.canvas-embedded-sheet]="embedded()" [attr.data-canvas-page]="slot.page.id" [attr.data-canvas-index]="slot.index"
@@ -48,20 +51,89 @@ import {DocumentCanvasEngine} from '../../engine/document-engine';
        [style.width.px]="img.width * scale()"
        [style.height.px]="img.height * scale()">
    @if (!readOnly()) {
-    <div class="canvas-img-toolbar" role="toolbar" aria-label="Opciones de imagen">
-     <button type="button" class="canvas-img-tool-btn" (pointerdown)="$event.stopPropagation()" (click)="alignSelectedImage('left')" title="Alinear a la izquierda">Izq</button>
-     <button type="button" class="canvas-img-tool-btn" (pointerdown)="$event.stopPropagation()" (click)="alignSelectedImage('center')" title="Centrar imagen">Cen</button>
-     <button type="button" class="canvas-img-tool-btn" (pointerdown)="$event.stopPropagation()" (click)="alignSelectedImage('right')" title="Alinear a la derecha">Der</button>
-     <button type="button" class="canvas-img-tool-btn canvas-img-tool-accent" (pointerdown)="$event.stopPropagation()" (click)="addCaptionToSelectedImage()" title="Agregar pie de figura">+ Pie</button>
+    <div class="canvas-img-toolbar" role="toolbar" [attr.aria-label]="t('word.image.toolbar_label', 'Opciones de imagen')">
+     <button type="button" class="canvas-img-tool-btn" (pointerdown)="$event.stopPropagation()" (click)="alignSelectedImage('left')" [title]="t('word.image.align_left', 'Alinear a la izquierda')" [attr.aria-label]="t('word.image.align_left', 'Alinear a la izquierda')">
+      <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="21" y1="6" x2="3" y2="6"/><line x1="15" y1="12" x2="3" y2="12"/><line x1="17" y1="18" x2="3" y2="18"/></svg>
+     </button>
+     <button type="button" class="canvas-img-tool-btn" (pointerdown)="$event.stopPropagation()" (click)="alignSelectedImage('center')" [title]="t('word.image.align_center', 'Centrar imagen')" [attr.aria-label]="t('word.image.align_center', 'Centrar imagen')">
+      <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="21" y1="6" x2="3" y2="6"/><line x1="17" y1="12" x2="7" y2="12"/><line x1="19" y1="18" x2="5" y2="18"/></svg>
+     </button>
+     <button type="button" class="canvas-img-tool-btn" (pointerdown)="$event.stopPropagation()" (click)="alignSelectedImage('right')" [title]="t('word.image.align_right', 'Alinear a la derecha')" [attr.aria-label]="t('word.image.align_right', 'Alinear a la derecha')">
+      <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="21" y1="6" x2="3" y2="6"/><line x1="21" y1="12" x2="9" y2="12"/><line x1="21" y1="18" x2="7" y2="18"/></svg>
+     </button>
+     <span class="canvas-img-tool-sep" aria-hidden="true"></span>
+     <div class="canvas-img-wrap-anchor">
+      <button type="button" class="canvas-img-tool-btn canvas-img-wrap-trigger" [class.active]="wrapMenuOpen()" (pointerdown)="$event.stopPropagation()" (click)="toggleWrapMenu()" [title]="t('word.image.wrap_trigger', 'Ajuste y posición con el texto')" [attr.aria-label]="t('word.image.wrap_trigger', 'Ajuste y posición con el texto')">
+       <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="3" y1="5" x2="21" y2="5"/><rect x="3" y="9" width="8" height="7" rx="1"/><line x1="14" y1="12" x2="21" y2="12"/><line x1="14" y1="16" x2="21" y2="16"/><line x1="3" y1="20" x2="21" y2="20"/>
+       </svg>
+       <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+      @if (wrapMenuOpen()) {
+       <div class="canvas-img-wrap-menu" role="menu" [attr.aria-label]="t('word.image.wrap_menu', 'Opciones de ajuste de texto')" (pointerdown)="$event.stopPropagation()">
+        <button type="button" class="canvas-img-wrap-item" (click)="setSelectedImageWrap('inline')">
+         <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="5" x2="21" y2="5"/><rect x="3" y="9" width="7" height="7" rx="1"/><line x1="13" y1="16" x2="21" y2="16"/><line x1="3" y1="20" x2="21" y2="20"/></svg>
+         <span>{{ t('word.image.wrap_inline', 'Alineado con el texto') }}</span>
+        </button>
+        <button type="button" class="canvas-img-wrap-item" (click)="setSelectedImageWrap('square')">
+         <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="5" x2="21" y2="5"/><rect x="3" y="9" width="8" height="7" rx="1"/><line x1="14" y1="10" x2="21" y2="10"/><line x1="14" y1="13" x2="21" y2="13"/><line x1="14" y1="16" x2="21" y2="16"/><line x1="3" y1="20" x2="21" y2="20"/></svg>
+         <span>{{ t('word.image.wrap_square', 'Ajustar') }}</span>
+        </button>
+        <button type="button" class="canvas-img-wrap-item" (click)="setSelectedImageWrap('tight')">
+         <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="5" x2="21" y2="5"/><polygon points="7,9 11,13 7,17 3,13"/><line x1="13" y1="10" x2="21" y2="10"/><line x1="14" y1="13" x2="21" y2="13"/><line x1="13" y1="16" x2="21" y2="16"/><line x1="3" y1="20" x2="21" y2="20"/></svg>
+         <span>{{ t('word.image.wrap_tight', 'Intercalar') }}</span>
+        </button>
+        <button type="button" class="canvas-img-wrap-item" (click)="setSelectedImageWrap('behind')">
+         <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="7" width="12" height="10" rx="1" stroke-dasharray="2 2"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="3" y1="14" x2="21" y2="14"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+         <span>{{ t('word.image.wrap_behind', 'Detrás del texto') }}</span>
+        </button>
+        <button type="button" class="canvas-img-wrap-item" (click)="setSelectedImageWrap('infront')">
+         <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="6" y2="6"/><line x1="18" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="6" y2="18"/><line x1="18" y1="18" x2="21" y2="18"/><rect x="7" y="6" width="10" height="12" rx="1" fill="rgba(37,99,235,0.14)"/></svg>
+         <span>{{ t('word.image.wrap_infront', 'Delante del texto') }}</span>
+        </button>
+       </div>
+      }
+     </div>
+     <span class="canvas-img-tool-sep" aria-hidden="true"></span>
+     @if (img.assetId.startsWith('weave-drawing://')) {
+      <button type="button" class="canvas-img-tool-btn canvas-img-tool-accent" (pointerdown)="$event.stopPropagation()" (click)="editSelectedDrawing()" [title]="t('word.image.edit_drawing_title', 'Editar dibujo en lienzo')">{{ t('word.image.edit_drawing', 'Editar') }}</button>
+     }
+     <button type="button" class="canvas-img-tool-btn canvas-img-tool-accent" (pointerdown)="$event.stopPropagation()" (click)="addCaptionToSelectedImage()" [title]="t('word.image.add_caption_title', 'Agregar pie de figura')">{{ t('word.image.add_caption', '+ Pie') }}</button>
     </div>
-    <button type="button" class="canvas-img-del-btn" (click)="deleteSelectedImage()" [title]="'Eliminar imagen'">
+    <button type="button" class="canvas-img-del-btn" (click)="deleteSelectedImage()" [title]="t('word.image.delete', 'Eliminar imagen')">
      <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
       <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
      </svg>
     </button>
-    <div class="canvas-img-resize-handle" (pointerdown)="startImageResize($event, img)" [title]="'Arrastrar para cambiar tamaño'"></div>
+    <div class="canvas-img-handle handle-nw" (pointerdown)="startImageResize($event, img, 'nw')" [title]="t('word.image.resize_corner', 'Cambiar tamaño')"></div>
+    <div class="canvas-img-handle handle-n" (pointerdown)="startImageResize($event, img, 'n')" [title]="t('word.image.resize_height', 'Cambiar alto')"></div>
+    <div class="canvas-img-handle handle-ne" (pointerdown)="startImageResize($event, img, 'ne')" [title]="t('word.image.resize_corner', 'Cambiar tamaño')"></div>
+    <div class="canvas-img-handle handle-e" (pointerdown)="startImageResize($event, img, 'e')" [title]="t('word.image.resize_width', 'Cambiar ancho')"></div>
+    <div class="canvas-img-resize-handle canvas-img-handle handle-se" (pointerdown)="startImageResize($event, img, 'se')" [title]="t('word.image.resize_drag', 'Arrastrar para cambiar tamaño')"></div>
+    <div class="canvas-img-handle handle-s" (pointerdown)="startImageResize($event, img, 's')" [title]="t('word.image.resize_height', 'Cambiar alto')"></div>
+    <div class="canvas-img-handle handle-sw" (pointerdown)="startImageResize($event, img, 'sw')" [title]="t('word.image.resize_corner', 'Cambiar tamaño')"></div>
+    <div class="canvas-img-handle handle-w" (pointerdown)="startImageResize($event, img, 'w')" [title]="t('word.image.resize_width', 'Cambiar ancho')"></div>
    }
   </div>
+ }
+ @for (art of visibleArtwork(); track art.id) {
+  <app-word-floating-artwork
+    [artwork]="art"
+    [selected]="selectedArtworkId() === art.id"
+    [zoom]="scale()"
+    [readOnly]="readOnly()"
+    [darkMode]="darkSheet()"
+    [style.top.px]="pageTopFor(art.pageIndex) + art.y * scale()"
+    [style.left.px]="pageLeftFor(art.pageIndex) + art.x * scale()"
+    [style.width.px]="art.width * scale()"
+    [style.height.px]="art.height * scale()"
+    (select)="onSelectArtwork(art)"
+    (beginChange)="beginArtworkChange.emit()"
+    (geometryChange)="updateArtwork.emit({ id: art.id, geometry: $event })"
+    (endChange)="endArtworkChange.emit()"
+    (remove)="removeArtwork.emit(art.id)"
+    (edit)="editArtwork.emit(art)"
+  />
  }
  @if (tableResizeGuide(); as guide) {
   <div class="canvas-table-resize-guide"
@@ -129,7 +201,7 @@ import {DocumentCanvasEngine} from '../../engine/document-engine';
   (compositionstart)="composing=true" (compositionend)="compositionEnd($event)"
   (copy)="copy($event,false)" (cut)="copy($event,true)" (paste)="paste($event)"></textarea>
  </div>`,
- styles:[`:host{display:block;flex-shrink:0;position:relative}.canvas-document-space{position:relative}.canvas-document-page{position:absolute;left:0;background:white;box-shadow:0 3px 10px #0002;touch-action:pan-y;cursor:text}.canvas-continuous-sheet{box-shadow:none;border-bottom:1px dashed #cbd5e1}.canvas-embedded-sheet{background:transparent;box-shadow:none;border-bottom:none}.canvas-a11y-tree{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.canvas-input-proxy{position:absolute;width:2px;height:20px;opacity:.01;border:0;padding:0;resize:none;overflow:hidden;z-index:2}.canvas-page-badge{position:absolute;z-index:3;display:inline-flex;align-items:center;gap:4px;padding:2px 6px;background:rgba(255,255,255,0.9);backdrop-filter:blur(4px);border:1px solid #cbd5e1;border-radius:4px;box-shadow:0 1px 3px rgba(0,0,0,0.08);opacity:0;transition:opacity .15s ease}.canvas-document-space:hover .canvas-page-badge,.canvas-page-badge:hover{opacity:1}.page-badge-text{font-size:10px;font-family:monospace;color:#64748b;user-select:none}.page-badge-del{display:inline-flex;align-items:center;justify-content:center;padding:2px;border:none;background:transparent;color:#94a3b8;border-radius:3px;cursor:pointer;transition:color .15s,background-color .15s}.page-badge-del:hover{color:#dc2626;background-color:#fee2e2}.canvas-image-selection-box{position:absolute;z-index:10;border:2px solid #2563eb;box-sizing:border-box;pointer-events:none}.canvas-img-toolbar{position:absolute;top:-26px;left:-2px;display:inline-flex;align-items:center;gap:2px;padding:2px 4px;background:rgba(255,255,255,0.97);border:1px solid #93c5fd;border-radius:4px;box-shadow:0 2px 6px rgba(15,23,42,0.14);pointer-events:auto;white-space:nowrap}.canvas-img-tool-btn{border:1px solid #cbd5e1;background:#fff;color:#334155;font-size:10px;line-height:1;padding:2px 5px;border-radius:3px;cursor:pointer}.canvas-img-tool-btn:hover{background:#eff6ff;border-color:#93c5fd;color:#1d4ed8}.canvas-img-tool-accent{color:#1d4ed8;border-color:#bfdbfe;background:#eff6ff}.canvas-img-del-btn{position:absolute;top:-12px;right:-12px;width:22px;height:22px;background:#fff;border:1px solid #93c5fd;color:#1e40af;border-radius:4px;display:flex;align-items:center;justify-content:center;cursor:pointer;pointer-events:auto;box-shadow:0 1px 3px rgba(0,0,0,0.15);transition:background-color .15s,color .15s}.canvas-img-del-btn:hover{background:#fee2e2;color:#dc2626;border-color:#fca5a5}.canvas-img-resize-handle{position:absolute;bottom:-6px;right:-6px;width:12px;height:12px;background:#fff;border:2px solid #2563eb;border-radius:2px;cursor:nwse-resize;pointer-events:auto;touch-action:none;box-shadow:0 1px 2px rgba(0,0,0,0.2)}.canvas-table-resize-guide{position:absolute;z-index:25;pointer-events:none;background:#2563eb}.canvas-table-resize-guide-col{box-shadow:0 0 4px rgba(37,99,235,0.6)}.canvas-table-resize-guide-row{box-shadow:0 0 4px rgba(37,99,235,0.6)}.canvas-region-editor{position:absolute;z-index:20;display:flex;flex-direction:column;gap:4px;background:rgba(255,255,255,0.97);border:1px solid #bfdbfe;border-radius:6px;padding:3px 6px;box-shadow:0 2px 8px rgba(15,23,42,0.14)}.canvas-region-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}.canvas-region-label{font-size:9px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;color:#2563eb}.canvas-region-tools{display:inline-flex;align-items:center;gap:2px}.canvas-region-btn{min-width:22px;height:20px;padding:0 5px;border:1px solid #cbd5e1;border-radius:3px;background:#fff;color:#334155;font-size:10px;line-height:1;cursor:pointer}.canvas-region-btn:hover{background:#eff6ff;border-color:#93c5fd;color:#1d4ed8}.canvas-region-btn-active{background:#dbeafe;border-color:#3b82f6;color:#1d4ed8}.canvas-region-done{background:#2563eb;border-color:#2563eb;color:#fff;font-weight:600}.canvas-region-done:hover{background:#1d4ed8;color:#fff}.canvas-region-sep{width:1px;height:14px;background:#e2e8f0;margin:0 2px}.canvas-region-color{width:20px;height:20px;padding:0;border:1px solid #cbd5e1;border-radius:3px;background:#fff;cursor:pointer}`]})
+ styles:[`:host{display:block;flex-shrink:0;position:relative}.canvas-document-space{position:relative}.canvas-document-page{position:absolute;left:0;background:white;box-shadow:0 3px 10px #0002;touch-action:pan-y;cursor:text}.canvas-continuous-sheet{box-shadow:none;border-bottom:1px dashed #cbd5e1}.canvas-embedded-sheet{background:transparent;box-shadow:none;border-bottom:none}.canvas-a11y-tree{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.canvas-input-proxy{position:absolute;width:2px;height:20px;opacity:.01;border:0;padding:0;resize:none;overflow:hidden;z-index:2}.canvas-page-badge{position:absolute;z-index:3;display:inline-flex;align-items:center;gap:4px;padding:2px 6px;background:rgba(255,255,255,0.9);backdrop-filter:blur(4px);border:1px solid #cbd5e1;border-radius:4px;box-shadow:0 1px 3px rgba(0,0,0,0.08);opacity:0;transition:opacity .15s ease}.canvas-document-space:hover .canvas-page-badge,.canvas-page-badge:hover{opacity:1}.page-badge-text{font-size:10px;font-family:monospace;color:#64748b;user-select:none}.page-badge-del{display:inline-flex;align-items:center;justify-content:center;padding:2px;border:none;background:transparent;color:#94a3b8;border-radius:3px;cursor:pointer;transition:color .15s,background-color .15s}.page-badge-del:hover{color:#dc2626;background-color:#fee2e2}.canvas-image-selection-box{position:absolute;z-index:10;border:2px solid #2563eb;box-sizing:border-box;pointer-events:none}.canvas-img-toolbar{position:absolute;top:-30px;left:-2px;display:inline-flex;align-items:center;gap:2px;padding:2px 4px;background:rgba(255,255,255,0.97);border:1px solid #93c5fd;border-radius:6px;box-shadow:0 2px 6px rgba(15,23,42,0.14);pointer-events:auto;white-space:nowrap}.canvas-img-tool-btn{border:1px solid #cbd5e1;background:#fff;color:#334155;font-size:10px;line-height:1;height:22px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;gap:3px;border-radius:4px;cursor:pointer}.canvas-img-tool-btn:hover,.canvas-img-tool-btn.active{background:#eff6ff;border-color:#93c5fd;color:#1d4ed8}.canvas-img-tool-accent{color:#1d4ed8;border-color:#bfdbfe;background:#eff6ff}.canvas-img-tool-sep{width:1px;height:14px;background:#cbd5e1;margin:0 2px}.canvas-img-wrap-anchor{position:relative;display:inline-flex}.canvas-img-wrap-menu{position:absolute;top:calc(100% + 4px);left:0;z-index:30;min-width:176px;padding:4px;background:#fff;border:1px solid #cbd5e1;border-radius:8px;box-shadow:0 10px 25px -5px rgba(15,23,42,0.18);display:flex;flex-direction:column;gap:2px}.canvas-img-wrap-item{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;border:none;border-radius:5px;background:transparent;color:#1e293b;font-size:11.5px;font-weight:500;text-align:left;cursor:pointer}.canvas-img-wrap-item:hover{background:#eff6ff;color:#1d4ed8}.canvas-img-del-btn{position:absolute;top:-12px;right:-12px;width:22px;height:22px;background:#fff;border:1px solid #93c5fd;color:#1e40af;border-radius:4px;display:flex;align-items:center;justify-content:center;cursor:pointer;pointer-events:auto;box-shadow:0 1px 3px rgba(0,0,0,0.15);transition:background-color .15s,color .15s}.canvas-img-del-btn:hover{background:#fee2e2;color:#dc2626;border-color:#fca5a5}.canvas-img-handle,.canvas-img-resize-handle{position:absolute;width:10px;height:10px;background:#fff;border:2px solid #2563eb;border-radius:2px;pointer-events:auto;touch-action:none;box-shadow:0 1px 2px rgba(0,0,0,0.2)}.handle-nw{top:-6px;left:-6px;cursor:nwse-resize}.handle-n{top:-6px;left:50%;transform:translateX(-50%);cursor:ns-resize}.handle-ne{top:-6px;right:-6px;cursor:nesw-resize}.handle-e{top:50%;right:-6px;transform:translateY(-50%);cursor:ew-resize}.handle-se,.canvas-img-resize-handle{bottom:-6px;right:-6px;cursor:nwse-resize}.handle-s{bottom:-6px;left:50%;transform:translateX(-50%);cursor:ns-resize}.handle-sw{bottom:-6px;left:-6px;cursor:nesw-resize}.handle-w{top:50%;left:-6px;transform:translateY(-50%);cursor:ew-resize}.canvas-table-resize-guide{position:absolute;z-index:25;pointer-events:none;background:#2563eb}.canvas-table-resize-guide-col{box-shadow:0 0 4px rgba(37,99,235,0.6)}.canvas-table-resize-guide-row{box-shadow:0 0 4px rgba(37,99,235,0.6)}.canvas-region-editor{position:absolute;z-index:20;display:flex;flex-direction:column;gap:4px;background:rgba(255,255,255,0.97);border:1px solid #bfdbfe;border-radius:6px;padding:3px 6px;box-shadow:0 2px 8px rgba(15,23,42,0.14)}.canvas-region-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}.canvas-region-label{font-size:9px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;color:#2563eb}.canvas-region-tools{display:inline-flex;align-items:center;gap:2px}.canvas-region-btn{min-width:22px;height:20px;padding:0 5px;border:1px solid #cbd5e1;border-radius:3px;background:#fff;color:#334155;font-size:10px;line-height:1;cursor:pointer}.canvas-region-btn:hover{background:#eff6ff;border-color:#93c5fd;color:#1d4ed8}.canvas-region-btn-active{background:#dbeafe;border-color:#3b82f6;color:#1d4ed8}.canvas-region-done{background:#2563eb;border-color:#2563eb;color:#fff;font-weight:600}.canvas-region-done:hover{background:#1d4ed8;color:#fff}.canvas-region-sep{width:1px;height:14px;background:#e2e8f0;margin:0 2px}.canvas-region-color{width:20px;height:20px;padding:0;border:1px solid #cbd5e1;border-radius:3px;background:#fff;cursor:pointer}`]})
 export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
  readonly pages=input.required<DocumentPage[]>();
  readonly geometry=input.required<PageGeometry>();
@@ -151,6 +223,9 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
  readonly darkSheet=input(false);
  readonly trackChangesEnabled=input(false);
  readonly hideComments=input(false);
+ readonly floatingArtwork=input<DocFloatingArtwork[]>([]);
+ readonly selectedArtworkId=input<string|null>(null);
+ readonly drawings=input<Record<string,CanvasSceneData>>({});
  readonly changed=output<DocumentPage[]>();
  readonly checkpoint=output<void>();
  readonly history=output<boolean>();
@@ -163,10 +238,21 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
  readonly imageDrop=output<{file:File;pageIndex:number}>();
  readonly tableContextMenu=output<{clientX:number;clientY:number;pageIndex:number}>();
  readonly headerFooterChange=output<{headerHtml?:string;footerHtml?:string;differentFirstPage?:boolean;pageIndex?:number}>();
+ readonly selectArtwork=output<string|null>();
+ readonly beginArtworkChange=output<void>();
+ readonly updateArtwork=output<{id:string;geometry:Pick<DocFloatingArtwork,'x'|'y'|'width'|'height'>}>();
+ readonly endArtworkChange=output<void>();
+ readonly removeArtwork=output<string>();
+ readonly editArtwork=output<DocFloatingArtwork>();
+ readonly editDrawing=output<{drawingId:string;nodeId:string}>();
  readonly proxy=viewChild<ElementRef<HTMLTextAreaElement>>('proxy');
  readonly regionContainer=viewChild<ElementRef<HTMLElement>>('regionContainer');
  session?:CanvasEditSession;
  readonly visiblePages=signal<{page:PageDisplayList;index:number;top:number;left:number;badge:string}[]>([]);
+ readonly visibleArtwork=computed(()=>{
+  const visibleIdx=new Set(this.visiblePages().map(slot=>slot.index));
+  return this.floatingArtwork().filter(item=>visibleIdx.has(item.pageIndex));
+ });
  readonly accessibleBlocks=signal<CanvasAccessibleBlock[]>([]);
  readonly activeA11yBlockId=signal<string|null>(null);
  readonly a11yAnnouncement=signal('');
@@ -176,6 +262,7 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
  readonly proxyLeft=signal(0);
  dragging=false;composing=false;
  readonly selectedImage=signal<CanvasImageHit|null>(null);
+ readonly wrapMenuOpen=signal<boolean>(false);
  isResizingImage=false;
  isResizingTable=false;
  readonly tableResizeGuide=signal<{type:'col'|'row';top:number;left:number;width:number;height:number}|null>(null);
@@ -188,7 +275,12 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
  readonly stride=computed(()=>this.effectiveGeometry().height*this.scale()+(this.viewMode()==='web'||this.viewMode()==='draft'?4:32));
  private host=inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
  readonly writing=inject(ProofreadingService);
+ private readonly i18n=inject(I18nService,{optional:true});
  private cdr=inject(ChangeDetectorRef);
+ t(key:string,fallback:string):string {
+  const translated=this.i18n?.t?.(key);
+  return translated&&translated!==key?translated:fallback;
+ }
  private viewport?:HTMLElement;private observer?:ResizeObserver;
  private published?:DocumentPage[];private frame:number|null=null;private selectionEmitFrame:number|null=null;private publishTimer:ReturnType<typeof setTimeout>|null=null;private config='';
  private assets=new Map<string,HTMLImageElement>();private disposed=false;
@@ -216,6 +308,7 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
    this.pageLabel();
    this.ofLabel();
    const modelSections=this.modelSections();
+   this.drawings();
    if(!geometry||!pages.length)return;
    untracked(()=>{
     try {
@@ -280,7 +373,7 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
    heights.push(h);
    y+=h+gap;
   }
-  return {tops,lefts,heights,maxWidth,totalHeight:y};
+  return {tops,lefts,heights,maxWidth,totalHeight:y+(this.embedded()?0:40)};
  }
  private resolveSectionInfo(pageIndex:number):ResolvedPageSectionInfo|undefined {
   const lc=this.layoutConfig();
@@ -320,10 +413,12 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
   } else if (!this.embedded()) {
    start=0;end=Math.min(pages.length,5);
   }
+  const drawingsMap=new Map<string,CanvasSceneData>(Object.entries(this.drawings()));
   const nextVisible=pages.slice(start,end).map((page,offset)=>{
    const assets=new Map<string,CanvasImageSource>();
    const commands=page.commands.filter(command=>{
     if(command.kind!=='image')return true;
+    if(command.assetId.startsWith('weave-drawing://'))return true;
     let image=this.assets.get(command.assetId);
     if(!image){image=new Image();image.onload=()=>{if(!this.disposed)this.refresh();};image.onerror=()=>{};image.src=command.assetId;this.assets.set(command.assetId,image);}
     if(image.complete&&image.naturalWidth){assets.set(command.assetId,image);return true;}return false;
@@ -332,7 +427,7 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
    const info=this.resolvedSectionsCache[pageIndex];
    const formatted=info?.formattedPageNumber||String(pageIndex+1);
    const badge=formatted===String(pageIndex+1)?`${pageIndex+1} / ${pages.length}`:`${formatted} · ${pageIndex+1}/${pages.length}`;
-   return {index:pageIndex,top:boxes.tops[pageIndex]??0,left:boxes.lefts[pageIndex]??0,badge,page:this.decoratePage({...this.session!.overlay(page),commands,assets},pageIndex,pages.length,false,this.resolvedSectionsCache)};
+   return {index:pageIndex,top:boxes.tops[pageIndex]??0,left:boxes.lefts[pageIndex]??0,badge,page:this.decoratePage({...this.session!.overlay(page),commands,assets,drawings:drawingsMap},pageIndex,pages.length,false,this.resolvedSectionsCache)};
   });
   this.visiblePages.set(nextVisible);
   const a11yBlocks=this.session.getAccessibleBlocks();
@@ -374,6 +469,7 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
  }
  pointerDown(event:PointerEvent,page:PageDisplayList):void {
   if(event.button!==0||!this.session)return;
+  if(this.selectedArtworkId())this.selectArtwork.emit(null);
   if(this.editingRegion())this.commitRegionEdit();
   const rect=(event.currentTarget as HTMLElement).getBoundingClientRect();
   const scale=this.scale();
@@ -399,9 +495,15 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
    const imageHit=this.session.hitImage(page.id,x,y);
    if(imageHit){
     event.preventDefault();
+    const clickCount=this.resolveClickCount(event);
     this.selectedImage.set(imageHit);
+    this.wrapMenuOpen.set(false);
     this.proxy()?.nativeElement.focus({preventScroll:true});
     this.activePage.emit(imageHit.pageIndex);
+    this.selectionChange.emit();
+    if(clickCount>=2&&!this.readOnly()&&imageHit.assetId.startsWith('weave-drawing://')){
+     this.editDrawing.emit({drawingId:imageHit.assetId.slice('weave-drawing://'.length),nodeId:imageHit.nodeId});
+    }
     return;
    }
    const tocHit=this.session.hitTocEntry(page.id,x,y);
@@ -414,6 +516,7 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
    if(checkboxId){
     event.preventDefault();
     this.selectedImage.set(null);
+  this.wrapMenuOpen.set(false);
     this.writing.dismiss(this);
     this.activePage.emit(this.session.displayLists.findIndex(p=>p.id===page.id));
     this.edit(()=>this.session!.toggleCheckbox(checkboxId));
@@ -425,6 +528,7 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
    if(href){event.preventDefault();this.linkClick.emit(href);return;}
   }
   this.selectedImage.set(null);
+  this.wrapMenuOpen.set(false);
   this.writing.dismiss(this);
   const clickCount=!event.shiftKey?this.resolveClickCount(event):1;
   let ok=false;
@@ -616,6 +720,19 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
    if(event.key==='End'){event.preventDefault();this.editingRegion.set(moveRegionCaret(activeRegion,'end',event.shiftKey));this.refresh();return;}
    return;
   }
+  const selectedArtId=this.selectedArtworkId();
+  if(selectedArtId&&!this.readOnly()){
+   if(event.key==='Backspace'||event.key==='Delete'){
+    event.preventDefault();
+    this.removeArtwork.emit(selectedArtId);
+    return;
+   }
+   if(event.key==='Escape'){
+    event.preventDefault();
+    this.selectArtwork.emit(null);
+    return;
+   }
+  }
   const selectedImg=this.selectedImage();
   if(selectedImg){
    if(event.key==='Backspace'||event.key==='Delete'){
@@ -626,6 +743,7 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
    if(event.key==='Escape'){
     event.preventDefault();
     this.selectedImage.set(null);
+  this.wrapMenuOpen.set(false);
     return;
    }
   }
@@ -671,11 +789,24 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
    if(next)this.session.setSelection(this.session.section,{anchor:event.shiftKey?selection.anchor:next.position,focus:next.position});this.refresh();this.selectionChange.emit();return;
   }
  }
+ onSelectArtwork(art:DocFloatingArtwork):void {
+  this.selectedImage.set(null);
+  this.wrapMenuOpen.set(false);
+  this.selectArtwork.emit(art.id);
+  this.activePage.emit(art.pageIndex);
+  this.proxy()?.nativeElement.focus({preventScroll:true});
+ }
+ editSelectedDrawing():void {
+  const img=this.selectedImage();
+  if(!img||this.readOnly()||!img.assetId.startsWith('weave-drawing://'))return;
+  this.editDrawing.emit({drawingId:img.assetId.slice('weave-drawing://'.length),nodeId:img.nodeId});
+ }
  deleteSelectedImage():void {
   const img=this.selectedImage();
   if(!img||!this.session||this.readOnly())return;
   const nodeId=img.nodeId;
   this.selectedImage.set(null);
+  this.wrapMenuOpen.set(false);
   if(this.session.deleteImage(nodeId)){
    this.publishNow();
    this.selectionChange.emit();
@@ -686,13 +817,41 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
   if(!img||!this.session||this.readOnly())return;
   if(this.session.alignImage(img.nodeId,align)){
    this.publishNow();
-   const page=this.session.displayLists[img.pageIndex]??this.session.displayLists.find(p=>p.commands.some(c=>c.kind==='image'&&c.nodeId===img.nodeId));
-   const cmd=page?.commands.find(c=>c.kind==='image'&&c.nodeId===img.nodeId);
-   const pageIndex=page?this.session.displayLists.indexOf(page):img.pageIndex;
-   if(cmd&&cmd.kind==='image'&&page){
-    this.selectedImage.set({...img,pageId:page.id,pageIndex,x:cmd.x,y:cmd.y,width:cmd.width,height:cmd.height});
-   }
+   this.refreshSelectedImageFromModel(img);
    this.selectionChange.emit();
+  }
+ }
+ resizeSelectedImage(width:number,height:number):void {
+  const img=this.selectedImage();
+  if(!img||!this.session||this.readOnly())return;
+  const w=Math.max(24,Math.min(1400,Math.round(width)));
+  const h=Math.max(24,Math.min(1400,Math.round(height)));
+  if(this.session.resizeImage(img.nodeId,w,h)){
+   this.publishNow();
+   this.refreshSelectedImageFromModel(img);
+   this.selectionChange.emit();
+  }
+ }
+ toggleWrapMenu():void {
+  this.wrapMenuOpen.update(v=>!v);
+ }
+ setSelectedImageWrap(wrap:'inline'|'square'|'tight'|'behind'|'infront'):void {
+  const img=this.selectedImage();
+  this.wrapMenuOpen.set(false);
+  if(!img||!this.session||this.readOnly())return;
+  if(this.session.setImageWrap(img.nodeId,wrap)){
+   this.publishNow();
+   this.refreshSelectedImageFromModel(img);
+   this.selectionChange.emit();
+  }
+ }
+ private refreshSelectedImageFromModel(img:CanvasImageHit):void {
+  if(!this.session)return;
+  const page=this.session.displayLists[img.pageIndex]??this.session.displayLists.find(p=>p.commands.some(c=>c.kind==='image'&&c.nodeId===img.nodeId));
+  const cmd=page?.commands.find(c=>c.kind==='image'&&c.nodeId===img.nodeId);
+  const pageIndex=page?this.session.displayLists.indexOf(page):img.pageIndex;
+  if(cmd&&cmd.kind==='image'&&page){
+   this.selectedImage.set({...img,pageId:page.id,pageIndex,x:cmd.x,y:cmd.y,width:cmd.width,height:cmd.height});
   }
  }
  addCaptionToSelectedImage():void {
@@ -700,6 +859,7 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
   if(!img||!this.session||this.readOnly())return;
   if(this.session.insertImageCaption(img.nodeId)){
    this.selectedImage.set(null);
+  this.wrapMenuOpen.set(false);
    this.publishNow();
    this.selectionChange.emit();
    this.focus();
@@ -723,20 +883,39 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
    this.imageDrop.emit({file,pageIndex});
   }
  }
- startImageResize(event:PointerEvent,img:CanvasImageHit):void {
+ startImageResize(event:PointerEvent,img:CanvasImageHit,handle:'nw'|'n'|'ne'|'e'|'se'|'s'|'sw'|'w'='se'):void {
   if(!this.session||this.readOnly()||event.button!==0)return;
   event.preventDefault();event.stopPropagation();
-  const startX=event.clientX;
-  const initialWidth=img.width;
-  const ratio=initialWidth/img.height;
+  const startX=event.clientX,startY=event.clientY;
+  const initialW=img.width,initialH=img.height;
+  const ratio=initialW/Math.max(1,initialH);
   const geom=this.effectiveGeometry();
   const scale=this.scale();
   const maxW=geom.width-geom.left-geom.right;
+  const maxH=geom.height-geom.top-geom.bottom;
   this.isResizingImage=true;
   const onMove=(e:PointerEvent)=>{
    const dx=(e.clientX-startX)/scale;
-   const nextW=Math.max(30,Math.min(maxW,Math.round(initialWidth+dx)));
-   const nextH=Math.round(nextW/ratio);
+   const dy=(e.clientY-startY)/scale;
+   let nextW=initialW;
+   let nextH=initialH;
+   if(handle==='e'||handle==='w'){
+    const sign=handle==='w'?-1:1;
+    nextW=Math.max(24,Math.min(maxW,Math.round(initialW+sign*dx)));
+   } else if(handle==='n'||handle==='s'){
+    const sign=handle==='n'?-1:1;
+    nextH=Math.max(24,Math.min(maxH,Math.round(initialH+sign*dy)));
+   } else {
+    const signX=handle.includes('w')?-1:1;
+    const signY=handle.includes('n')?-1:1;
+    if(e.shiftKey){
+     nextW=Math.max(24,Math.min(maxW,Math.round(initialW+signX*dx)));
+     nextH=Math.max(24,Math.min(maxH,Math.round(initialH+signY*dy)));
+    } else {
+     nextW=Math.max(24,Math.min(maxW,Math.round(initialW+signX*dx)));
+     nextH=Math.max(24,Math.min(maxH,Math.round(nextW/ratio)));
+    }
+   }
    this.selectedImage.set({...img,width:nextW,height:nextH});
   };
   const onUp=()=>{
@@ -928,6 +1107,7 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
    const isApa7=Boolean(this.effectiveDefaults()?.apaBorders);
    this.edit(()=>session.pasteTable(tableHtml,isApa7,0,this.effectiveStyleTemplate()?.tableStyle));
    this.selectedImage.set(null);
+  this.wrapMenuOpen.set(false);
    return;
   }
   const files=Array.from(event.clipboardData.items||[]).filter(item=>item.kind==='file'&&item.type.startsWith('image/')).map(item=>item.getAsFile()).filter((file):file is File=>!!file);
@@ -953,6 +1133,7 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
     const richHtml=sanitizeClipboardHtml(html);
     if(richHtml&&this.editAndCheck(()=>session.pasteHtml(richHtml))){
      this.selectedImage.set(null);
+  this.wrapMenuOpen.set(false);
      return;
     }
    }

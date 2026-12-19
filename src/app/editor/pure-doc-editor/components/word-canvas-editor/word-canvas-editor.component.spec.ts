@@ -417,14 +417,32 @@ describe('Canvas document viewport',()=>{
 
   const root=fixture.nativeElement as HTMLElement;
   const toolbarButtons=Array.from(root.querySelectorAll('.canvas-img-tool-btn')) as HTMLButtonElement[];
-  expect(toolbarButtons.map(b=>b.textContent?.trim())).toEqual(['Izq','Cen','Der','+ Pie']);
+  expect(toolbarButtons).toHaveLength(5);
+  expect(root.querySelectorAll('.canvas-img-handle')).toHaveLength(8);
 
   toolbarButtons[1].click();
   fixture.detectChanges();
   expect(session.pages[0].html).toContain('text-align: center');
   expect(editor.selectedImage()?.x).toBeGreaterThan(cmd.x);
 
+  // Open wrap dropdown and test Behind / Infront
   toolbarButtons[3].click();
+  fixture.detectChanges();
+  const wrapItems=Array.from(root.querySelectorAll('.canvas-img-wrap-item')) as HTMLButtonElement[];
+  expect(wrapItems.map(b=>b.textContent?.trim())).toEqual([
+   'Alineado con el texto','Ajustar','Intercalar','Detrás del texto','Delante del texto',
+  ]);
+  wrapItems[3].click();
+  fixture.detectChanges();
+  expect(session.pages[0].html).toContain('data-word-wrap="behind"');
+
+  toolbarButtons[3].click();
+  fixture.detectChanges();
+  (root.querySelectorAll('.canvas-img-wrap-item')[4] as HTMLButtonElement).click();
+  fixture.detectChanges();
+  expect(session.pages[0].html).toContain('data-word-wrap="infront"');
+
+  toolbarButtons[4].click(); // + Pie
   fixture.detectChanges();
   expect(session.pages[0].html).toContain('<figure');
   expect(session.pages[0].html).toContain('<figcaption');

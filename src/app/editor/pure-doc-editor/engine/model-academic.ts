@@ -1640,6 +1640,49 @@ function stripTocNodes(nodes: readonly DocumentNode[]): readonly DocumentNode[] 
   return result;
 }
 
+export function removeModelTocInSnaps(
+  snaps: EngineSectionSnapshot[],
+  createId: (prefix: string) => string,
+): boolean {
+  if (!snaps.some(snap => nodeContainsToc(snap.state.roots))) return false;
+  for (let i = snaps.length - 1; i >= 0; i--) {
+    const snap = snaps[i];
+    if (!nodeContainsToc(snap.state.roots)) continue;
+    const stripped = stripTocNodes(snap.state.roots);
+    if (!sectionHasMeaningfulContent(stripped) && snaps.length > 1) {
+      snaps.splice(i, 1);
+    } else {
+      const nextRoots = stripped.length
+        ? [...stripped]
+        : [{ id: createId('p'), kind: 'element' as const, tag: 'p', attributes: {}, children: [{ id: createId('t'), kind: 'text' as const, text: '' }] }];
+      snaps[i] = { ...snap, state: { ...snap.state, revision: snap.state.revision + 1, roots: nextRoots } };
+    }
+  }
+  return true;
+}
+
+export function removeModelObjectIndexInSnaps(
+  snaps: EngineSectionSnapshot[],
+  kind: 'table' | 'figure',
+  createId: (prefix: string) => string,
+): boolean {
+  if (!snaps.some(snap => nodeContainsObjectIndex(snap.state.roots, kind))) return false;
+  for (let i = snaps.length - 1; i >= 0; i--) {
+    const snap = snaps[i];
+    if (!nodeContainsObjectIndex(snap.state.roots, kind)) continue;
+    const stripped = stripObjectIndexNodes(snap.state.roots, kind);
+    if (!sectionHasMeaningfulContent(stripped) && snaps.length > 1) {
+      snaps.splice(i, 1);
+    } else {
+      const nextRoots = stripped.length
+        ? [...stripped]
+        : [{ id: createId('p'), kind: 'element' as const, tag: 'p', attributes: {}, children: [{ id: createId('t'), kind: 'text' as const, text: '' }] }];
+      snaps[i] = { ...snap, state: { ...snap.state, revision: snap.state.revision + 1, roots: nextRoots } };
+    }
+  }
+  return true;
+}
+
 export interface ModelTocTypography {
   fontFamily?: string;
   fontSize?: string;

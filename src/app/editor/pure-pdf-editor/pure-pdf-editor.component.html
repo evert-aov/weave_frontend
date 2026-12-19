@@ -1,0 +1,1054 @@
+<div class="pdf-shell" [class.dark-mode]="isDark()">
+  <!-- Barra superior estilo exacto Word Ribbon -->
+  <header
+    class="word-style-ribbon border-b px-4 pt-2 pb-2.5 select-none sticky top-0 z-40 shrink-0 no-print overflow-visible transition-colors"
+    [ngClass]="isDark() ? 'bg-[#18181b]/95 border-[#27272a] text-[#f4f4f5]' : 'bg-slate-100/95 border-slate-200 text-slate-800'"
+    (mousedown)="onRibbonMouseDown($event)"
+  >
+    <div class="flex items-center justify-between mb-2 px-2 flex-wrap gap-2">
+      <div class="flex items-center gap-6 flex-wrap">
+        @for (tab of [
+          { id: 'file', key: 'pdf.tab.file' },
+          { id: 'home', key: 'pdf.tab.home' },
+          { id: 'edit', key: 'pdf.tab.edit' },
+          { id: 'pages', key: 'pdf.tab.pages' },
+          { id: 'review', key: 'pdf.tab.review' },
+          { id: 'forms', key: 'pdf.tab.forms' },
+          { id: 'convert', key: 'pdf.tab.convert' },
+          { id: 'security', key: 'pdf.tab.security' },
+          { id: 'ai', key: 'pdf.tab.ai' }
+        ]; track tab.id) {
+          <button
+            type="button"
+            class="relative pb-1.5 text-sm font-medium transition-colors"
+            [ngClass]="activeTab() === tab.id ? (isDark() ? 'text-white font-semibold' : 'text-slate-900 font-semibold') : (isDark() ? 'text-slate-400 hover:text-slate-200' : 'text-slate-500 hover:text-slate-800')"
+            (click)="activeTab.set($any(tab.id)); ribbonCollapsed.set(false)"
+          >
+            {{ t(tab.key) }}
+            @if (activeTab() === tab.id) {
+              <span class="absolute bottom-0 left-0 right-0 h-[3px] bg-blue-500 rounded-full"></span>
+            }
+          </button>
+        }
+      </div>
+
+      <div class="flex items-center gap-2">
+        @if (statusMessage()) {
+          <span class="pdf-status-pill">{{ statusMessage() }}</span>
+        }
+        <button
+          type="button"
+          [disabled]="isBusy()"
+          (click)="saveDocument()"
+          [ngClass]="isDark() ? 'bg-[#27272a] text-slate-200 border-[#3f3f46] hover:bg-[#323238]' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'"
+          class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors"
+        >
+          <app-icon name="save" [size]="14" class="icon-blue" />
+          <span>{{ t('pdf.top.save') }}</span>
+          @if (hasUnsavedChanges()) {
+            <span class="unsaved-dot" [title]="t('pdf.top.unsaved')"></span>
+          }
+        </button>
+        <button
+          type="button"
+          (click)="thumbsOpen.update(v => !v)"
+          [ngClass]="isDark() ? (thumbsOpen() ? 'bg-blue-950/60 text-blue-400 border-blue-800' : 'bg-[#27272a] text-slate-300 border-[#3f3f46] hover:bg-[#323238]') : (thumbsOpen() ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50')"
+          class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors"
+        >
+          <app-icon name="panel" [size]="14" />
+          <span>{{ t('pdf.top.index') }}</span>
+        </button>
+        <button
+          type="button"
+          (click)="ribbonCollapsed.update(v => !v)"
+          [ngClass]="isDark() ? 'text-slate-400 hover:text-slate-200 hover:bg-[#27272a] border-[#3f3f46] bg-[#202024]' : 'text-slate-500 hover:text-slate-800 hover:bg-white border-slate-200 bg-white'"
+          class="flex items-center justify-center w-7 h-7 rounded-lg border transition-colors"
+          [title]="ribbonCollapsed() ? t('pdf.top.expand') : t('pdf.top.collapse')"
+        >
+          <app-icon [name]="ribbonCollapsed() ? 'down' : 'up'" [size]="14" />
+        </button>
+      </div>
+    </div>
+
+    @if (!ribbonCollapsed()) {
+      <div
+        class="ribbon-pill-container rounded-xl shadow-sm border px-3 py-1.5 flex items-center flex-nowrap gap-1 min-h-[82px] h-[82px] overflow-x-auto overflow-y-hidden"
+        [ngClass]="isDark() ? 'bg-[#202024]/95 border-[#323238] text-[#f4f4f5] shadow-md' : 'bg-white border-slate-200/90 text-slate-800'"
+      >
+        @switch (activeTab()) {
+          @case ('file') {
+            <div class="ribbon-group">
+              <div class="control-row">
+                <button type="button" class="btn-vertical" [disabled]="isBusy()" (click)="saveDocument()">
+                  <app-icon name="save" [size]="20" class="icon-blue" />
+                  <span class="btn-label">{{ t('pdf.top.save') }}</span>
+                </button>
+                <button type="button" class="btn-vertical" (click)="createPdfFromAnyFile()">
+                  <app-icon name="upload" [size]="20" class="icon-green" />
+                  <span class="btn-label">{{ t('pdf.action.create_pdf') }}</span>
+                </button>
+                <button type="button" class="btn-vertical" (click)="mergeAnotherPdf()">
+                  <app-icon name="folder-input" [size]="20" class="icon-amber" />
+                  <span class="btn-label">{{ t('pdf.action.merge') }}</span>
+                </button>
+              </div>
+              <span class="group-label">{{ t('pdf.group.file') }}</span>
+            </div>
+
+            <div class="ribbon-group">
+              <div class="control-row">
+                <button type="button" class="btn-vertical" (click)="exportConverted('docx')">
+                  <app-icon name="file-text" [size]="20" class="icon-blue" />
+                  <span class="btn-label">{{ t('pdf.action.to_word') }}</span>
+                </button>
+                <button type="button" class="btn-vertical" (click)="exportConverted('html')">
+                  <app-icon name="code" [size]="20" class="icon-purple" />
+                  <span class="btn-label">{{ t('pdf.action.to_html') }}</span>
+                </button>
+                <button type="button" class="btn-vertical" (click)="exportConverted('png')">
+                  <app-icon name="image" [size]="20" class="icon-green" />
+                  <span class="btn-label">{{ t('pdf.action.to_png') }}</span>
+                </button>
+              </div>
+              <span class="group-label">{{ t('pdf.group.export') }}</span>
+            </div>
+          }
+
+          @case ('home') {
+            <div class="ribbon-group">
+              <div class="stacked-rows">
+                <button type="button" class="btn-compact" [disabled]="!canUndo()" (click)="undo()" [title]="t('pdf.action.undo') + ' (Ctrl+Z)'">
+                  <app-icon name="undo" [size]="14" class="icon-slate" /> <span>{{ t('pdf.action.undo') }}</span>
+                </button>
+                <button type="button" class="btn-compact" [disabled]="!canRedo()" (click)="redo()" [title]="t('pdf.action.redo') + ' (Ctrl+Y)'">
+                  <app-icon name="redo" [size]="14" class="icon-slate" /> <span>{{ t('pdf.action.redo') }}</span>
+                </button>
+              </div>
+              <span class="group-label">{{ t('pdf.group.history') }}</span>
+            </div>
+
+            <div class="ribbon-group">
+              <div class="control-row">
+                <button type="button" class="btn-vertical" [class.active]="activeTool() === 'select'" (click)="setActiveTool('select')">
+                  <app-icon name="target" [size]="18" class="icon-blue" />
+                  <span class="btn-label">{{ t('pdf.action.select') }}</span>
+                </button>
+                <button type="button" class="btn-vertical" [class.active]="activeTool() === 'select-text'" (click)="setActiveTool('select-text')">
+                  <app-icon name="text" [size]="18" class="icon-blue" />
+                  <span class="btn-label">{{ t('pdf.action.select_text') }}</span>
+                </button>
+                <button type="button" class="btn-vertical" [class.active]="activeTool() === 'hand'" (click)="setActiveTool('hand')">
+                  <app-icon name="move" [size]="18" class="icon-slate" />
+                  <span class="btn-label">{{ t('pdf.action.hand') }}</span>
+                </button>
+                <button type="button" class="btn-vertical" [class.active]="activeTool() === 'edit-text'" (click)="setActiveTool('edit-text')">
+                  <app-icon name="type" [size]="18" class="icon-blue" />
+                  <span class="btn-label">{{ t('pdf.action.add_text') }}</span>
+                </button>
+                <button type="button" class="btn-vertical" [disabled]="!selectedTextBlock()" (click)="deleteSelectedTextBlock()" [title]="t('pdf.label.delete_hint')">
+                  <app-icon name="trash" [size]="18" class="icon-red" />
+                  <span class="btn-label">{{ t('pdf.action.delete') }}</span>
+                </button>
+              </div>
+              <span class="group-label">{{ t('pdf.group.tools') }}</span>
+            </div>
+
+            <div class="ribbon-group">
+              <div class="stacked-rows">
+                <div class="row-controls">
+                  <select
+                    class="word-select font-select"
+                    [ngModel]="selectedFontFamily()"
+                    (ngModelChange)="updateSelectedTextStyle({ fontFamily: $event })"
+                    [disabled]="!selectedTextBlock()"
+                    [title]="t('pdf.label.font_family')"
+                  >
+                    @for (f of fontFamilies; track f.label) {
+                      <option [value]="f.value">{{ f.label }}</option>
+                    }
+                  </select>
+                  <select
+                    class="word-select size-select"
+                    [ngModel]="selectedTextBlock()?.fontSize || 12"
+                    (ngModelChange)="updateSelectedTextStyle({ fontSize: +$event })"
+                    [disabled]="!selectedTextBlock()"
+                    [title]="t('pdf.label.font_size')"
+                  >
+                    @if (selectedTextBlock() && !fontSizes.includes(selectedTextBlock()!.fontSize)) {
+                      <option [value]="selectedTextBlock()!.fontSize">{{ selectedTextBlock()!.fontSize }}</option>
+                    }
+                    @for (sz of fontSizes; track sz) {
+                      <option [value]="sz">{{ sz }}</option>
+                    }
+                  </select>
+                  <button type="button" class="btn-fmt" [disabled]="!selectedTextBlock()" (click)="stepSelectedFontSize(2)" [title]="t('pdf.label.grow_font')">A+</button>
+                  <button type="button" class="btn-fmt" [disabled]="!selectedTextBlock()" (click)="stepSelectedFontSize(-2)" [title]="t('pdf.label.shrink_font')">A-</button>
+                </div>
+                <div class="row-controls">
+                  <button type="button" class="btn-fmt bold-btn" [class.active]="selectedTextBlock()?.bold" [disabled]="!selectedTextBlock()" (click)="updateSelectedTextStyle({ bold: !selectedTextBlock()?.bold })" [title]="t('pdf.label.bold')">B</button>
+                  <button type="button" class="btn-fmt italic-btn" [class.active]="selectedTextBlock()?.italic" [disabled]="!selectedTextBlock()" (click)="updateSelectedTextStyle({ italic: !selectedTextBlock()?.italic })" [title]="t('pdf.label.italic')">I</button>
+                  <button type="button" class="btn-fmt underline-btn" [class.active]="selectedTextBlock()?.underline" [disabled]="!selectedTextBlock()" (click)="updateSelectedTextStyle({ underline: !selectedTextBlock()?.underline })" [title]="t('pdf.label.underline')">U</button>
+                  <button type="button" class="btn-fmt strike-btn" [class.active]="selectedTextBlock()?.strike" [disabled]="!selectedTextBlock()" (click)="updateSelectedTextStyle({ strike: !selectedTextBlock()?.strike })" [title]="t('pdf.label.strike')">S</button>
+                  <label class="color-btn" [title]="t('pdf.label.text_color')">
+                    <span class="color-letter">A</span>
+                    <input type="color" [disabled]="!selectedTextBlock()" [ngModel]="selectedTextBlock()?.color || '#111827'" (ngModelChange)="updateSelectedTextStyle({ color: $event })" />
+                  </label>
+                  <label class="color-btn" [title]="t('pdf.label.bg_color')">
+                    <app-icon name="brush" [size]="12" class="icon-amber" />
+                    <input type="color" [disabled]="!selectedTextBlock()" [ngModel]="selectedTextBlock()?.highlightColor || '#ffffff'" (ngModelChange)="updateSelectedTextStyle({ highlightColor: $event, transparentBg: false })" />
+                  </label>
+                  <button
+                    type="button"
+                    class="btn-compact"
+                    [class.active]="selectedTextBlock()?.transparentBg"
+                    [disabled]="!selectedTextBlock()"
+                    (click)="updateSelectedTextStyle({ transparentBg: !selectedTextBlock()?.transparentBg, highlightColor: !selectedTextBlock()?.transparentBg ? 'transparent' : selectedTextBlock()?.highlightColor })"
+                    [title]="t('pdf.label.transparent_hint')"
+                  >
+                    {{ t('pdf.action.transparent_bg') }}
+                  </button>
+                </div>
+              </div>
+              <span class="group-label">{{ t('pdf.group.font') }}</span>
+            </div>
+
+            <div class="ribbon-group">
+              <div class="control-row">
+                <button type="button" class="btn-vertical" [class.active]="viewMode() === 'scroll'" (click)="setViewMode('scroll')">
+                  <app-icon name="file-text" [size]="18" class="icon-blue" />
+                  <span class="btn-label">{{ t('pdf.action.continuous') }}</span>
+                </button>
+                <button type="button" class="btn-vertical" [class.active]="viewMode() === 'single'" (click)="setViewMode('single')">
+                  <app-icon name="book" [size]="18" class="icon-purple" />
+                  <span class="btn-label">{{ t('pdf.action.single_page') }}</span>
+                </button>
+                <button type="button" class="btn-vertical" (click)="fitToWidth()">
+                  <app-icon name="maximize" [size]="18" class="icon-slate" />
+                  <span class="btn-label">{{ t('pdf.action.fit') }}</span>
+                </button>
+              </div>
+              <span class="group-label">{{ t('pdf.group.view') }}</span>
+            </div>
+
+            <div class="ribbon-group">
+              <div class="stacked-rows">
+                <div class="row-controls">
+                  <button type="button" class="btn-compact" (click)="changeZoom(-0.15)" [title]="t('pdf.label.zoom_out')">
+                    <app-icon name="zoom-out" [size]="13" />
+                  </button>
+                  <span class="zoom-pill">{{ Math.round(zoom() * 100) }}%</span>
+                  <button type="button" class="btn-compact" (click)="changeZoom(0.15)" [title]="t('pdf.label.zoom_in')">
+                    <app-icon name="zoom-in" [size]="13" />
+                  </button>
+                </div>
+                <div class="row-controls">
+                  <button type="button" class="btn-compact" [disabled]="activePageIndex() <= 0" (click)="goToRelativePage(-1)">
+                    <app-icon name="arrow-left" [size]="13" />
+                  </button>
+                  <span class="zoom-pill">{{ activePageIndex() + 1 }} / {{ state().pages.length || 1 }}</span>
+                  <button type="button" class="btn-compact" [disabled]="activePageIndex() >= state().pages.length - 1" (click)="goToRelativePage(1)">
+                    <app-icon name="arrow-right" [size]="13" />
+                  </button>
+                </div>
+              </div>
+              <span class="group-label">{{ t('pdf.group.zoom_pages') }}</span>
+            </div>
+
+            <div class="ribbon-group">
+              <div class="control-row">
+                <button
+                  type="button"
+                  class="btn-vertical"
+                  [class.active]="searchOpen()"
+                  (click)="openSearch()"
+                  [title]="t('pdf.action.find') + ' (Ctrl+F)'"
+                >
+                  <app-icon name="search" [size]="18" class="icon-blue" />
+                  <span class="btn-label">{{ t('pdf.action.find') }}</span>
+                </button>
+              </div>
+              <span class="group-label">{{ t('pdf.group.editing') }}</span>
+            </div>
+          }
+
+          @case ('edit') {
+            <div class="ribbon-group">
+              <div class="control-row">
+                <button type="button" class="btn-vertical" [class.active]="activeTool() === 'edit-text'" (click)="activeTool.set('edit-text')">
+                  <app-icon name="type" [size]="18" class="icon-blue" />
+                  <span class="btn-label">{{ t('pdf.action.edit_add') }}</span>
+                </button>
+                <button type="button" class="btn-vertical" [disabled]="!selectedTextBlock()" (click)="deleteSelectedTextBlock()">
+                  <app-icon name="trash" [size]="18" class="icon-red" />
+                  <span class="btn-label">{{ t('pdf.action.delete_text') }}</span>
+                </button>
+              </div>
+              <span class="group-label">{{ t('pdf.group.content') }}</span>
+            </div>
+
+            <div class="ribbon-group">
+              <div class="control-row">
+                <button type="button" class="btn-vertical" (click)="insertOrReplaceImage(false)">
+                  <app-icon name="image" [size]="18" class="icon-green" />
+                  <span class="btn-label">{{ t('pdf.action.image') }}</span>
+                </button>
+                <button type="button" class="btn-vertical" [disabled]="!selectedImage()" (click)="insertOrReplaceImage(true)">
+                  <app-icon name="refresh" [size]="18" class="icon-blue" />
+                  <span class="btn-label">{{ t('pdf.action.replace') }}</span>
+                </button>
+                <div class="stacked-rows">
+                  <button type="button" class="btn-compact" (click)="addLinkToPage()">
+                    <app-icon name="link" [size]="13" class="icon-blue" /> <span>{{ t('pdf.action.add_link') }}</span>
+                  </button>
+                  <div class="row-controls">
+                    <button type="button" class="btn-compact" (click)="addMultimediaToPage('audio')">
+                      <app-icon name="mic" [size]="13" class="icon-amber" /> <span>{{ t('pdf.action.audio') }}</span>
+                    </button>
+                    <button type="button" class="btn-compact" (click)="addMultimediaToPage('video')">
+                      <app-icon name="camera" [size]="13" class="icon-purple" /> <span>{{ t('pdf.action.video') }}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <span class="group-label">{{ t('pdf.group.images_media') }}</span>
+            </div>
+
+            <div class="ribbon-group">
+              <div class="control-row">
+                <button type="button" class="btn-vertical" (click)="runOcrCurrentPage()">
+                  <app-icon name="file-text" [size]="18" class="icon-blue" />
+                  <span class="btn-label">{{ t('pdf.action.ocr_page') }}</span>
+                </button>
+              </div>
+              <span class="group-label">{{ t('pdf.group.ocr') }}</span>
+            </div>
+
+            <div class="ribbon-group">
+              <div class="stacked-rows">
+                <div class="row-controls">
+                  <input type="text" class="word-input" [ngModel]="state().structural.headerText" (ngModelChange)="updateStructural('headerText', $event)" [placeholder]="t('pdf.placeholder.header')" />
+                  <input type="text" class="word-input" [ngModel]="state().structural.footerText" (ngModelChange)="updateStructural('footerText', $event)" [placeholder]="t('pdf.placeholder.footer')" />
+                </div>
+                <div class="row-controls">
+                  <input type="text" class="word-input" [ngModel]="state().structural.watermarkText" (ngModelChange)="updateStructural('watermarkText', $event)" [placeholder]="t('pdf.placeholder.watermark')" />
+                  <label class="color-btn" [title]="t('pdf.label.page_bg_color')">
+                    <app-icon name="palette" [size]="12" class="icon-purple" />
+                    <input type="color" [ngModel]="state().structural.backgroundColor" (ngModelChange)="updateStructural('backgroundColor', $event)" />
+                  </label>
+                </div>
+              </div>
+              <span class="group-label">{{ t('pdf.group.design_structure') }}</span>
+            </div>
+          }
+
+          @case ('pages') {
+            <div class="ribbon-group">
+              <div class="control-row">
+                <button type="button" class="btn-vertical" (click)="mergeAnotherPdf()">
+                  <app-icon name="folder-input" [size]="18" class="icon-blue" />
+                  <span class="btn-label">{{ t('pdf.action.merge') }}</span>
+                </button>
+                <button type="button" class="btn-vertical" (click)="splitPdfHere()">
+                  <app-icon name="columns" [size]="18" class="icon-amber" />
+                  <span class="btn-label">{{ t('pdf.action.split_here') }}</span>
+                </button>
+                <button type="button" class="btn-vertical" (click)="extractCurrentPage()">
+                  <app-icon name="download" [size]="18" class="icon-green" />
+                  <span class="btn-label">{{ t('pdf.action.extract') }}</span>
+                </button>
+              </div>
+              <span class="group-label">{{ t('pdf.group.merge_split') }}</span>
+            </div>
+
+            <div class="ribbon-group">
+              <div class="control-row">
+                <button type="button" class="btn-vertical" (click)="rotateCurrentPage(-90)">
+                  <app-icon name="rotate-ccw" [size]="18" class="icon-slate" />
+                  <span class="btn-label">{{ t('pdf.action.rotate_left') }}</span>
+                </button>
+                <button type="button" class="btn-vertical" (click)="rotateCurrentPage(90)">
+                  <app-icon name="refresh" [size]="18" class="icon-slate" />
+                  <span class="btn-label">{{ t('pdf.action.rotate_right') }}</span>
+                </button>
+                <button type="button" class="btn-vertical" (click)="cropCurrentPageMargins(18)">
+                  <app-icon name="sliders" [size]="18" class="icon-blue" />
+                  <span class="btn-label">{{ t('pdf.action.crop') }}</span>
+                </button>
+                <button type="button" class="btn-vertical" (click)="deleteCurrentPage()">
+                  <app-icon name="trash" [size]="18" class="icon-red" />
+                  <span class="btn-label">{{ t('pdf.action.delete') }}</span>
+                </button>
+              </div>
+              <span class="group-label">{{ t('pdf.group.organize_pages') }}</span>
+            </div>
+
+            <div class="ribbon-group">
+              <div class="stacked-rows">
+                <label class="word-check">
+                  <input type="checkbox" [ngModel]="state().bates.enabled" (ngModelChange)="toggleBates($event)" />
+                  <span>{{ t('pdf.label.bates_numbering') }}</span>
+                </label>
+                <input type="text" class="word-input" [ngModel]="state().bates.prefix" (ngModelChange)="state.set({ ...state(), bates: { ...state().bates, prefix: $event } }); renderCurrentPage(true)" [placeholder]="t('pdf.placeholder.bates_prefix')" />
+              </div>
+              <span class="group-label">{{ t('pdf.group.bates') }}</span>
+            </div>
+          }
+
+          @case ('review') {
+            <div class="ribbon-group">
+              <div class="control-row">
+                <button type="button" class="btn-vertical" [class.active]="activeTool() === 'highlight'" (click)="activeTool.set('highlight')">
+                  <app-icon name="brush" [size]="18" class="icon-amber" />
+                  <span class="btn-label">{{ t('pdf.action.highlight') }}</span>
+                </button>
+                <button type="button" class="btn-vertical" [class.active]="activeTool() === 'underline'" (click)="activeTool.set('underline')">
+                  <app-icon name="type" [size]="18" class="icon-blue" />
+                  <span class="btn-label">{{ t('pdf.action.underline') }}</span>
+                </button>
+                <button type="button" class="btn-vertical" [class.active]="activeTool() === 'strike'" (click)="activeTool.set('strike')">
+                  <app-icon name="close" [size]="18" class="icon-red" />
+                  <span class="btn-label">{{ t('pdf.action.strike') }}</span>
+                </button>
+                <button type="button" class="btn-vertical" [class.active]="activeTool() === 'draw'" (click)="activeTool.set('draw')">
+                  <app-icon name="pen" [size]="18" class="icon-red" />
+                  <span class="btn-label">{{ t('pdf.action.draw') }}</span>
+                </button>
+              </div>
+              <span class="group-label">{{ t('pdf.group.markup') }}</span>
+            </div>
+
+            <div class="ribbon-group">
+              <div class="control-row">
+                <button type="button" class="btn-vertical" [class.active]="activeTool() === 'sticky'" (click)="activeTool.set('sticky')">
+                  <app-icon name="comment" [size]="18" class="icon-amber" />
+                  <span class="btn-label">{{ t('pdf.action.note') }}</span>
+                </button>
+                <div class="stacked-rows">
+                  <select class="word-select" [ngModel]="activeStampLabel()" (ngModelChange)="activeStampLabel.set($event)">
+                    <option value="APROBADO">{{ t('pdf.stamp.approved') }}</option>
+                    <option value="CONFIDENCIAL">{{ t('pdf.stamp.confidential') }}</option>
+                    <option value="BORRADOR">{{ t('pdf.stamp.draft') }}</option>
+                    <option value="REVISADO">{{ t('pdf.stamp.reviewed') }}</option>
+                  </select>
+                  <button type="button" class="btn-compact" [class.active]="activeTool() === 'stamp'" (click)="activeTool.set('stamp')">
+                    <app-icon name="check-circle" [size]="13" class="icon-green" /> <span>{{ t('pdf.action.place_stamp') }}</span>
+                  </button>
+                </div>
+              </div>
+              <span class="group-label">{{ t('pdf.group.notes_stamps') }}</span>
+            </div>
+
+            <div class="ribbon-group">
+              <div class="control-row">
+                <button type="button" class="btn-vertical" (click)="compareWithPdfFile()">
+                  <app-icon name="search" [size]="18" class="icon-blue" />
+                  <span class="btn-label">{{ t('pdf.action.compare_pdf') }}</span>
+                </button>
+              </div>
+              <span class="group-label">{{ t('pdf.group.compare') }}</span>
+            </div>
+          }
+
+          @case ('forms') {
+            <div class="ribbon-group">
+              <div class="control-row">
+                <button type="button" class="btn-vertical" (click)="autoDetectFields()">
+                  <app-icon name="sparkles" [size]="18" class="icon-purple" />
+                  <span class="btn-label">{{ t('pdf.action.autodetect') }}</span>
+                </button>
+                <div class="stacked-rows">
+                  <div class="row-controls">
+                    <button type="button" class="btn-compact" (click)="addFormFieldKind('text')">{{ t('pdf.action.add_text_field') }}</button>
+                    <button type="button" class="btn-compact" (click)="addFormFieldKind('checkbox')">{{ t('pdf.action.add_checkbox') }}</button>
+                  </div>
+                  <button type="button" class="btn-compact" (click)="addFormFieldKind('dropdown')">{{ t('pdf.action.add_dropdown') }}</button>
+                </div>
+              </div>
+              <span class="group-label">{{ t('pdf.group.fields') }}</span>
+            </div>
+
+            <div class="ribbon-group">
+              <div class="control-row">
+                <button type="button" class="btn-vertical" [class.active]="activeTool() === 'sign'" (click)="activeTool.set('sign')">
+                  <app-icon name="pen" [size]="18" class="icon-blue" />
+                  <span class="btn-label">{{ t('pdf.action.sign_here') }}</span>
+                </button>
+                <div class="stacked-rows">
+                  <div class="row-controls">
+                    <input type="text" class="word-input" [ngModel]="signatureRecipientName()" (ngModelChange)="signatureRecipientName.set($event)" [placeholder]="t('pdf.placeholder.signer_name')" />
+                    <input type="email" class="word-input" [ngModel]="signatureRecipientEmail()" (ngModelChange)="signatureRecipientEmail.set($event)" [placeholder]="t('pdf.placeholder.signer_email')" />
+                  </div>
+                  <button type="button" class="btn-compact" (click)="requestElectronicSignature()">
+                    <app-icon name="send" [size]="13" class="icon-blue" /> <span>{{ t('pdf.action.request_signature') }}</span>
+                  </button>
+                </div>
+              </div>
+              <span class="group-label">{{ t('pdf.group.signatures') }}</span>
+            </div>
+          }
+
+          @case ('convert') {
+            <div class="ribbon-group">
+              <div class="control-row">
+                <button type="button" class="btn-vertical" (click)="exportConverted('docx')">
+                  <app-icon name="file-text" [size]="18" class="icon-blue" />
+                  <span class="btn-label">{{ t('pdf.action.to_word') }}</span>
+                </button>
+                <button type="button" class="btn-vertical" (click)="runAiAction('slides')">
+                  <app-icon name="presentation" [size]="18" class="icon-amber" />
+                  <span class="btn-label">{{ t('pdf.action.to_slides') }}</span>
+                </button>
+                <button type="button" class="btn-vertical" (click)="exportConverted('html')">
+                  <app-icon name="code" [size]="18" class="icon-purple" />
+                  <span class="btn-label">{{ t('pdf.action.to_html') }}</span>
+                </button>
+                <button type="button" class="btn-vertical" (click)="exportConverted('png')">
+                  <app-icon name="image" [size]="18" class="icon-green" />
+                  <span class="btn-label">{{ t('pdf.action.to_png') }}</span>
+                </button>
+              </div>
+              <span class="group-label">{{ t('pdf.group.export') }}</span>
+            </div>
+
+            <div class="ribbon-group">
+              <div class="control-row">
+                <button type="button" class="btn-vertical" (click)="createPdfFromAnyFile()">
+                  <app-icon name="upload" [size]="18" class="icon-green" />
+                  <span class="btn-label">{{ t('pdf.action.create_pdf') }}</span>
+                </button>
+                <div class="stacked-rows">
+                  <label class="word-check">
+                    <span>{{ t('pdf.label.quality') }} {{ Math.round(compressionQuality() * 100) }}%</span>
+                    <input type="range" min="0.3" max="0.95" step="0.05" [ngModel]="compressionQuality()" (ngModelChange)="compressionQuality.set($event)" />
+                  </label>
+                  <button type="button" class="btn-compact" (click)="compressDocument()">
+                    <app-icon name="archive" [size]="13" class="icon-amber" /> <span>{{ t('pdf.action.compress') }}</span>
+                  </button>
+                </div>
+              </div>
+              <span class="group-label">{{ t('pdf.group.create_optimize') }}</span>
+            </div>
+          }
+
+          @case ('security') {
+            <div class="ribbon-group">
+              <div class="control-row">
+                <button type="button" class="btn-vertical" [class.active]="activeTool() === 'redact'" (click)="activeTool.set('redact')">
+                  <app-icon name="eye" [size]="18" class="icon-red" />
+                  <span class="btn-label">{{ t('pdf.action.mark_redaction') }}</span>
+                </button>
+                <button type="button" class="btn-vertical" (click)="applyPermanentRedactions()">
+                  <app-icon name="check" [size]="18" class="icon-red" />
+                  <span class="btn-label">{{ t('pdf.action.apply_redaction') }}</span>
+                </button>
+                <label class="word-check">
+                  <input type="checkbox" [ngModel]="state().security.sanitizeMetadata" (ngModelChange)="state.set({ ...state(), security: { ...state().security, sanitizeMetadata: $event } })" />
+                  <span>{{ t('pdf.action.sanitize_metadata') }}</span>
+                </label>
+              </div>
+              <span class="group-label">{{ t('pdf.group.redaction') }}</span>
+            </div>
+
+            <div class="ribbon-group">
+              <div class="stacked-rows">
+                <input type="password" class="word-input" [ngModel]="state().security.password" (ngModelChange)="state.set({ ...state(), security: { ...state().security, password: $event } })" [placeholder]="t('pdf.placeholder.aes_password')" />
+                <button type="button" class="btn-compact" (click)="exportProtectedAes256()">
+                  <app-icon name="download" [size]="13" class="icon-blue" /> <span>{{ t('pdf.action.export_aes') }}</span>
+                </button>
+              </div>
+              <span class="group-label">{{ t('pdf.group.encryption') }}</span>
+            </div>
+
+            <div class="ribbon-group">
+              <div class="control-row">
+                <select class="word-select" [ngModel]="state().security.isoStandard" (ngModelChange)="setIsoStandard($event)">
+                  <option value="none">{{ t('pdf.iso.free') }}</option>
+                  <option value="PDF/A-1b">{{ t('pdf.iso.pdfa1') }}</option>
+                  <option value="PDF/A-2b">{{ t('pdf.iso.pdfa2') }}</option>
+                  <option value="PDF/X-1a">{{ t('pdf.iso.pdfx') }}</option>
+                  <option value="PDF/E-1">{{ t('pdf.iso.pdfe') }}</option>
+                </select>
+                <button type="button" class="btn-vertical" (click)="runAccessibilityCheck()">
+                  <app-icon name="check-circle" [size]="18" class="icon-green" />
+                  <span class="btn-label">{{ t('pdf.action.accessibility') }}</span>
+                </button>
+              </div>
+              <span class="group-label">{{ t('pdf.group.iso') }}</span>
+            </div>
+          }
+
+          @case ('ai') {
+            <div class="ribbon-group">
+              <div class="control-row">
+                <button type="button" class="btn-vertical" (click)="runAiAction('summary')">
+                  <app-icon name="sparkles" [size]="18" class="icon-purple" />
+                  <span class="btn-label">{{ t('pdf.action.summarize') }}</span>
+                </button>
+                <div class="stacked-rows">
+                  <div class="row-controls">
+                    <input type="text" class="word-input wide" [ngModel]="aiPrompt()" (ngModelChange)="aiPrompt.set($event)" [placeholder]="t('pdf.placeholder.ask_ai')" />
+                    <button type="button" class="btn-compact" (click)="runAiAction('qa')">{{ t('pdf.action.ask') }}</button>
+                  </div>
+                  <div class="row-controls">
+                    <button type="button" class="btn-compact" (click)="runAiAction('rewrite')">{{ t('pdf.action.rewrite') }}</button>
+                    <button type="button" class="btn-compact" (click)="runAiAction('slides')">{{ t('pdf.action.to_presentation') }}</button>
+                  </div>
+                </div>
+              </div>
+              <span class="group-label">{{ t('pdf.group.ai_assistant') }}</span>
+            </div>
+
+            <div class="ribbon-group">
+              <div class="control-row">
+                <button type="button" class="btn-vertical" (click)="addCurrentToPdfSpace()">
+                  <app-icon name="database" [size]="18" class="icon-blue" />
+                  <span class="btn-label">{{ t('pdf.action.pdf_space') }}</span>
+                </button>
+                <button type="button" class="btn-vertical" [class.active]="isSpeakingSummary()" (click)="toggleAudioSummary()">
+                  <app-icon name="mic" [size]="18" class="icon-amber" />
+                  <span class="btn-label">{{ isSpeakingSummary() ? t('pdf.action.stop_audio') : t('pdf.action.audio_summary') }}</span>
+                </button>
+              </div>
+              <span class="group-label">{{ t('pdf.group.pdf_spaces') }}</span>
+            </div>
+          }
+        }
+      </div>
+    }
+  </header>
+
+  <!-- Cuerpo principal: Miniaturas / Índice + Lienzo Canvas (Continuo o Hoja por hoja) + Panel Contextual -->
+  <div class="pdf-workspace">
+    @if (thumbsOpen()) {
+      <aside class="pdf-thumbs">
+        <div class="pdf-sidebar-switcher">
+          <button
+            type="button"
+            class="pdf-sidebar-tab"
+            [class.active]="sidebarView() === 'thumbs'"
+            (click)="setSidebarView('thumbs')"
+            [title]="t('pdf.label.pages')"
+          >
+            <app-icon name="grid" [size]="13" />
+            <span>{{ t('pdf.label.pages') }} ({{ state().pages.length }})</span>
+          </button>
+          <button
+            type="button"
+            class="pdf-sidebar-tab"
+            [class.active]="sidebarView() === 'outline'"
+            (click)="setSidebarView('outline')"
+            [title]="t('pdf.label.outline')"
+          >
+            <app-icon name="book" [size]="13" />
+            <span>{{ t('pdf.label.outline') }}</span>
+          </button>
+        </div>
+
+        @if (sidebarView() === 'thumbs') {
+          <div #thumbsList class="pdf-thumbs-list" (scroll)="onThumbsScroll()">
+            @for (p of state().pages; track p.id; let idx = $index) {
+              <button
+                type="button"
+                class="pdf-thumb-card"
+                [class.active]="activePageIndex() === idx"
+                draggable="true"
+                (dragstart)="onThumbDragStart(idx)"
+                (dragover)="$event.preventDefault()"
+                (drop)="onThumbDrop(idx)"
+                (click)="selectPage(idx)"
+              >
+                @if (thumbnails()[p.id]; as src) {
+                  <img [src]="src" [alt]="t('pdf.label.page') + ' ' + (idx + 1)" />
+                } @else {
+                  <div class="pdf-thumb-placeholder">{{ idx + 1 }}</div>
+                }
+                <span>{{ t('pdf.label.page_short') }} {{ idx + 1 }}</span>
+              </button>
+            }
+          </div>
+        } @else {
+          <div class="pdf-outline-list">
+            @if (outlineItems().length) {
+              <ng-container *ngTemplateOutlet="outlineTree; context: { $implicit: outlineItems(), depth: 0 }"></ng-container>
+            } @else {
+              <div class="pdf-outline-empty">{{ t('pdf.label.no_outline') }}</div>
+            }
+          </div>
+          <ng-template #outlineTree let-nodes let-depth="depth">
+            @for (node of nodes; track node.id) {
+              <div class="pdf-outline-node">
+                <div class="pdf-outline-row" [style.paddingLeft.px]="8 + depth * 12">
+                  @if (node.items.length) {
+                    <button
+                      type="button"
+                      class="pdf-outline-toggle"
+                      [class.collapsed]="collapsedOutlineIds()[node.id]"
+                      (click)="toggleOutlineExpand(node.id, $event)"
+                    >
+                      <app-icon name="chevron" [size]="11" />
+                    </button>
+                  } @else {
+                    <span class="pdf-outline-spacer"></span>
+                  }
+                  <button
+                    type="button"
+                    class="pdf-outline-link"
+                    [class.active]="node.pageIndex !== null && node.pageIndex === activePageIndex()"
+                    [class.font-semibold]="node.bold"
+                    [class.italic]="node.italic"
+                    (click)="onOutlineClick(node)"
+                    [title]="node.title"
+                  >
+                    <span class="pdf-outline-title">{{ node.title }}</span>
+                    @if (node.pageIndex !== null) {
+                      <span class="pdf-outline-page">{{ node.pageIndex + 1 }}</span>
+                    }
+                  </button>
+                </div>
+                @if (node.items.length && !collapsedOutlineIds()[node.id]) {
+                  <ng-container *ngTemplateOutlet="outlineTree; context: { $implicit: node.items, depth: depth + 1 }"></ng-container>
+                }
+              </div>
+            }
+          </ng-template>
+        }
+      </aside>
+    }
+
+    @if (searchOpen()) {
+      <div class="pdf-search-bar" role="search">
+        <app-icon name="search" [size]="14" class="icon-slate" />
+        <input
+          #pdfSearchInput
+          type="text"
+          class="pdf-search-input"
+          [placeholder]="t('pdf.label.search_placeholder')"
+          [ngModel]="searchQuery()"
+          (ngModelChange)="searchQuery.set($event); runSearch()"
+          (keydown.shift.enter)="$event.preventDefault(); goToSearchMatch(-1)"
+          (keydown.enter)="searchMatches().length ? goToSearchMatch(1) : runSearch()"
+          (keydown.escape)="closeSearch()"
+        />
+        <span class="pdf-search-count">
+          @if (searchMatches().length) {
+            {{ activeSearchMatchIndex() + 1 }} / {{ searchMatches().length }}
+          } @else if (searchQuery().trim() && !isSearching()) {
+            {{ t('pdf.label.no_results') }}
+          }
+        </span>
+        <button type="button" class="pdf-search-btn" [disabled]="!searchMatches().length" (click)="goToSearchMatch(-1)" title="Anterior (Shift+Enter)">
+          <app-icon name="up" [size]="13" />
+        </button>
+        <button type="button" class="pdf-search-btn" [disabled]="!searchMatches().length" (click)="goToSearchMatch(1)" title="Siguiente (Enter)">
+          <app-icon name="down" [size]="13" />
+        </button>
+        <button type="button" class="pdf-search-btn" (click)="closeSearch()" [title]="t('pdf.action.close') + ' (Esc)'">
+          <app-icon name="close" [size]="13" />
+        </button>
+      </div>
+    }
+
+    <main
+      #viewport
+      class="pdf-canvas-viewport"
+      [class.hand-cursor]="activeTool() === 'hand'"
+      [class.text-cursor]="activeTool() === 'select-text'"
+      (scroll)="onViewportScroll()"
+    >
+      @if (viewMode() === 'scroll') {
+        <div class="pdf-scroll-stack">
+          @for (p of state().pages; track p.id; let idx = $index) {
+            <div
+              class="pdf-canvas-stage"
+              [attr.data-page-slot]="idx"
+              [style.width.px]="Math.round(p.widthPt * zoom())"
+              [style.height.px]="Math.round(p.heightPt * zoom())"
+            >
+              @if (shouldRenderScrollCanvas(idx)) {
+                <canvas
+                  #scrollCanvas
+                  class="pdf-canvas"
+                  [attr.data-page-index]="idx"
+                  (pointerdown)="onCanvasPointerDown($event, idx)"
+                  (pointermove)="onCanvasPointerMove($event)"
+                  (pointerup)="onCanvasPointerUp($event, idx)"
+                ></canvas>
+
+                @if (getSearchMatchesForPage(idx); as pageMatches) {
+                  @if (pageMatches.length) {
+                    <div class="pdf-search-highlights">
+                      @for (m of pageMatches; track m.id) {
+                        <div
+                          class="pdf-search-highlight"
+                          [class.active]="searchMatches()[activeSearchMatchIndex()]?.id === m.id"
+                          [style.left.px]="m.x * zoom()"
+                          [style.top.px]="m.y * zoom()"
+                          [style.width.px]="m.width * zoom()"
+                          [style.height.px]="m.height * zoom()"
+                        ></div>
+                      }
+                    </div>
+                  }
+                }
+
+                @if (activeTool() === 'select-text' || activeTool() === 'hand') {
+                  @if (pageLinks()[idx]; as links) {
+                    @if (links.length) {
+                      <div class="pdf-links-layer">
+                        @for (lnk of links; track lnk.id) {
+                          <a
+                            class="pdf-link-hotspot"
+                            [href]="lnk.url || '#'"
+                            [style.left.px]="lnk.x * zoom()"
+                            [style.top.px]="lnk.y * zoom()"
+                            [style.width.px]="lnk.width * zoom()"
+                            [style.height.px]="lnk.height * zoom()"
+                            [title]="lnk.targetPageIndex !== null ? t('pdf.label.page') + ' ' + (lnk.targetPageIndex + 1) : (lnk.url || '')"
+                            (click)="onPageLinkClick(lnk, $event)"
+                          ></a>
+                        }
+                      </div>
+                    }
+                  }
+                }
+
+                @if (activeTool() === 'select-text') {
+                  <div class="pdf-text-layer">
+                    @for (sp of getOverlayTextSpans(idx); track $index) {
+                      <span
+                        class="pdf-text-span"
+                        [style.left.px]="sp.x * zoom()"
+                        [style.top.px]="sp.y * zoom()"
+                        [style.fontSize.px]="sp.fontSize * zoom()"
+                        [style.fontFamily]="sp.fontFamily"
+                        [style.lineHeight.px]="sp.height * zoom()"
+                      >{{ sp.str }}</span>
+                    }
+                  </div>
+                }
+              } @else {
+                <div class="pdf-page-lazy-placeholder">{{ t('pdf.label.page') }} {{ idx + 1 }}</div>
+              }
+            </div>
+          }
+        </div>
+      } @else {
+        <div
+          class="pdf-canvas-stage"
+          [style.width.px]="Math.round((activePage()?.widthPt ?? 595) * zoom())"
+          [style.height.px]="Math.round((activePage()?.heightPt ?? 842) * zoom())"
+        >
+          <canvas
+            #pdfCanvas
+            class="pdf-canvas"
+            (pointerdown)="onCanvasPointerDown($event, activePageIndex())"
+            (pointermove)="onCanvasPointerMove($event)"
+            (pointerup)="onCanvasPointerUp($event, activePageIndex())"
+          ></canvas>
+
+          @if (getSearchMatchesForPage(activePageIndex()); as pageMatches) {
+            @if (pageMatches.length) {
+              <div class="pdf-search-highlights">
+                @for (m of pageMatches; track m.id) {
+                  <div
+                    class="pdf-search-highlight"
+                    [class.active]="searchMatches()[activeSearchMatchIndex()]?.id === m.id"
+                    [style.left.px]="m.x * zoom()"
+                    [style.top.px]="m.y * zoom()"
+                    [style.width.px]="m.width * zoom()"
+                    [style.height.px]="m.height * zoom()"
+                  ></div>
+                }
+              </div>
+            }
+          }
+
+          @if (activeTool() === 'select-text' || activeTool() === 'hand') {
+            @if (pageLinks()[activePageIndex()]; as links) {
+              @if (links.length) {
+                <div class="pdf-links-layer">
+                  @for (lnk of links; track lnk.id) {
+                    <a
+                      class="pdf-link-hotspot"
+                      [href]="lnk.url || '#'"
+                      [style.left.px]="lnk.x * zoom()"
+                      [style.top.px]="lnk.y * zoom()"
+                      [style.width.px]="lnk.width * zoom()"
+                      [style.height.px]="lnk.height * zoom()"
+                      [title]="lnk.targetPageIndex !== null ? t('pdf.label.page') + ' ' + (lnk.targetPageIndex + 1) : (lnk.url || '')"
+                      (click)="onPageLinkClick(lnk, $event)"
+                    ></a>
+                  }
+                </div>
+              }
+            }
+          }
+
+          @if (activeTool() === 'select-text') {
+            <div class="pdf-text-layer">
+              @for (sp of getOverlayTextSpans(activePageIndex()); track $index) {
+                <span
+                  class="pdf-text-span"
+                  [style.left.px]="sp.x * zoom()"
+                  [style.top.px]="sp.y * zoom()"
+                  [style.fontSize.px]="sp.fontSize * zoom()"
+                  [style.fontFamily]="sp.fontFamily"
+                  [style.lineHeight.px]="sp.height * zoom()"
+                >{{ sp.str }}</span>
+              }
+            </div>
+          }
+        </div>
+      }
+    </main>
+
+    @if (sidePanelMode() !== 'none') {
+      <aside class="pdf-inspector">
+        <div class="pdf-inspector-header">
+          <strong>
+            @switch (sidePanelMode()) {
+              @case ('inspector') { {{ t('pdf.label.inspector') }} }
+              @case ('compare') { {{ t('pdf.label.compare_title') }} }
+              @case ('accessibility') { {{ t('pdf.label.accessibility_title') }} }
+              @case ('ai') { {{ t('pdf.label.ai_title') }} }
+            }
+          </strong>
+          <button type="button" (click)="sidePanelMode.set('none')">{{ t('pdf.action.close') }}</button>
+        </div>
+
+        @if (sidePanelMode() === 'inspector') {
+          @if (editingTextBlock(); as tb) {
+            <div class="pdf-panel-section">
+              <label>{{ t('pdf.label.paragraph_text') }}</label>
+              <textarea rows="5" [ngModel]="tb.text" (ngModelChange)="editingTextBlock.set({ ...tb, text: $event })"></textarea>
+              <div class="row-controls">
+                <select class="word-select flex-1" [ngModel]="selectedFontFamily()" (ngModelChange)="updateSelectedTextStyle({ fontFamily: $event })">
+                  @for (f of fontFamilies; track f.label) {
+                    <option [value]="f.value">{{ f.label }}</option>
+                  }
+                </select>
+                <input type="number" class="w-16" min="8" max="72" [ngModel]="tb.fontSize" (ngModelChange)="updateSelectedTextStyle({ fontSize: +$event })" />
+              </div>
+              <div class="row-controls">
+                <button type="button" class="btn-fmt bold-btn" [class.active]="tb.bold" (click)="updateSelectedTextStyle({ bold: !tb.bold })">B</button>
+                <button type="button" class="btn-fmt italic-btn" [class.active]="tb.italic" (click)="updateSelectedTextStyle({ italic: !tb.italic })">I</button>
+                <button type="button" class="btn-fmt underline-btn" [class.active]="tb.underline" (click)="updateSelectedTextStyle({ underline: !tb.underline })">U</button>
+                <button type="button" class="btn-fmt strike-btn" [class.active]="tb.strike" (click)="updateSelectedTextStyle({ strike: !tb.strike })">S</button>
+                <label class="word-check ml-1">
+                  <input type="checkbox" [ngModel]="!!tb.transparentBg" (ngModelChange)="updateSelectedTextStyle({ transparentBg: $event, highlightColor: $event ? 'transparent' : tb.highlightColor })" />
+                  <span>{{ t('pdf.action.transparent_bg') }}</span>
+                </label>
+              </div>
+              <span class="text-[11px] text-slate-500">{{ t('pdf.label.drag_hint') }}</span>
+              <div class="row-controls">
+                <button type="button" class="pdf-primary-btn flex-1" (click)="applyTextBlockEdit()">{{ t('pdf.action.apply_changes') }}</button>
+                <button type="button" class="pdf-danger-btn" (click)="deleteSelectedTextBlock()">{{ t('pdf.action.delete') }}</button>
+              </div>
+            </div>
+          }
+          @if (selectedImage(); as im) {
+            <div class="pdf-panel-section">
+              <label>{{ t('pdf.label.crop_top') }}</label>
+              <input type="range" min="0" max="45" [ngModel]="im.cropTopPct" (ngModelChange)="updateSelectedImageCrop('cropTopPct', $event)" />
+              <label>{{ t('pdf.label.crop_bottom') }}</label>
+              <input type="range" min="0" max="45" [ngModel]="im.cropBottomPct" (ngModelChange)="updateSelectedImageCrop('cropBottomPct', $event)" />
+              <label>{{ t('pdf.label.crop_left') }}</label>
+              <input type="range" min="0" max="45" [ngModel]="im.cropLeftPct" (ngModelChange)="updateSelectedImageCrop('cropLeftPct', $event)" />
+              <label>{{ t('pdf.label.crop_right') }}</label>
+              <input type="range" min="0" max="45" [ngModel]="im.cropRightPct" (ngModelChange)="updateSelectedImageCrop('cropRightPct', $event)" />
+            </div>
+          }
+          @if (selectedFormField(); as fld) {
+            <div class="pdf-panel-section">
+              <label>{{ t('pdf.label.field') }} {{ fld.name }}</label>
+              @if (fld.kind === 'checkbox') {
+                <input type="checkbox" [ngModel]="fld.value" (ngModelChange)="updateFormFieldValue(fld.id, $event)" />
+              } @else {
+                <input type="text" [ngModel]="fld.value" (ngModelChange)="updateFormFieldValue(fld.id, $event)" [placeholder]="t('pdf.placeholder.field_value')" />
+              }
+            </div>
+          }
+          @if (state().signatureRequests.length) {
+            <div class="pdf-panel-section">
+              <strong>{{ t('pdf.label.signature_requests') }}</strong>
+              @for (req of state().signatureRequests; track req.id) {
+                <div class="pdf-list-row">{{ req.recipientName }} · {{ req.status }}</div>
+              }
+            </div>
+          }
+        }
+
+        @if (sidePanelMode() === 'compare') {
+          <div class="pdf-panel-section">
+            @for (d of comparisonDiffs(); track d.pageIndex) {
+              <div class="pdf-list-row">[{{ d.kind }}] {{ d.summary }}</div>
+            } @empty {
+              <div class="pdf-list-row">{{ t('pdf.label.no_diffs') }}</div>
+            }
+          </div>
+        }
+
+        @if (sidePanelMode() === 'accessibility') {
+          <div class="pdf-panel-section">
+            @for (issue of accessibilityIssues(); track issue.rule) {
+              <div class="pdf-list-row"><strong>{{ issue.rule }}</strong> ({{ issue.severity }}): {{ issue.detail }}</div>
+            }
+          </div>
+        }
+
+        @if (sidePanelMode() === 'ai') {
+          <div class="pdf-panel-section">
+            <pre class="pdf-ai-output">{{ aiAnswer() || t('pdf.label.ai_empty') }}</pre>
+            @if (state().aiSpaceNotes.length) {
+              <strong>PDF Space ({{ state().aiSpaceNotes.length }})</strong>
+              @for (item of state().aiSpaceNotes; track item.noteId) {
+                <div class="pdf-list-row">{{ item.title }} ({{ item.pageCount }} {{ t('pdf.label.pages_abbr') }})</div>
+              }
+            }
+          </div>
+        }
+      </aside>
+    }
+  </div>
+
+  <!-- Barra de estado inferior -->
+  <footer class="pdf-statusbar">
+    <div class="pdf-status-group">
+      <button type="button" class="pdf-status-btn" [disabled]="activePageIndex() <= 0" (click)="goToRelativePage(-1)">
+        <app-icon name="arrow-left" [size]="12" />
+      </button>
+      <span>{{ t('pdf.label.page') }}</span>
+      <input
+        type="number"
+        class="pdf-page-input"
+        [min]="1"
+        [max]="state().pages.length || 1"
+        [ngModel]="pageInputText()"
+        (ngModelChange)="pageInputText.set($event)"
+        (keydown.enter)="commitPageInput(pageInputText())"
+        (blur)="commitPageInput(pageInputText())"
+        [title]="t('pdf.label.go_to_page')"
+      />
+      <span>{{ t('pdf.label.of') }} {{ state().pages.length || 1 }}</span>
+      <button type="button" class="pdf-status-btn" [disabled]="activePageIndex() >= state().pages.length - 1" (click)="goToRelativePage(1)">
+        <app-icon name="arrow-right" [size]="12" />
+      </button>
+    </div>
+
+    <div class="pdf-status-group">
+      <button type="button" class="pdf-mode-btn" [class.active]="viewMode() === 'scroll'" (click)="setViewMode('scroll')">
+        {{ t('pdf.action.continuous_long') }}
+      </button>
+      <button type="button" class="pdf-mode-btn" [class.active]="viewMode() === 'single'" (click)="setViewMode('single')">
+        {{ t('pdf.action.single_page') }}
+      </button>
+    </div>
+
+    <div class="pdf-status-group">
+      <button type="button" class="pdf-status-btn" (click)="changeZoom(-0.15)">-</button>
+      <span>{{ Math.round(zoom() * 100) }}%</span>
+      <button type="button" class="btn-compact" (click)="changeZoom(0.15)">+</button>
+      <button type="button" class="pdf-status-btn" (click)="fitToWidth()">{{ t('pdf.action.fit') }}</button>
+    </div>
+  </footer>
+</div>

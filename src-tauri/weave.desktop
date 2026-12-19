@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Weave
+Comment=Editor local de Word (.docx) y Excel (.xlsx)
+Exec=weave-desktop %f
+Terminal=false
+Categories=Office;WordProcessor;Spreadsheet;
+MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;
+StartupWMClass=weave-desktop

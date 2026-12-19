@@ -10,7 +10,8 @@ import { WordCompatibilityService } from './services/word-compatibility.service'
 import { LatexRendererService } from './services/latex-renderer.service';
 import { ImageStoreService } from './services/image-store.service';
 import { DocumentPage } from './models/word-document.model';
-import { SMARTART_ITEMS } from './constants/word-insert.constants';
+import { SHAPE_ITEMS, SMARTART_ITEMS } from './constants/word-insert.constants';
+import { normalizeCanvasScene } from '../pure-canvas-editor/engine/canvas-model';
 import { DocumentFlowService } from './services/document-flow.service';
 import { Note } from '../../core/models/note.model';
 import { NoteSummary } from '../../core/models/note.model';
@@ -1051,6 +1052,8 @@ describe('Word editing across pages', () => {
     editor.handleInsertAudioPlaceholder();
     editor.handleInsertVideoPlaceholder();
     editor.handleInsertScreenshot();
+    expect(editor.screenshotModeOpen()).toBe(true);
+    editor.screenshotModeOpen.set(false);
     editor.handleInsertIcon('star');
     editor.handleInsert3dModel();
     SMARTART_ITEMS.forEach(item => editor.handleInsertSmartArt(item));
@@ -1065,6 +1068,183 @@ describe('Word editing across pages', () => {
     expect(session.displayLists.length).toBeGreaterThanOrEqual(1);
     const allCmds = session.displayLists.flatMap(dl => dl.commands);
     expect(allCmds.some(c => c.kind === 'image' && c.assetId.startsWith('data:image/svg+xml'))).toBe(true);
+  });
+
+  it('inserts shapes as floating vector artwork outside HTML and restores geometry through undo/redo', () => {
+    editor.documentReady.set(true);
+    editor.canvasEnabled.set(true);
+    const measure = (s: string) => ({ width: [...s].length * 7, ascent: 8, descent: 2 });
+    const session = new CanvasEditSession(
+      { width: 816, height: 1056, top: 72, right: 72, bottom: 72, left: 72 },
+      { font: '16px "Times New Roman"', lineHeight: 24 },
+      measure,
+    );
+    session.load([{ id: 'p1', html: '<p>Documento base</p>' }]);
+    editor.canvasEditor = {
+      session,
+      publishNow: () => editor.pages.set(session.pages),
+      selectedImage: () => null,
+      markedPages: () => session.engine.getMarkedPages(),
+    } as unknown as PureDocEditorComponent['canvasEditor'];
+    editor.pages.set(session.pages);
+
+    editor.handleInsertShape(SHAPE_ITEMS[0].id);
+    expect(editor.floatingArtwork()).toHaveLength(1);
+    const inserted = editor.floatingArtwork()[0];
+    expect(inserted.kind).toBe('shape');
+    expect(inserted.itemId).toBe(SHAPE_ITEMS[0].id);
+    expect(inserted.pageIndex).toBe(0);
+    expect(editor.selectedArtworkId()).toBe(inserted.id);
+
+    // Must NOT embed shapes as <img> in document HTML
+    expect(session.pages.map(p => p.html).join('')).not.toContain('<img');
+
+    // Move & resize with undo/redo
+    editor.beginArtworkChange();
+    editor.updateArtwork(inserted.id, { x: 240, y: 180, width: 200, height: 120 });
+    editor.finishArtworkChange();
+    expect(editor.floatingArtwork()[0]).toMatchObject({ x: 240, y: 180, width: 200, height: 120 });
+
+    // Persisted in collectDocData
+    const saved = (editor as unknown as { collectDocData: () => { floatingArtwork?: unknown[] } }).collectDocData();
+    expect(saved.floatingArtwork).toHaveLength(1);
+
+    // Undo restores previous coordinates
+    editor.handleGlobalUndo();
+    expect(editor.floatingArtwork()[0]).toMatchObject({ x: inserted.x, y: inserted.y, width: 160, height: 100 });
+
+    // Redo reapplies updated coordinates
+    editor.handleGlobalRedo();
+    expect(editor.floatingArtwork()[0]).toMatchObject({ x: 240, y: 180, width: 200, height: 120 });
+
+    // Remove and undo removal
+    editor.removeArtwork(inserted.id);
+    expect(editor.floatingArtwork()).toHaveLength(0);
+    expect(editor.selectedArtworkId()).toBeNull();
+    editor.handleGlobalUndo();
+    expect(editor.floatingArtwork()).toHaveLength(1);
+  });
+
+  it('opens Canvas drawing modal, inserts in-flow vector drawing without <img>, behaves like an image, and supports re-editing with undo', () => {
+    editor.documentReady.set(true);
+    editor.canvasEnabled.set(true);
+    const measure = (s: string) => ({ width: [...s].length * 7, ascent: 8, descent: 2 });
+    const session = new CanvasEditSession(
+      { width: 816, height: 1056, top: 72, right: 72, bottom: 72, left: 72 },
+      { font: '16px "Times New Roman"', lineHeight: 24 },
+      measure,
+    );
+    session.load([{ id: 'p1', html: '<p>Documento base</p>' }]);
+    editor.canvasEditor = {
+      session,
+      publishNow: () => editor.pages.set(session.pages),
+      selectedImage: () => null,
+      markedPages: () => session.engine.getMarkedPages(),
+    } as unknown as PureDocEditorComponent['canvasEditor'];
+    editor.pages.set(session.pages);
+
+    editor.handleInsertDrawingCanvas();
+    expect(editor.drawingModalOpen()).toBe(true);
+    expect(editor.editingDrawingTarget()).toBeNull();
+
+    const scene1 = normalizeCanvasScene({
+      elements: [
+        {
+          id: 'el-1',
+          type: 'rectangle',
+          x: 10,
+          y: 10,
+          width: 140,
+          height: 80,
+          strokeColor: '#2563eb',
+          fillColor: '#eff6ff',
+          strokeWidth: 2,
+          strokeStyle: 'solid',
+          opacity: 1,
+          roughness: 0,
+        },
+      ],
+    });
+
+    editor.handleSaveDrawing({ scene: scene1, width: 220, height: 140 });
+    expect(editor.drawingModalOpen()).toBe(false);
+
+    // Must NOT save as <img> in document HTML, must store pure vector scene in drawings map
+    const combinedHtml = session.pages.map(p => p.html).join('');
+    expect(combinedHtml).not.toContain('<img');
+    expect(combinedHtml).toContain('data-drawing-id=');
+
+    const drawingIds = Object.keys(editor.drawings());
+    expect(drawingIds).toHaveLength(1);
+    const drawingId = drawingIds[0];
+    expect(editor.drawings()[drawingId].elements).toHaveLength(1);
+
+    // Behaves like an image in Canvas layout: hit, resize, align, caption, delete
+    const cmd = session.displayLists[0].commands.find(
+      (c): c is Extract<typeof c, { kind: 'image' }> =>
+        c.kind === 'image' && c.assetId === `weave-drawing://${drawingId}`,
+    );
+    expect(cmd).toBeDefined();
+    expect(cmd!.nodeId).toBeTruthy();
+
+    const hit = session.hitImage(session.displayLists[0].id, cmd!.x + 4, cmd!.y + 4);
+    expect(hit?.nodeId).toBe(cmd!.nodeId);
+    expect(session.resizeImage(cmd!.nodeId!, 300, 190)).toBe(true);
+    expect(session.alignImage(cmd!.nodeId!, 'right')).toBe(true);
+    expect(session.insertImageCaption(cmd!.nodeId!, 'Figura 1: Diagrama vectorial')).toBe(true);
+
+    // Re-open existing drawing for editing
+    editor.handleEditDrawing({ drawingId, nodeId: cmd!.nodeId! });
+    expect(editor.drawingModalOpen()).toBe(true);
+    expect(editor.editingDrawingTarget()).toEqual({ drawingId, nodeId: cmd!.nodeId! });
+    expect(editor.drawingInitialScene()?.elements).toHaveLength(1);
+
+    const scene2 = {
+      ...scene1,
+      elements: [
+        ...scene1.elements,
+        {
+          ...scene1.elements[0],
+          id: 'el-2',
+          type: 'ellipse' as const,
+          x: 180,
+        },
+      ],
+    };
+    editor.handleSaveDrawing({ scene: scene2, width: 340, height: 150 });
+    expect(editor.drawingModalOpen()).toBe(false);
+    expect(editor.drawings()[drawingId].elements).toHaveLength(2);
+
+    // Delete works identically to deleting an image
+    expect(session.deleteImage(cmd!.nodeId!)).toBe(true);
+    expect(session.pages.map(p => p.html).join('')).not.toContain('data-drawing-id=');
+  });
+
+  it('inserts formatted Date & Time without throwing TypeError and supports panoramic screenshot mode', () => {
+    editor.documentReady.set(true);
+    editor.canvasEnabled.set(true);
+    const measure = (s: string) => ({ width: [...s].length * 7, ascent: 8, descent: 2 });
+    const session = new CanvasEditSession(
+      { width: 816, height: 1056, top: 72, right: 72, bottom: 72, left: 72 },
+      { font: '16px "Times New Roman"', lineHeight: 24 },
+      measure,
+    );
+    session.load([{ id: 'p1', html: '<p>Fecha: </p>' }]);
+    editor.canvasEditor = {
+      session,
+      publishNow: () => editor.pages.set(session.pages),
+      selectedImage: () => null,
+      markedPages: () => session.engine.getMarkedPages(),
+    } as unknown as PureDocEditorComponent['canvasEditor'];
+    editor.pages.set(session.pages);
+
+    expect(() => editor.handleInsertDateTime()).not.toThrow();
+    const html = session.pages.map(p => p.html).join('');
+    expect(html).toContain('Fecha:');
+    expect(html.length).toBeGreaterThan('<p>Fecha: </p>'.length);
+
+    editor.handleInsertScreenshot();
+    expect(editor.screenshotModeOpen()).toBe(true);
   });
 
   it('opens right-click table context menu and applies splitCell, verticalAlign, shading and repeatHeader in Canvas mode', () => {
@@ -1152,6 +1332,45 @@ describe('Word editing across pages', () => {
     expect(jump).toHaveBeenCalledWith(2, expect.any(Number));
     expect(editor.activePageIndex()).toBe(2);
     expect(editor.canvasEnabled()).toBe(true);
+  });
+
+  it('removes TOC (H), Table Index, and Figure Index in Canvas mode', () => {
+    editor.documentReady.set(true);
+    editor.canvasEnabled.set(true);
+    const session = new CanvasEditSession(editor.canvasGeometry(), editor.canvasDefaults());
+    session.load([{
+      id: 'p1',
+      html:
+        '<h1>Introducción</h1><p>Texto</p>' +
+        '<table id="tbl-rm" data-word-object-id="tbl-rm" data-apa-captioned="true" data-apa-title="Métricas"><thead><tr><th>K</th></tr></thead><tbody><tr><td>1</td></tr></tbody></table>' +
+        '<figure><img id="fig-rm" data-word-object-id="fig-rm" src="a.png" width="120" height="80"><figcaption>Figura 1: Diagrama</figcaption></figure>',
+    }]);
+    editor.canvasEditor = {
+      session,
+      publishNow: vi.fn(),
+      focus: vi.fn(),
+      selectedImage: () => null,
+      markedPages: () => session.engine.getMarkedPages(),
+    } as unknown as PureDocEditorComponent['canvasEditor'];
+    editor.pages.set(session.pages);
+
+    editor.handleInsertToc();
+    editor.handleInsertObjectIndex('table');
+    editor.handleInsertObjectIndex('figure');
+    const allBefore = session.pages.map(p => p.html).join('');
+    expect(allBefore).toContain('Introducción');
+    expect(allBefore).toContain('data-word-list-of="tables"');
+    expect(allBefore).toContain('data-word-list-of="figures"');
+
+    editor.handleRemoveToc();
+    const afterTocRemove = session.pages.map(p => p.html).join('');
+    expect(afterTocRemove).not.toContain('data-native-word-toc');
+
+    editor.handleRemoveObjectIndex('table');
+    expect(session.pages.map(p => p.html).join('')).not.toContain('data-word-list-of="tables"');
+
+    editor.handleRemoveObjectIndex('figure');
+    expect(session.pages.map(p => p.html).join('')).not.toContain('data-word-list-of="figures"');
   });
 
   it('manages anchored comments, track changes accept/reject, hide-on-export, and persistence (Fase 6)', async () => {

@@ -1,4 +1,4 @@
-import { Component, HostListener, OnDestroy, effect, inject } from '@angular/core';
+import { Component, HostListener, OnDestroy, computed, effect, inject } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
@@ -29,6 +29,8 @@ import { SplitViewService } from '../../core/services/split-view.service';
 import { WorkspaceLayoutService } from '../../core/services/workspace-layout.service';
 import { WorkspaceActionsService } from '../../core/services/workspace-actions.service';
 import { ThemeService } from '../../core/services/theme.service';
+import { AuthSessionService } from '../../core/services/auth-session.service';
+import { IconComponent } from '../../shared/components/icon/icon.component';
 
 /**
  * Vista principal del Espacio de Trabajo de Weave.
@@ -56,6 +58,7 @@ import { ThemeService } from '../../core/services/theme.service';
     BibliographyModalComponent,
     ShareDocumentModalComponent,
     CommentsDrawerComponent,
+    IconComponent,
   ],
   templateUrl: './workspace.component.html',
   styleUrl: './workspace.component.css',
@@ -73,13 +76,29 @@ export class WorkspaceComponent implements OnDestroy {
   private readonly themeService = inject(ThemeService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly authSession = inject(AuthSessionService);
   private isDraggingSplit = false;
 
+  /** La barra de pestañas solo aparece cuando hay un documento o pestañas abiertas. */
+  readonly showTabBar = computed(
+    () => Boolean(this.notesService.currentNote()) || this.notesService.openTabs().length > 0,
+  );
+
   constructor() {
+    void this.actions.openTauriLaunchFileIfPresent();
     let displayedDocument = false;
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       const id = params.get('document');
-      if (isDocumentId(id) && this.notesService.currentNote()?._id !== id) this.navigation.open(id);
+      if (!isDocumentId(id) || this.notesService.currentNote()?._id === id) return;
+      if (!this.authSession.token()) {
+        // Un enlace profundo a un documento requiere sesión; los invitados vuelven al dashboard.
+        void this.router.navigate(['/login'], {
+          queryParams: { document: id },
+          replaceUrl: true,
+        });
+        return;
+      }
+      this.navigation.open(id);
     });
     effect(() => {
       const id = this.notesService.currentNote()?._id ?? null;
@@ -87,6 +106,7 @@ export class WorkspaceComponent implements OnDestroy {
       if (this.notesService.isLoadingNote()) return;
       const requested = this.route.snapshot.queryParamMap.get('document');
       if (requested === id || (!id && requested && !displayedDocument)) return;
+      if (!id && requested && !this.authSession.token()) return;
       void this.router.navigate([], { relativeTo: this.route, queryParams: { document: id }, queryParamsHandling: 'merge', replaceUrl: true });
     });
   }
@@ -100,13 +120,15 @@ export class WorkspaceComponent implements OnDestroy {
   }
 
   onPaletteOpenNote(noteId: string): void {
-    this.notesService.loadNoteById(noteId).subscribe();
+    if (!this.notesService.isLocalNoteId(noteId) && !this.authSession.token()) return;
+    this.notesService.loadNoteById(noteId).subscribe({ error: () => {} });
   }
 
   onPaletteAction(actionId: string): void {
     switch (actionId) {
       case 'new-doc':
-        this.actions.createDocument();
+        if (this.authSession.token()) this.actions.createDocument();
+        else this.actions.createLocalDocumentFlow();
         break;
       case 'toggle-split':
         this.splitView.toggleSplit();
@@ -136,9 +158,10 @@ export class WorkspaceComponent implements OnDestroy {
         this.themeService.toggleTheme();
         break;
       case 'open-trash':
+        if (!this.authSession.token()) break;
         this.notesService.isSidebarCollapsed.set(false);
         this.layout.sidebarViewMode.set('trash');
-        this.notesService.loadTrash().subscribe();
+        this.notesService.loadTrash().subscribe({ error: () => {} });
         break;
       case 'export-backup':
         this.notesService.exportBackup(this.notesService.activeSpace()).subscribe((payload) => {

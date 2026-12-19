@@ -5,6 +5,9 @@ import { environment } from '../../../environments/environment';
 import { AuthSessionService } from '../services/auth-session.service';
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
+  if (environment.serverBaseUrl && (req.url.startsWith('/api') || req.url.startsWith('/uploads'))) {
+    req = req.clone({ url: `${environment.serverBaseUrl}${req.url}` });
+  }
   const api = new URL(environment.apiUrl + '/', document.baseURI);
   const url = new URL(req.url, document.baseURI);
   if (url.origin !== api.origin || !url.pathname.startsWith(api.pathname)) return next(req);

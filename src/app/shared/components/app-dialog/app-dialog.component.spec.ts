@@ -49,11 +49,11 @@ describe('shared workspace dialogs', () => {
     expect(dialogs.request()?.kind).toBe('input');
   }
 
-  it.each([['block', 0], ['doc', 1], ['latex', 2], ['sheet', 3], ['canvas', 4], ['slide', 5]] as const)(
+  it.each([['block', 0], ['doc', 1], ['latex', 2], ['sheet', 3], ['canvas', 4], ['slide', 5], ['pdf', 6]] as const)(
     'asks for the type before the name and creates a named %s document in the chosen folder', async (docType, index) => {
       actions.createDocument(folder); await render();
       expect(fixture.nativeElement.querySelector('input')).toBeNull();
-      expect(fixture.nativeElement.querySelectorAll('.dialog-choice')).toHaveLength(6);
+      expect(fixture.nativeElement.querySelectorAll('.dialog-choice')).toHaveLength(9);
       http.expectNone({ method: 'POST', url: `${api}/notes` });
       await type(index);
       expect(fixture.nativeElement.textContent).toContain('Paso 2 de 2');
@@ -78,7 +78,7 @@ describe('shared workspace dialogs', () => {
     expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain('Escribe un nombre');
     http.expectNone({ method: 'POST', url: `${api}/notes` });
     fixture.nativeElement.querySelector('.dialog-back').click(); await render();
-    expect(fixture.nativeElement.querySelectorAll('.dialog-choice')).toHaveLength(6);
+    expect(fixture.nativeElement.querySelectorAll('.dialog-choice')).toHaveLength(9);
     fixture.nativeElement.querySelector('[data-dialog-cancel]').click(); await render();
     expect(dialogs.request()).toBeNull();
   });

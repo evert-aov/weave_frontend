@@ -38,6 +38,15 @@
         <app-lazy-load-state [failed]="true"></app-lazy-load-state>
       }
     }
+    @case ('pdf') {
+      @defer (on immediate) {
+        <app-pure-pdf-editor [note]="note"></app-pure-pdf-editor>
+      } @placeholder {
+        <app-lazy-load-state></app-lazy-load-state>
+      } @error {
+        <app-lazy-load-state [failed]="true"></app-lazy-load-state>
+      }
+    }
     @default {
       <div class="block-editor-shell">
         <!-- Barra de herramientas contextual estilo Word/Excel según bloque activo -->

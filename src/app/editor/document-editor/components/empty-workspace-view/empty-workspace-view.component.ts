@@ -1,27 +1,37 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  WritableSignal,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { Router } from '@angular/router';
 import { IconComponent, IconName } from '../../../../shared/components/icon/icon.component';
 import { NotesService } from '../../../../core/services/notes.service';
-import { SpacesService } from '../../../../core/services/spaces.service';
+import { AuthService } from '../../../../core/services/auth.service';
 import { I18nService } from '../../../../core/services/i18n.service';
 import { WorkspaceLayoutService } from '../../../../core/services/workspace-layout.service';
 import { WorkspaceActionsService } from '../../../../core/services/workspace-actions.service';
-import { buildSpaceTree } from '../../../../layout/sidebar/space-tree';
-import type { NoteSummary } from '../../../../core/models/note.model';
-import type { Space } from '../../../../core/models/space.model';
+import { LocalFileRegistryService } from '../../../../core/services/local-file-registry.service';
+import type { DocType, NoteSummary } from '../../../../core/models/note.model';
 
-export interface EmptyDirectoryCard {
-  key: string;
-  name: string;
-  parentPath: string;
-  path: string;
-  color: string;
-  space: Space | null;
-  notes: NoteSummary[];
+export type DashboardTab = 'all' | 'local' | 'favorites';
+
+export interface DashboardDocTypeCard {
+  type: DocType;
+  icon: IconName;
+  tone: string;
+  titleKey: string;
+  descriptionKey: string;
 }
 
 /**
- * Vista de bienvenida y resumen de directorios cuando todos los documentos están cerrados.
+ * Dashboard de inicio de Weave.
+ * Visible sin iniciar sesión: permite crear documentos locales, abrir archivos del disco
+ * y consultar los documentos recientes o favoritos.
  */
 @Component({
   selector: 'app-empty-workspace-view',
@@ -33,121 +43,270 @@ export interface EmptyDirectoryCard {
 })
 export class EmptyWorkspaceViewComponent implements OnInit {
   readonly notesService = inject(NotesService);
-  readonly spacesService = inject(SpacesService);
   readonly i18n = inject(I18nService);
   readonly layout = inject(WorkspaceLayoutService);
   private readonly actions = inject(WorkspaceActionsService);
+  private readonly authService = inject(AuthService);
+  private readonly localFiles = inject(LocalFileRegistryService);
+  private readonly router = inject(Router, { optional: true });
 
   private readonly fetchedNotes = signal<NoteSummary[] | null>(null);
-  readonly maxPreviewNotes = 4;
+  readonly loading = signal(false);
+  readonly busy = signal(false);
 
-  readonly directories = computed<EmptyDirectoryCard[]>(() => {
-    const allNotes =
-      this.notesService.activeSpace() === 'all'
-        ? this.notesService.notesList()
-        : (this.fetchedNotes() ?? this.notesService.notesList());
+  readonly activeTab: WritableSignal<DashboardTab> = this.layout.dashboardTab ?? signal<DashboardTab>('all');
 
-    const flatSpaces: Space[] = [];
-    const walk = (branch: Space[]): void => {
-      for (const space of branch) {
-        flatSpaces.push(space);
-        if (space.children?.length) walk(space.children);
+  readonly isAuthenticated = computed(() => {
+    const auth = this.authService as AuthService & { isAuthenticated?: () => boolean; currentUser?: () => unknown };
+    if (typeof auth.isAuthenticated === 'function') return auth.isAuthenticated();
+    return Boolean(auth.currentUser?.());
+  });
+
+  readonly documentTypes: DashboardDocTypeCard[] = [
+    {
+      type: 'block',
+      icon: 'file-text',
+      tone: 'block',
+      titleKey: 'dashboard.type_block_title',
+      descriptionKey: 'dashboard.type_block_desc',
+    },
+    {
+      type: 'doc',
+      icon: 'file-text',
+      tone: 'word',
+      titleKey: 'dashboard.type_word_title',
+      descriptionKey: 'dashboard.type_word_desc',
+    },
+    {
+      type: 'latex',
+      icon: 'sigma',
+      tone: 'latex',
+      titleKey: 'dashboard.type_latex_title',
+      descriptionKey: 'dashboard.type_latex_desc',
+    },
+    {
+      type: 'sheet',
+      icon: 'sheet',
+      tone: 'sheet',
+      titleKey: 'dashboard.type_sheet_title',
+      descriptionKey: 'dashboard.type_sheet_desc',
+    },
+    {
+      type: 'canvas',
+      icon: 'canvas',
+      tone: 'canvas',
+      titleKey: 'dashboard.type_canvas_title',
+      descriptionKey: 'dashboard.type_canvas_desc',
+    },
+    {
+      type: 'pdf',
+      icon: 'file-text',
+      tone: 'pdf',
+      titleKey: 'dashboard.type_pdf_title',
+      descriptionKey: 'dashboard.type_pdf_desc',
+    },
+  ];
+
+  readonly tabs: { id: DashboardTab; labelKey: string }[] = [
+    { id: 'all', labelKey: 'dashboard.tab_all' },
+    { id: 'local', labelKey: 'dashboard.tab_local' },
+    { id: 'favorites', labelKey: 'dashboard.tab_favorites' },
+  ];
+
+  readonly recentNotes = computed<NoteSummary[]>(() => {
+    const merged = new Map<string, NoteSummary>();
+    for (const note of this.fetchedNotes() ?? []) {
+      if (note?._id) merged.set(note._id, note);
+    }
+    for (const note of this.notesService.notesList()) {
+      if (note?._id && !merged.has(note._id)) merged.set(note._id, note);
+    }
+    const recentItems = this.localFiles.recentItems?.() ?? [];
+    for (const item of recentItems) {
+      if (!item?.id) continue;
+      const existing = merged.get(item.id);
+      if (existing) {
+        if (item.isFavorite !== undefined && existing.isFavorite === undefined) {
+          merged.set(item.id, { ...existing, isFavorite: item.isFavorite });
+        }
+        continue;
       }
-    };
-    walk(buildSpaceTree(this.spacesService.spacesList()));
-
-    const matchedNoteIds = new Set<string>();
-    const cards: EmptyDirectoryCard[] = [];
-
-    for (const space of flatSpaces) {
-      const notes = allNotes.filter((note) => {
-        const matched = this.matchesSpace(note, space);
-        if (matched) matchedNoteIds.add(note._id);
-        return matched;
-      });
-      const fullPath = (space.path || space.name || '').trim();
-      const slashIdx = fullPath.lastIndexOf('/');
-      const parentPath = slashIdx > 0 ? fullPath.slice(0, slashIdx) : '';
-
-      cards.push({
-        key: space._id,
-        name: space.name,
-        parentPath,
-        path: fullPath,
-        color: space.color || 'indigo',
-        space,
-        notes,
+      merged.set(item.id, {
+        _id: item.id,
+        userId: 'local',
+        title: item.title,
+        space: item.space || 'Local',
+        tags: [],
+        docType: item.docType,
+        isFavorite: Boolean(item.isFavorite),
+        status: 'draft',
+        createdAt: item.updatedAt,
+        updatedAt: item.updatedAt,
       });
     }
+    return Array.from(merged.values()).sort((a, b) => {
+      const aTime = new Date(a.updatedAt || a.createdAt || 0).getTime();
+      const bTime = new Date(b.updatedAt || b.createdAt || 0).getTime();
+      return bTime - aTime;
+    });
+  });
 
-    const unmatchedBySpace = new Map<string, NoteSummary[]>();
-    for (const note of allNotes) {
-      if (matchedNoteIds.has(note._id)) continue;
-      const key = (note.space || '').trim() || 'General';
-      const bucket = unmatchedBySpace.get(key);
-      if (bucket) bucket.push(note);
-      else unmatchedBySpace.set(key, [note]);
-    }
-
-    for (const [spaceKey, notes] of unmatchedBySpace.entries()) {
-      cards.push({
-        key: `virtual:${spaceKey}`,
-        name: spaceKey,
-        parentPath: '',
-        path: spaceKey,
-        color: 'indigo',
-        space: null,
-        notes,
-      });
-    }
-
-    return cards;
+  readonly visibleNotes = computed<NoteSummary[]>(() => {
+    const tab = this.activeTab();
+    const notes = this.recentNotes();
+    const filtered =
+      tab === 'local'
+        ? notes.filter((note) => this.isLocalNote(note._id))
+        : tab === 'favorites'
+          ? notes.filter((note) => Boolean(note.isFavorite))
+          : notes;
+    return filtered.slice(0, 8);
   });
 
   ngOnInit(): void {
+    if (!this.isAuthenticated()) return;
+    this.loading.set(true);
     this.notesService.getAllNotesSummary().subscribe({
-      next: (notes) => this.fetchedNotes.set(notes),
+      next: (notes) => {
+        this.fetchedNotes.set(notes);
+        this.loading.set(false);
+      },
       error: () => {
-        // Mantiene el respaldo de notesService.notesList() si la petición falla.
+        this.loading.set(false);
       },
     });
   }
 
   createNewDocument(): void {
-    this.actions.createDocument();
+    if (this.isAuthenticated()) {
+      this.actions.createDocument();
+    } else {
+      this.actions.createLocalDocumentFlow?.();
+    }
   }
 
-  createDirectory(): void {
-    this.actions.createDirectory(null, (created) => {
-      this.layout.sidebarViewMode.set('all');
-      this.notesService.activeSpace.set(created.path || created.name);
-    });
+  createDocumentOfType(type: DocType): void {
+    this.actions.createDocumentByType?.(type, !this.isAuthenticated());
   }
 
-  expandNavigation(): void {
-    this.notesService.isSidebarCollapsed.set(false);
+  async openLocalFile(): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    try {
+      await this.actions.openLocalOfficeWithoutLogin?.();
+    } catch {
+      // El selector de archivos puede cancelarse o fallar sin afectar al dashboard.
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async importDocument(): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    try {
+      await this.actions.importDocument?.(!this.isAuthenticated());
+    } catch {
+      // Mantiene el dashboard disponible si la importación no se completa.
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  setTab(tab: DashboardTab): void {
+    this.activeTab.set(tab);
   }
 
   openNote(note: NoteSummary): void {
-    this.notesService.loadNoteById(note._id).subscribe();
-  }
-
-  openDirectoryInSidebar(card: EmptyDirectoryCard): void {
-    const targetSpace = card.path || card.name;
-    this.layout.sidebarViewMode.set('all');
-    this.notesService.activeSpace.set(targetSpace);
-    this.notesService.isSidebarCollapsed.set(false);
-    this.notesService.loadNotes(targetSpace).subscribe();
-  }
-
-  createDocumentInDirectory(card: EmptyDirectoryCard, event: MouseEvent): void {
-    event.stopPropagation();
-    if (card.space) {
-      this.actions.createDocument(card.space);
+    if (this.isLocalNote(note._id)) {
+      const cached = this.notesService.getCachedNote?.(note._id);
+      if (cached) {
+        this.layout.sidebarViewMode?.set('all');
+        this.notesService.loadNoteById(note._id).subscribe({ error: () => {} });
+        return;
+      }
+      const recent = this.localFiles.getRecent?.(note._id);
+      if (recent?.filePath && this.localFiles.isTauri?.()) {
+        this.layout.sidebarViewMode?.set('all');
+        void this.actions.openLocalFileFromPath?.(recent.filePath);
+        return;
+      }
+      const snapshot = this.localFiles.loadLocalNoteSnapshot?.(note._id);
+      if (snapshot) {
+        this.layout.sidebarViewMode?.set('all');
+        this.notesService.openLocalNote?.(snapshot);
+        return;
+      }
+      if (recent?.source === 'disk') {
+        void this.openLocalFile();
+      }
       return;
     }
-    this.notesService.activeSpace.set(card.path || card.name);
-    this.actions.createDocument();
+    this.layout.sidebarViewMode?.set('all');
+    this.notesService.loadNoteById(note._id).subscribe({ error: () => {} });
+  }
+
+  toggleFavorite(note: NoteSummary, event: MouseEvent): void {
+    event.stopPropagation();
+    if (this.isLocalNote(note._id) && !this.notesService.notesList().some((n) => n._id === note._id)) {
+      this.localFiles.toggleRecentFavorite?.(note._id);
+      return;
+    }
+    this.notesService.toggleFavorite?.(note._id).subscribe({ error: () => {} });
+  }
+
+  goToLogin(): void {
+    if (this.router) {
+      void this.router.navigate(['/login']);
+      return;
+    }
+    if (typeof window !== 'undefined') window.location.assign('/login');
+  }
+
+  isLocalNote(id?: string | null): boolean {
+    return Boolean(id && id.startsWith('local-'));
+  }
+
+  noteLocation(note: NoteSummary): string {
+    if (this.isLocalNote(note._id)) {
+      const recent = this.localFiles.getRecent?.(note._id);
+      if (recent?.filePath) {
+        const parts = recent.filePath.split(/[/\\]/);
+        if (parts.length > 1) return parts[parts.length - 2] || this.i18n.t('dashboard.location_local');
+      }
+      return this.i18n.t('dashboard.location_local');
+    }
+    return note.space || this.i18n.t('dashboard.location_workspace');
+  }
+
+  formatDate(value?: string): string {
+    if (!value) return '—';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '—';
+    return new Intl.DateTimeFormat(this.i18n.currentLang() === 'es' ? 'es-ES' : 'en-US', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    }).format(date);
+  }
+
+  formatSize(note: NoteSummary): string {
+    const full = this.notesService.getCachedNote?.(note._id);
+    let bytes = 0;
+    if (full) {
+      try {
+        bytes = new Blob([JSON.stringify({ blocks: full.blocks, docData: full.docData })]).size;
+      } catch {
+        bytes = 0;
+      }
+    }
+    if (bytes <= 0) {
+      bytes = this.localFiles.getRecent?.(note._id)?.sizeBytes ?? 0;
+    }
+    if (bytes <= 0) return '—';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   }
 
   getNoteIcon(docType?: string): IconName {
@@ -162,19 +321,29 @@ export class EmptyWorkspaceViewComponent implements OnInit {
         return 'canvas';
       case 'slide':
         return 'presentation';
+      case 'pdf':
+        return 'file-text';
       default:
         return 'file-text';
     }
   }
 
-  private matchesSpace(note: NoteSummary, space: Space): boolean {
-    const spacePath = (space.path || '').toLowerCase();
-    const spaceName = space.name.toLowerCase();
-    const noteSpace = (note.space || '').toLowerCase();
-    return (
-      noteSpace === spacePath ||
-      noteSpace === spaceName ||
-      (noteSpace.endsWith('/' + spaceName) && (spacePath ? noteSpace === spacePath : true))
-    );
+  getFormatLabel(docType?: string): string {
+    switch (docType) {
+      case 'latex':
+        return 'LaTeX';
+      case 'sheet':
+        return this.i18n.t('dashboard.format_sheet');
+      case 'doc':
+        return this.i18n.t('dashboard.format_word');
+      case 'canvas':
+        return this.i18n.t('dashboard.format_canvas');
+      case 'slide':
+        return this.i18n.t('dashboard.format_slide');
+      case 'pdf':
+        return 'PDF';
+      default:
+        return this.i18n.t('dashboard.format_block');
+    }
   }
 }

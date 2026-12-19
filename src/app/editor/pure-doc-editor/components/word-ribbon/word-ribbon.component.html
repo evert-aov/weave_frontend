@@ -20,6 +20,9 @@
           @if (tab.id === 'table' && hasActiveTable) {
             <span class="inline-block ml-1 w-1.5 h-1.5 rounded-full bg-blue-500 align-middle"></span>
           }
+          @if (tab.id === 'image' && hasActiveImage) {
+            <span class="inline-block ml-1 w-1.5 h-1.5 rounded-full bg-blue-500 align-middle"></span>
+          }
           @if (activeTab === tab.id) {
             <span class="absolute bottom-0 left-0 right-0 h-[3px] bg-blue-500 rounded-full"></span>
           }
@@ -27,19 +30,8 @@
       }
     </div>
 
-    <!-- Minimal Right Actions: Quick Dark Mode toggle, Navigation Pane toggle & Ribbon Collapse Toggle -->
+    <!-- Minimal Right Actions: Navigation Pane toggle & Ribbon Collapse Toggle -->
     <div class="flex items-center gap-2">
-      <button
-        type="button"
-        (click)="toggleDarkMode()"
-        [ngClass]="darkMode ? 'bg-[#27272a] text-amber-400 border-[#3f3f46] hover:bg-[#323238]' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'"
-        class="quick-dark-btn flex items-center justify-center w-7 h-7 rounded-lg text-xs font-medium border transition-colors"
-        [title]="darkMode ? t('word.view.light_mode') : t('word.view.dark_mode')"
-        [attr.aria-label]="darkMode ? t('word.view.light_mode') : t('word.view.dark_mode')"
-      >
-        <svg [lucideIcon]="darkMode ? 'sun' : 'moon'" [size]="14" class="w-3.5 h-3.5"></svg>
-      </button>
-
       <button
         type="button"
         (click)="toggleNavPanel()"
@@ -84,6 +76,10 @@
               <svg lucideIcon="rotate-cw" [size]="20" class="text-indigo-600"></svg>
               <span class="btn-label">{{ t('word.toc.update') }}</span>
             </button>
+            <button type="button" class="btn-vertical references-action text-rose-600" (click)="removeToc.emit()" [title]="t('word.toc.remove_doc', 'Eliminar índice de contenido')">
+              <svg lucideIcon="trash-2" [size]="20" class="text-rose-600"></svg>
+              <span class="btn-label text-rose-600">{{ t('word.toc.remove_short', 'Eliminar') }}</span>
+            </button>
           </div>
           <span class="group-label">{{ t('word.group.references_toc', 'Índice') }}</span>
         </section>
@@ -102,6 +98,55 @@
               <svg lucideIcon="image" [size]="20" class="text-violet-600"></svg>
               <span class="btn-label">{{ t('word.academic.objects') }}</span>
             </button>
+            <div class="relative">
+              <button
+                type="button"
+                class="btn-vertical references-action text-rose-600"
+                (click)="toggleDropdown('remove-index')"
+                [title]="t('word.toc.remove_menu_title', 'Eliminar índice')"
+              >
+                <svg lucideIcon="trash-2" [size]="20" class="text-rose-600"></svg>
+                <span class="btn-label text-rose-600 flex items-center gap-0.5">
+                  {{ t('word.toc.remove_menu_btn', 'Quitar índice') }}
+                  <svg lucideIcon="chevron-down" [size]="10"></svg>
+                </span>
+              </button>
+              @if (openDropdown() === 'remove-index') {
+                <div
+                  class="absolute top-full left-0 mt-1 min-w-[200px] rounded-xl border shadow-xl z-50 p-1.5 space-y-0.5"
+                  [ngClass]="darkMode ? 'bg-[#18181b] border-[#3f3f46] text-[#f4f4f5]' : 'bg-white border-slate-200 text-slate-800'"
+                  (click)="$event.stopPropagation()"
+                >
+                  <button
+                    type="button"
+                    class="w-full text-left text-xs px-2.5 py-1.5 rounded-lg flex items-center gap-2 transition-colors"
+                    [ngClass]="darkMode ? 'hover:bg-[#27272a]' : 'hover:bg-rose-50 hover:text-rose-700'"
+                    (click)="removeToc.emit(); openDropdown.set(null)"
+                  >
+                    <svg lucideIcon="list-tree" [size]="14" class="text-blue-600"></svg>
+                    <span>{{ t('word.toc.remove_doc', 'Eliminar índice (H)') }}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="w-full text-left text-xs px-2.5 py-1.5 rounded-lg flex items-center gap-2 transition-colors"
+                    [ngClass]="darkMode ? 'hover:bg-[#27272a]' : 'hover:bg-rose-50 hover:text-rose-700'"
+                    (click)="removeObjectIndex.emit('table'); openDropdown.set(null)"
+                  >
+                    <svg lucideIcon="table" [size]="14" class="text-blue-600"></svg>
+                    <span>{{ t('word.toc.remove_tables', 'Eliminar índice de tablas') }}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="w-full text-left text-xs px-2.5 py-1.5 rounded-lg flex items-center gap-2 transition-colors"
+                    [ngClass]="darkMode ? 'hover:bg-[#27272a]' : 'hover:bg-rose-50 hover:text-rose-700'"
+                    (click)="removeObjectIndex.emit('figure'); openDropdown.set(null)"
+                  >
+                    <svg lucideIcon="image" [size]="14" class="text-cyan-600"></svg>
+                    <span>{{ t('word.toc.remove_figures', 'Eliminar índice de figuras') }}</span>
+                  </button>
+                </div>
+              }
+            </div>
           </div>
           <span class="group-label">{{ t('word.group.references_indexes', 'Índices') }}</span>
         </section>
@@ -282,7 +327,7 @@
         (deletePage)="deletePage.emit()"
         (insertTable)="insertTable.emit($event)"
         (insertImage)="insertImage.emit()"
-        (insertShapeHtml)="insertShapeHtml.emit($event)"
+        (insertShape)="insertShape.emit($event)"
         (openIconsModal)="openIconsModal.emit()"
         (insert3dModel)="insert3dModel.emit()"
         (openSmartArtModal)="openSmartArtModal.emit()"
@@ -316,6 +361,7 @@
         [verticalAlign]="activeTableVerticalAlign"
         [repeatHeader]="activeTableRepeatHeader"
         [tableStyleRule]="tableStyleRule"
+        [tableTitle]="activeTableTitle"
         (modifyTable)="modifyTable.emit($event)"
         (combineCells)="combineCells.emit()"
         (setCellBackground)="setTableCellBackground.emit($event)"
@@ -327,6 +373,30 @@
         (setCellPadding)="setTableCellPadding.emit($event)"
         (distributeColumns)="distributeColumns.emit()"
         (insertTable)="insertTable.emit($event)"
+        (setTableTitle)="setTableTitle.emit($event)"
+      />
+    }
+
+    <!-- ==================== IMAGE TAB ==================== -->
+    @if (activeTab === 'image') {
+      <app-word-image-toolbar
+        [darkMode]="darkMode"
+        [hasActiveImage]="hasActiveImage"
+        [imageTitle]="activeImageTitle"
+        [imageWidth]="activeImageWidth"
+        [imageHeight]="activeImageHeight"
+        [imageWrap]="activeImageWrap"
+        [imageAlign]="activeImageAlign"
+        [isDrawing]="activeImageIsDrawing"
+        (insertImage)="insertImage.emit()"
+        (setImageTitle)="setImageTitle.emit($event)"
+        (resizeImage)="resizeActiveImage.emit($event)"
+        (alignImage)="alignActiveImage.emit($event)"
+        (setImageWrap)="setActiveImageWrap.emit($event)"
+        (addCaption)="addActiveImageCaption.emit()"
+        (editDrawing)="editActiveImageDrawing.emit()"
+        (deleteImage)="deleteActiveImage.emit()"
+        (openReferences)="openAcademic.emit('objects')"
       />
     }
 
@@ -400,30 +470,6 @@
               <svg lucideIcon="volume-2" [size]="18" class="w-4.5 h-4.5 text-teal-600"></svg>
               <span class="btn-label">{{ t('word.view.read_aloud') }}</span>
             </button>
-
-            <button
-              type="button"
-              (click)="toggleDarkMode()"
-              class="btn-vertical"
-              [class.active]="darkMode"
-              [title]="t('word.view.dark_mode_tooltip')"
-            >
-              <svg [lucideIcon]="darkMode ? 'sun' : 'moon'" [size]="18" class="w-4.5 h-4.5" [ngClass]="darkMode ? 'text-amber-400' : 'text-slate-600'"></svg>
-              <span class="btn-label">{{ darkMode ? t('word.view.light_mode') : t('word.view.dark_mode') }}</span>
-            </button>
-
-            @if (darkMode) {
-              <button
-                type="button"
-                (click)="toggleDarkCanvas()"
-                class="btn-vertical"
-                [class.active]="!darkCanvas"
-                [title]="t('word.view.switch_modes_tooltip')"
-              >
-                <svg [lucideIcon]="darkCanvas ? 'file-text' : 'file'" [size]="18" class="w-4.5 h-4.5" [ngClass]="darkCanvas ? 'text-blue-400' : 'text-amber-400'"></svg>
-                <span class="btn-label">{{ darkCanvas ? t('word.view.switch_modes_light') : t('word.view.switch_modes_dark') }}</span>
-              </button>
-            }
           </div>
           <div class="group-label">{{ t('word.ribbon.immersive', 'Inmersivo') }}</div>
         </div>
@@ -577,6 +623,30 @@
               <svg lucideIcon="upload" [size]="20" class="w-5 h-5 text-blue-600"></svg>
               <span class="btn-label font-semibold text-blue-700">{{ t('word.tab.import') }}</span>
             </button>
+
+            <button
+              type="button"
+              (click)="openLocalDocx.emit()"
+              class="btn-vertical"
+              [title]="t('word.local.open_tooltip', 'Abrir y editar un archivo .docx local sin guardar en BD')"
+            >
+              <svg lucideIcon="file-text" [size]="20" class="w-5 h-5 text-emerald-600"></svg>
+              <span class="btn-label font-semibold text-emerald-700">{{ t('word.local.open', 'Abrir .docx local') }}</span>
+            </button>
+
+            @if (localDocxMode) {
+              <button
+                type="button"
+                (click)="saveLocalDocx.emit()"
+                class="btn-vertical"
+                [title]="t('word.local.save_tooltip', 'Guardar directamente sobre el mismo .docx (Ctrl+S)')"
+              >
+                <svg lucideIcon="file-check-2" [size]="20" class="w-5 h-5" [ngClass]="hasUnsavedLocalChanges ? 'text-amber-600' : 'text-emerald-600'"></svg>
+                <span class="btn-label font-semibold" [ngClass]="hasUnsavedLocalChanges ? 'text-amber-700' : 'text-emerald-700'">
+                  {{ t('word.local.save', 'Guardar .docx') }}
+                </span>
+              </button>
+            }
 
             <div class="stacked-rows pl-2 text-[11px] text-slate-500 whitespace-nowrap">
               <span>Word (.docx, .doc)</span>

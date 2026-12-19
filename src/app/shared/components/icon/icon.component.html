@@ -10,6 +10,19 @@
   aria-hidden="true"
 >
   @switch (name) {
+    @case ('home') {
+      <path d="M3 10.5 12 3l9 7.5"/>
+      <path d="M5 9.5V21h14V9.5"/>
+      <path d="M9.5 21v-6h5v6"/>
+    }
+    @case ('cloud') {
+      <path d="M17.5 19H7a4 4 0 0 1-.8-7.92A6 6 0 0 1 18 9.5a4.75 4.75 0 0 1-.5 9.5Z"/>
+    }
+    @case ('log-in') {
+      <path d="M14 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>
+      <path d="M10 17l5-5-5-5"/>
+      <path d="M15 12H3"/>
+    }
     @case ('grid') {
       <rect x="3" y="3" width="7" height="7" rx="2"/>
       <rect x="14" y="3" width="7" height="7" rx="2"/>

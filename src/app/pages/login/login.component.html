@@ -1,14 +1,14 @@
 <div class="min-h-screen grid lg:grid-cols-[1.08fr_0.92fr] bg-[var(--canvas)] text-[var(--text)]">
   <section class="hidden lg:flex flex-col justify-between p-12 xl:p-16 border-r border-[var(--border)] bg-[var(--panel)]">
     <div class="flex items-center gap-3">
-      <div class="w-8 h-8 rounded-md grid place-items-center text-white font-display text-lg bg-[var(--accent)]">
+      <div class="w-8 h-8 rounded-md grid place-items-center text-white font-display font-semibold text-lg bg-[var(--accent)]">
         W
       </div>
       <span class="text-sm font-semibold tracking-tight text-[var(--text)]">Weave</span>
     </div>
 
     <div class="max-w-[34rem] my-auto py-10">
-      <h1 class="font-display text-[2.75rem] leading-[1.12] tracking-[-0.02em] text-[var(--text)] font-normal m-0 mb-5">
+      <h1 class="font-display text-[2.75rem] leading-[1.12] tracking-[-0.02em] text-[var(--text)] font-semibold m-0 mb-5">
         Un espacio donde tus ideas, código y lienzos se entrelazan.
       </h1>
       <p class="text-[15px] leading-relaxed text-[var(--muted)] max-w-[44ch] m-0 mb-10">
@@ -48,14 +48,14 @@
   <main class="flex flex-col justify-center bg-[var(--bg)] px-6 py-12 sm:px-12 lg:px-16">
     <div class="w-full max-w-[380px] mx-auto lg:mx-0">
       <div class="flex items-center gap-2.5 mb-8 lg:hidden">
-        <div class="w-8 h-8 rounded-md grid place-items-center text-white font-display text-lg bg-[var(--accent)]">
+        <div class="w-8 h-8 rounded-md grid place-items-center text-white font-display font-semibold text-lg bg-[var(--accent)]">
           W
         </div>
         <span class="text-sm font-semibold tracking-tight text-[var(--text)]">Weave</span>
       </div>
 
       <header class="mb-8">
-        <h2 class="text-[1.875rem] leading-[1.2] font-display font-normal text-[var(--text)] m-0 mb-2">
+        <h2 class="text-[1.875rem] leading-[1.2] font-display font-semibold text-[var(--text)] m-0 mb-2">
           {{ i18n.t('auth.login_title') }}
         </h2>
         <p class="text-sm text-[var(--muted)] m-0 leading-relaxed">
@@ -106,6 +106,26 @@
           {{ isLoading() ? '...' : i18n.t('auth.login_button') }}
         </button>
       </form>
+
+      <a
+        routerLink="/"
+        class="mt-4 h-10 w-full inline-flex items-center justify-center rounded-md border border-[var(--border)] bg-[var(--canvas)] text-[var(--text)] text-sm font-medium hover:bg-[var(--soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] no-underline transition"
+      >
+        {{ i18n.t('auth.continue_without_account') }}
+      </a>
+
+      @if (isTauri) {
+        <div class="mt-4">
+          <button
+            type="button"
+            (click)="onOpenLocalFile()"
+            [disabled]="isLoading()"
+            class="h-10 w-full inline-flex items-center justify-center rounded-md border border-[var(--border)] bg-[var(--canvas)] text-[var(--text)] text-sm font-medium hover:bg-[var(--surface-hover,var(--surface))] disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
+          >
+            {{ i18n.currentLang() === 'es' ? 'Abrir archivo local (.docx / .xlsx / .pdf)' : 'Open local file (.docx / .xlsx / .pdf)' }}
+          </button>
+        </div>
+      }
 
       <div class="mt-7 pt-6 border-t border-[var(--border)] flex items-center gap-1.5 text-xs text-[var(--muted)]">
         <span>{{ i18n.t('auth.no_account') }}</span>

@@ -44,6 +44,7 @@
   @if (!embeddedMode && !focusMode()) {
     <app-word-docx-banner
       [properties]="docxProperties()"
+      [darkMode]="darkMode()"
       (jumpToTocPage)="jumpToPage($event)"
       (close)="docxProperties.set(null)"
     ></app-word-docx-banner>
@@ -97,12 +98,13 @@
       [attr.data-word-ready]="documentReady()"
       [class]="embeddedMode
         ? 'w-full overflow-x-auto flex flex-col items-start transition-colors'
-        : 'flex-1 min-h-0 overflow-y-auto p-6 sm:p-10 flex flex-col items-center transition-colors'"
+        : ('flex-1 min-h-0 overflow-y-auto px-6 pb-6 sm:px-10 sm:pb-10 flex flex-col items-center transition-colors ' + (showRuler() && viewMode() === 'print' ? 'pt-0' : 'pt-6 sm:pt-10'))"
       [ngClass]="embeddedMode ? 'bg-transparent' : (darkMode() ? 'bg-slate-950' : 'bg-slate-200/75')"
     >
       <!-- Interactive Horizontal Ruler -->
       @if (!embeddedMode && showRuler() && viewMode() === 'print') {
         <app-word-interactive-ruler
+          class="sticky top-0 z-30 shrink-0"
           [darkMode]="darkMode()"
           [readOnly]="isReadMode()"
           [sheetWidthPx]="sheetWidthPx()"
@@ -142,6 +144,7 @@
           [styleTemplate]="canvasStyleTemplate()" [headingNumbering]="headingNumbering()" [scale]="zoom()/100" [readOnly]="isReadMode()" [enabled]="active()"
           [layoutConfig]="layoutConfig()" [darkSheet]="darkMode() && darkCanvas() && !layoutConfig().apa"
           [trackChangesEnabled]="trackChangesEnabled()" [hideComments]="hideCommentsOnExport()"
+          [floatingArtwork]="floatingArtwork()" [selectedArtworkId]="selectedArtworkId()" [drawings]="drawings()"
           [pageLabel]="i18n.t('word.status.page')" [ofLabel]="i18n.t('word.status.of')"
           (changed)="acceptCanvasPages($event)" (checkpoint)="canvasCheckpoint()"
           (history)="$event ? handleGlobalRedo() : handleGlobalUndo()"
@@ -153,7 +156,14 @@
           (deletePage)="handleDeletePage($event)"
           (imageDrop)="uploadAndInsertImageFile($event.file, $event.pageIndex)"
           (tableContextMenu)="openTableContextMenu($event.clientX, $event.clientY)"
-          (headerFooterChange)="handleCanvasHeaderFooterChange($event)" />
+          (headerFooterChange)="handleCanvasHeaderFooterChange($event)"
+          (selectArtwork)="selectedArtworkId.set($event)"
+          (beginArtworkChange)="beginArtworkChange()"
+          (updateArtwork)="updateArtwork($event.id, $event.geometry)"
+          (endArtworkChange)="finishArtworkChange()"
+          (removeArtwork)="removeArtwork($event)"
+          (editArtwork)="handleEditDrawingArtwork($event)"
+          (editDrawing)="handleEditDrawing($event)" />
       } @else if (viewMode() === 'outline') {
         <div
           class="max-w-4xl w-full rounded-xl shadow-md border p-8 space-y-4 transition-colors"
@@ -512,6 +522,20 @@
         {{ i18n.t('word.status.sheet_label') }} <strong>{{ activePaperPreset().name }}</strong>
       </button>
 
+      @if (localDocxMode()) {
+        <button
+          type="button"
+          (click)="saveLocalDocx()"
+          class="text-xs font-medium px-2 py-0.5 rounded border transition-colors flex items-center gap-1.5"
+          [ngClass]="hasUnsavedLocalChanges() ? 'text-amber-800 bg-amber-50 border-amber-300 hover:bg-amber-100' : 'text-emerald-800 bg-emerald-50 border-emerald-200 hover:bg-emerald-100'"
+          [title]="i18n.t('word.local.save_tooltip')"
+        >
+          <span>{{ localDocxFile()?.fileName || 'Local .docx' }}</span>
+          <span>·</span>
+          <strong>{{ hasUnsavedLocalChanges() ? i18n.t('word.local.save_now') : i18n.t('word.local.saved') }}</strong>
+        </button>
+      }
+
       <span>
         {{ i18n.t('word.status.words') }}
         <strong [ngClass]="darkMode() ? 'text-slate-200' : 'text-slate-700'">{{ stats().words.toLocaleString() }}</strong>
@@ -585,7 +609,7 @@
     <app-word-smartart-modal
       [isOpen]="smartArtModalOpen()"
       [darkMode]="darkMode()"
-      (selectItem)="handleInsertSmartArt($event)"
+      (selectItem)="openSmartArtInDrawingCanvas($event)"
       (close)="smartArtModalOpen.set(false)"
     ></app-word-smartart-modal>
   }
@@ -598,6 +622,29 @@
       (selectIcon)="handleInsertIcon($event)"
       (close)="iconsModalOpen.set(false)"
     ></app-word-icons-modal>
+  }
+
+  <!-- Google Docs-style Canvas Drawing Modal -->
+  @defer (when drawingModalOpen()) {
+    <app-word-drawing-modal
+      [isOpen]="drawingModalOpen()"
+      [darkMode]="darkMode()"
+      [editing]="editingDrawingTarget() !== null"
+      [initialScene]="drawingInitialScene()"
+      [sceneKey]="drawingModalKey()"
+      (save)="handleSaveDrawing($event)"
+      (close)="closeDrawingModal()"
+    ></app-word-drawing-modal>
+  }
+
+  <!-- Panoramic Document Screenshot Capture Overlay -->
+  @if (screenshotModeOpen()) {
+    <app-word-screenshot-overlay
+      [isOpen]="screenshotModeOpen()"
+      [scrollElement]="mainScroll"
+      (capture)="handlePanoramicScreenshotCapture($event)"
+      (cancel)="screenshotModeOpen.set(false)"
+    ></app-word-screenshot-overlay>
   }
 
   <!-- Floating Table Cell Context Menu (Right-click on table cell) -->

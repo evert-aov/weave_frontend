@@ -27,7 +27,7 @@ export class DocumentReferencePickerComponent implements AfterViewInit, OnDestro
 
   constructor() { this.load(); }
   typeLabel(type: NoteSummary['docType']): string {
-    return ({ doc: 'Word', block: 'Texto por bloques', sheet: 'Hoja de cálculo', canvas: 'Lienzo', slide: 'Presentación', latex: 'LaTeX' } as const)[type ?? 'block'];
+    return ({ doc: 'Word', block: 'Texto por bloques', sheet: 'Hoja de cálculo', canvas: 'Lienzo', slide: 'Presentación', latex: 'LaTeX', pdf: 'PDF' } as const)[type ?? 'block'];
   }
   ngAfterViewInit(): void { this.search?.nativeElement.focus(); }
   load(): void {

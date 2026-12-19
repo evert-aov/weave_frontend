@@ -51,6 +51,7 @@ import { WordRibbonHostComponent } from '../pure-doc-editor/components/word-ribb
 import { ExcelRibbonHostComponent } from '../pure-sheet-editor/components/excel-ribbon-host/excel-ribbon-host.component';
 import { PureCanvasEditorComponent } from '../pure-canvas-editor/pure-canvas-editor.component';
 import { PureSlideEditorComponent } from '../pure-slide-editor/pure-slide-editor.component';
+import { PurePdfEditorComponent } from '../pure-pdf-editor/pure-pdf-editor.component';
 import { EmptyWorkspaceViewComponent } from './components/empty-workspace-view/empty-workspace-view.component';
 
 /**
@@ -86,6 +87,7 @@ import { EmptyWorkspaceViewComponent } from './components/empty-workspace-view/e
     ExcelRibbonHostComponent,
     PureCanvasEditorComponent,
     PureSlideEditorComponent,
+    PurePdfEditorComponent,
     EmptyWorkspaceViewComponent,
   ],
   templateUrl: './document-editor.component.html',

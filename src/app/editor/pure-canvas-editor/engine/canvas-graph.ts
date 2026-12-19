@@ -8,7 +8,18 @@ import {
 
 export type AnchorSide = 'top' | 'right' | 'bottom' | 'left';
 export type BranchDirection = 'up' | 'right' | 'down' | 'left';
-export type DiagramPresetKind = 'tree' | 'mindmap' | 'graph' | 'flowchart';
+export type DiagramPresetKind =
+  | 'tree'
+  | 'mindmap'
+  | 'graph'
+  | 'flowchart'
+  | 'smartart-list'
+  | 'smartart-process'
+  | 'smartart-cycle'
+  | 'smartart-hierarchy'
+  | 'smartart-relationship'
+  | 'smartart-matrix'
+  | 'smartart-pyramid';
 
 export function isConnectableShape(el: CanvasElement): boolean {
   return el.type === 'rectangle' || el.type === 'diamond' || el.type === 'ellipse';
@@ -307,6 +318,7 @@ export function createDiagramPreset(
     h: number,
     text: string,
     bg: string,
+    shapeKind?: CanvasElement['shapeKind'],
   ): CanvasElement => ({
     id: createCanvasId(),
     type,
@@ -320,6 +332,7 @@ export function createDiagramPreset(
     strokeStyle: 'solid',
     opacity: 100,
     roundness: type === 'rectangle' ? 10 : 0,
+    ...(shapeKind ? { shapeKind } : {}),
     fontSize: 15,
     text,
   });
@@ -372,6 +385,92 @@ export function createDiagramPreset(
       createBoundArrow(b, d, 'straight', style),
       createBoundArrow(c, e, 'straight', style),
       createBoundArrow(d, e, 'straight', style),
+    ];
+  }
+
+  if (kind === 'smartart-list') {
+    return [
+      makeNode('rectangle', cx - 170, cy - 60, 150, 74, 'Bloque 1', '#ffedd5', 'rect-rounded'),
+      makeNode('rectangle', cx, cy - 60, 150, 74, 'Bloque 2', '#dbeafe', 'rect-rounded'),
+      makeNode('rectangle', cx + 170, cy - 60, 150, 74, 'Bloque 3', '#dcfce7', 'rect-rounded'),
+      makeNode('rectangle', cx - 85, cy + 50, 150, 74, 'Bloque 4', '#fef9c3', 'rect-rounded'),
+      makeNode('rectangle', cx + 85, cy + 50, 150, 74, 'Bloque 5', '#ede9fe', 'rect-rounded'),
+    ];
+  }
+
+  if (kind === 'smartart-process') {
+    const p1 = makeNode('rectangle', cx - 210, cy, 126, 62, 'Paso 1', '#dbeafe', 'fc-alt-process');
+    const p2 = makeNode('rectangle', cx - 70, cy, 126, 62, 'Paso 2', '#ede9fe', 'fc-alt-process');
+    const p3 = makeNode('rectangle', cx + 70, cy, 126, 62, 'Paso 3', '#dcfce7', 'fc-alt-process');
+    const p4 = makeNode('rectangle', cx + 210, cy, 126, 62, 'Resultado', '#fef9c3', 'fc-alt-process');
+    return [
+      p1, p2, p3, p4,
+      createBoundArrow(p1, p2, 'straight', style),
+      createBoundArrow(p2, p3, 'straight', style),
+      createBoundArrow(p3, p4, 'straight', style),
+    ];
+  }
+
+  if (kind === 'smartart-cycle') {
+    const top = makeNode('ellipse', cx, cy - 125, 130, 58, 'Fase 1', '#dbeafe');
+    const right = makeNode('ellipse', cx + 150, cy, 130, 58, 'Fase 2', '#dcfce7');
+    const bottom = makeNode('ellipse', cx, cy + 125, 130, 58, 'Fase 3', '#fef9c3');
+    const left = makeNode('ellipse', cx - 150, cy, 130, 58, 'Fase 4', '#fce7f3');
+    return [
+      top, right, bottom, left,
+      createBoundArrow(top, right, 'curved', style),
+      createBoundArrow(right, bottom, 'curved', style),
+      createBoundArrow(bottom, left, 'curved', style),
+      createBoundArrow(left, top, 'curved', style),
+    ];
+  }
+
+  if (kind === 'smartart-hierarchy') {
+    const dir = makeNode('rectangle', cx, cy - 135, 164, 52, 'Dirección', '#dbeafe', 'rect-rounded');
+    const m1 = makeNode('rectangle', cx - 165, cy - 15, 140, 48, 'Área A', '#ede9fe', 'rect-rounded');
+    const m2 = makeNode('rectangle', cx + 165, cy - 15, 140, 48, 'Área B', '#ede9fe', 'rect-rounded');
+    const s1 = makeNode('rectangle', cx - 240, cy + 110, 124, 44, 'Equipo A1', '#dcfce7', 'rect-rounded');
+    const s2 = makeNode('rectangle', cx - 90, cy + 110, 124, 44, 'Equipo A2', '#dcfce7', 'rect-rounded');
+    const s3 = makeNode('rectangle', cx + 165, cy + 110, 124, 44, 'Equipo B1', '#dcfce7', 'rect-rounded');
+    return [
+      dir, m1, m2, s1, s2, s3,
+      createBoundArrow(dir, m1, 'elbow', style),
+      createBoundArrow(dir, m2, 'elbow', style),
+      createBoundArrow(m1, s1, 'elbow', style),
+      createBoundArrow(m1, s2, 'elbow', style),
+      createBoundArrow(m2, s3, 'elbow', style),
+    ];
+  }
+
+  if (kind === 'smartart-relationship') {
+    const a = makeNode('rectangle', cx - 180, cy - 85, 130, 56, 'Factor A', '#dbeafe', 'hexagon');
+    const b = makeNode('rectangle', cx - 180, cy + 85, 130, 56, 'Factor B', '#dcfce7', 'hexagon');
+    const c = makeNode('rectangle', cx + 180, cy - 85, 130, 56, 'Factor C', '#fef9c3', 'hexagon');
+    const d = makeNode('rectangle', cx + 180, cy + 85, 130, 56, 'Factor D', '#fce7f3', 'hexagon');
+    const core = makeNode('ellipse', cx, cy, 140, 68, 'Núcleo', '#ede9fe');
+    return [
+      a, b, c, d, core,
+      createBoundArrow(a, core, 'straight', style),
+      createBoundArrow(b, core, 'straight', style),
+      createBoundArrow(c, core, 'straight', style),
+      createBoundArrow(d, core, 'straight', style),
+    ];
+  }
+
+  if (kind === 'smartart-matrix') {
+    return [
+      makeNode('rectangle', cx - 95, cy - 75, 170, 130, 'Cuadrante I', '#dbeafe', 'rect-round-1'),
+      makeNode('rectangle', cx + 95, cy - 75, 170, 130, 'Cuadrante II', '#dcfce7', 'rect-round-1'),
+      makeNode('rectangle', cx - 95, cy + 75, 170, 130, 'Cuadrante III', '#fef9c3', 'rect-round-1'),
+      makeNode('rectangle', cx + 95, cy + 75, 170, 130, 'Cuadrante IV', '#fce7f3', 'rect-round-1'),
+    ];
+  }
+
+  if (kind === 'smartart-pyramid') {
+    return [
+      makeNode('rectangle', cx, cy - 105, 120, 56, 'Cima', '#fee2e2', 'triangle'),
+      makeNode('rectangle', cx, cy - 35, 220, 56, 'Nivel medio', '#fef9c3', 'trapezoid'),
+      makeNode('rectangle', cx, cy + 35, 320, 56, 'Base operativa', '#dbeafe', 'trapezoid'),
     ];
   }
 

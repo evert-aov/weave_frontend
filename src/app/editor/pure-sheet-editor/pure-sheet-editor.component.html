@@ -22,6 +22,19 @@
       }
     </div>
   }
+  @if (isLocalSheetMode && !embeddedMode && !readOnly) {
+    <div class="px-4 py-1.5 text-xs border-b flex items-center justify-between gap-3 bg-emerald-50 border-emerald-200 text-emerald-900">
+      <span>Archivo local (sin BD): <strong>{{ localSheetFileName }}</strong></span>
+      <button
+        type="button"
+        (click)="saveLocalXlsxFile()"
+        [disabled]="xlsxBusy"
+        class="px-2.5 py-0.5 rounded bg-emerald-600 text-white font-medium hover:bg-emerald-700 transition-colors"
+      >
+        Guardar .xlsx (Ctrl+S)
+      </button>
+    </div>
+  }
   <!-- 1. RIBBON TOOLBAR -->
   @if (!hideRibbon && !readOnly) {
     <app-excel-ribbon-host [editor]="this"></app-excel-ribbon-host>

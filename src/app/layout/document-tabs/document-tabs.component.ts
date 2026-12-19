@@ -297,6 +297,8 @@ export class DocumentTabsComponent {
         return 'canvas';
       case 'slide':
         return 'presentation';
+      case 'pdf':
+        return 'file-text';
       default:
         return 'file-text';
     }

@@ -1,6 +1,6 @@
 import { Block } from './block.model';
 
-export type DocType = 'block' | 'sheet' | 'doc' | 'canvas' | 'slide' | 'latex';
+export type DocType = 'block' | 'sheet' | 'doc' | 'canvas' | 'slide' | 'latex' | 'pdf';
 export type NoteStatus = 'draft' | 'review' | 'final';
 
 /**

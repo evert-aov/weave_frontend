@@ -27,7 +27,7 @@ describe('lazy public startup', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('opens login directly without matching the protected workspace or downloading it', async () => {
+  it('opens login directly without matching the workspace or downloading it', async () => {
     const fixture = TestBed.createComponent(HostStub);
     fixture.detectChanges();
     const router = TestBed.inject(Router);
@@ -39,21 +39,25 @@ describe('lazy public startup', () => {
     expect(fixture.nativeElement.textContent).toContain('Login');
   });
 
-  it('redirects an unauthenticated root navigation once and does not download workspace', async () => {
+  it('loads the workspace dashboard on root without requiring a session', async () => {
     const fixture = TestBed.createComponent(HostStub);
     fixture.detectChanges();
     const router = TestBed.inject(Router);
     await router.navigateByUrl('/');
-    expect(router.url).toBe('/login');
-    expect(workspaceLoads).toBe(0);
-    expect(loginLoads).toBe(1);
+    fixture.detectChanges();
+    expect(router.url).toBe('/');
+    expect(workspaceLoads).toBe(1);
+    expect(loginLoads).toBe(0);
+    expect(fixture.nativeElement.textContent).toContain('Workspace');
   });
 
-  it('preserves an internal document destination through the login redirect', async () => {
+  it('keeps a document destination on the workspace route for the shell to resolve', async () => {
     const fixture = TestBed.createComponent(HostStub); fixture.detectChanges();
     const router = TestBed.inject(Router);
     await router.navigateByUrl('/?document=507f1f77bcf86cd799439011');
-    expect(router.url).toBe('/login?document=507f1f77bcf86cd799439011');
-    expect(workspaceLoads).toBe(0);
+    fixture.detectChanges();
+    expect(router.url).toBe('/?document=507f1f77bcf86cd799439011');
+    expect(workspaceLoads).toBe(1);
+    expect(loginLoads).toBe(0);
   });
 });

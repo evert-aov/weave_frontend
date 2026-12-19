@@ -14,6 +14,8 @@ import {
 } from 'rxjs';
 import { AuthResponse, User } from '../models/user.model';
 
+const TAURI_AUTH_STORAGE_KEY = 'weave_tauri_auth';
+
 /** Lightweight session state shared by the router and HTTP interceptor before the workspace loads. */
 @Injectable({ providedIn: 'root' })
 export class AuthSessionService {
@@ -36,6 +38,46 @@ export class AuthSessionService {
     } catch {
       /* Storage can be disabled. */
     }
+    this.restoreTauriSession();
+  }
+
+  private isTauriRuntime(): boolean {
+    return (
+      typeof window !== 'undefined' &&
+      typeof (window as { __TAURI_INTERNALS__?: { invoke?: unknown } }).__TAURI_INTERNALS__?.invoke === 'function'
+    );
+  }
+
+  private restoreTauriSession(): void {
+    if (!this.isTauriRuntime()) return;
+    try {
+      const raw = localStorage.getItem(TAURI_AUTH_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as AuthResponse;
+      if (parsed?.accessToken && parsed?.user?.id) {
+        this.state.set(parsed);
+      }
+    } catch {
+      /* Ignore malformed cached Tauri session. */
+    }
+  }
+
+  private persistTauriSession(response: AuthResponse): void {
+    if (!this.isTauriRuntime()) return;
+    try {
+      localStorage.setItem(TAURI_AUTH_STORAGE_KEY, JSON.stringify(response));
+    } catch {
+      /* Storage can be disabled. */
+    }
+  }
+
+  private clearTauriSession(): void {
+    if (!this.isTauriRuntime()) return;
+    try {
+      localStorage.removeItem(TAURI_AUTH_STORAGE_KEY);
+    } catch {
+      /* Storage can be disabled. */
+    }
   }
 
   authenticate(action: 'login' | 'register', data: object): Observable<AuthResponse> {
@@ -43,6 +85,7 @@ export class AuthSessionService {
       tap((response) => {
         this.sessionGeneration++;
         this.state.set(response);
+        this.persistTauriSession(response);
       }),
     );
   }
@@ -60,6 +103,7 @@ export class AuthSessionService {
             throw new HttpErrorResponse({ status: 401, statusText: 'Session changed' });
           }
           this.state.set(response);
+          this.persistTauriSession(response);
         }),
         catchError((error) => {
           if (error.status === 401 && this.token() && generation === this.generation) this.clear();
@@ -81,6 +125,7 @@ export class AuthSessionService {
   private clear(): void {
     this.sessionGeneration++;
     this.state.set(null);
+    this.clearTauriSession();
     this.ended.next();
   }
 

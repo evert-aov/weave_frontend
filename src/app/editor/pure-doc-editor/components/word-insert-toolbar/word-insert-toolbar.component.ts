@@ -1,11 +1,10 @@
 import { LucideDynamicIcon, provideLucideIcons } from '../../../../shared/components/ng-lucide-icon.directive';
 import { ChangeDetectionStrategy, Component, ElementRef, EventEmitter, HostListener, inject, Input, Output, signal, } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { lucideFilePlus2, lucideScissors, lucideTrash2, lucideTable, lucideImage, lucideShapes, lucideSmile, lucideBox, lucideBarChart3, lucideCamera, lucideLink, lucideMessageSquare, lucidePanelTop, lucidePanelBottom, lucideHash, lucideType, lucideStickyNote, lucideSparkles, lucideCalendar, lucidePenTool, lucideSigma, lucideChevronDown, lucidePlus, lucideCode } from '@ng-icons/lucide';
-import { SHAPE_ITEMS, SYMBOL_ITEMS, WORDART_PRESETS } from '../../constants/word-insert.constants';
+import { SYMBOL_ITEMS, WORDART_PRESETS } from '../../constants/word-insert.constants';
 import { CODE_LANGUAGES } from '../../constants/word-document.constants';
-import { ShapeCategory, ShapeDefinition, WordArtPreset } from '../../models/word-insert.model';
+import { WordArtPreset } from '../../models/word-insert.model';
 import { WordTablePickerComponent } from '../word-table-picker/word-table-picker.component';
 import { I18nService } from '../../../../core/services/i18n.service';
 
@@ -45,14 +44,7 @@ import { I18nService } from '../../../../core/services/i18n.service';
 })
 export class WordInsertToolbarComponent {
   private readonly host = inject(ElementRef<HTMLElement>);
-  private readonly sanitizer = inject(DomSanitizer);
   readonly i18n = inject(I18nService, { optional: true });
-
-  getShapeSvg(shape: ShapeDefinition): SafeHtml {
-    return this.sanitizer.bypassSecurityTrustHtml(
-      `<svg viewBox="${shape.viewBox}" class="shape-svg" style="width:22px;height:22px;overflow:visible;">${shape.svgInner}</svg>`
-    );
-  }
 
   @Input() darkMode = false;
   @Input() totalPages = 1;
@@ -62,7 +54,7 @@ export class WordInsertToolbarComponent {
   @Output() deletePage = new EventEmitter<void>();
   @Output() insertTable = new EventEmitter<{ rows: number; cols: number }>();
   @Output() insertImage = new EventEmitter<void>();
-  @Output() insertShapeHtml = new EventEmitter<string>();
+  @Output() insertShape = new EventEmitter<string>();
   @Output() openIconsModal = new EventEmitter<void>();
   @Output() insert3dModel = new EventEmitter<void>();
   @Output() openSmartArtModal = new EventEmitter<void>();
@@ -84,23 +76,10 @@ export class WordInsertToolbarComponent {
   @Output() insertSymbol = new EventEmitter<string>();
   @Output() insertDrawingCanvas = new EventEmitter<void>();
 
-  readonly openMenu = signal<'shapes' | 'tablePicker' | 'symbols' | 'wordart' | 'code' | null>(null);
+  readonly openMenu = signal<'tablePicker' | 'symbols' | 'wordart' | 'code' | null>(null);
   readonly menuPos = signal<{ top: number; left: number }>({ top: 0, left: 0 });
   readonly codeLanguages = ['Texto / ASCII', ...CODE_LANGUAGES];
 
-  readonly shapeCategories: { id: ShapeCategory; labelKey: string; fallback: string }[] = [
-    { id: 'recent', labelKey: 'word.shapes.recently_used', fallback: 'Formas usadas recientemente' },
-    { id: 'lines', labelKey: 'word.shapes.lines', fallback: 'Líneas' },
-    { id: 'rectangles', labelKey: 'word.shapes.rectangles', fallback: 'Rectángulos' },
-    { id: 'basic', labelKey: 'word.shapes.basic', fallback: 'Formas básicas' },
-    { id: 'arrows', labelKey: 'word.shapes.block_arrows', fallback: 'Flechas de bloque' },
-    { id: 'equation', labelKey: 'word.shapes.equation', fallback: 'Formas de ecuación' },
-    { id: 'flowchart', labelKey: 'word.shapes.flowchart', fallback: 'Diagrama de flujo' },
-    { id: 'stars', labelKey: 'word.shapes.stars_banners', fallback: 'Cintas y estrellas' },
-    { id: 'callouts', labelKey: 'word.shapes.callouts', fallback: 'Llamadas' },
-  ];
-
-  readonly allShapes = SHAPE_ITEMS;
   readonly symbols = SYMBOL_ITEMS;
   readonly wordArtPresets = WORDART_PRESETS;
 
@@ -108,14 +87,7 @@ export class WordInsertToolbarComponent {
     return this.i18n?.t ? this.i18n.t(key) : fallback || key;
   }
 
-  getShapesForCategory(catId: ShapeCategory): ShapeDefinition[] {
-    if (catId === 'recent') {
-      return this.allShapes.slice(0, 8);
-    }
-    return this.allShapes.filter(s => s.category === catId);
-  }
-
-  toggleMenu(name: 'shapes' | 'tablePicker' | 'symbols' | 'wordart' | 'code', event?: MouseEvent): void {
+  toggleMenu(name: 'tablePicker' | 'symbols' | 'wordart' | 'code', event?: MouseEvent): void {
     this.captureSelection.emit();
     if (this.openMenu() === name) {
       this.openMenu.set(null);
@@ -124,8 +96,7 @@ export class WordInsertToolbarComponent {
     const trigger = event?.currentTarget as HTMLElement | null;
     if (trigger) {
       const rect = trigger.getBoundingClientRect();
-      const menuWidths: Record<'shapes' | 'tablePicker' | 'symbols' | 'wordart' | 'code', number> = {
-        shapes: 280,
+      const menuWidths: Record<'tablePicker' | 'symbols' | 'wordart' | 'code', number> = {
         tablePicker: 256,
         symbols: 220,
         wordart: 240,
@@ -143,16 +114,6 @@ export class WordInsertToolbarComponent {
   selectCodeLanguage(lang: string): void {
     this.openMenu.set(null);
     this.insertCodeBlock.emit(lang);
-  }
-
-  selectShape(shape: ShapeDefinition): void {
-    this.openMenu.set(null);
-    this.insertShapeHtml.emit(shape.generateHtml());
-  }
-
-  onShapeMouseDown(event: MouseEvent): void {
-    this.captureSelection.emit();
-    event.preventDefault();
   }
 
   keepSelection(event: MouseEvent): void {

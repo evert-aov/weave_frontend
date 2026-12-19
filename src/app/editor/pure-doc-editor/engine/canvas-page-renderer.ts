@@ -1,4 +1,6 @@
 import type { DocumentPosition, DocumentState } from './document-model';
+import type { CanvasSceneData } from '../../pure-canvas-editor/engine/canvas-model';
+import { paintCanvasSceneFit } from '../../pure-canvas-editor/engine/canvas-renderer';
 import type { ApaPageConfig, PageBorderConfig } from '../models/word-document.model';
 import { resolvePageDynamicTokens } from '../utils/page-section-layout';
 
@@ -70,7 +72,7 @@ export type PageDrawCommand =
       advanceWidth?: number;
       source?: { start: DocumentPosition; end: DocumentPosition; top: number; width: number; height: number };
     }
-  | { kind: 'image'; nodeId?: string; assetId: string; x: number; y: number; width: number; height: number }
+  | { kind: 'image'; nodeId?: string; assetId: string; x: number; y: number; width: number; height: number; layer?: 'behind' | 'infront' }
   | { kind: 'rect'; nodeId?: string; x: number; y: number; width: number; height: number; color: string };
 export interface PageSelectionRect {
   x: number;
@@ -131,6 +133,7 @@ export interface PageDisplayList {
   commands: readonly PageDrawCommand[];
   document?: DocumentState;
   assets?: ReadonlyMap<string, CanvasImageSource>;
+  drawings?: ReadonlyMap<string, CanvasSceneData>;
   caret?: { x: number; top: number; height: number; visible?: boolean };
   selections?: readonly PageSelectionRect[];
   searchHighlights?: readonly PageSelectionRect[];
@@ -155,7 +158,11 @@ export class CanvasPageRenderer {
     if (![page.width, page.height, zoom, pixelRatio].every(value => Number.isFinite(value) && value > 0)) {
       throw new Error('Invalid page geometry');
     }
-    for (const command of page.commands) if (command.kind === 'image' && !page.assets?.has(command.assetId)) throw new Error(`Missing image asset: ${command.assetId}`);
+    for (const command of page.commands) {
+      if (command.kind === 'image' && !command.assetId.startsWith('weave-drawing://') && !page.assets?.has(command.assetId)) {
+        throw new Error(`Missing image asset: ${command.assetId}`);
+      }
+    }
     const context = canvas.getContext('2d');
     if (!context) return;
     const scale = zoom * pixelRatio;
@@ -211,13 +218,24 @@ export class CanvasPageRenderer {
     context.textBaseline = 'alphabetic';
     let lastFont = '';
     let lastFillStyle = '';
-    for (const command of page.commands) {
-      if (command.kind === 'rect' && isBackgroundRect(command)) continue;
+    const drawCommand = (command: PageDrawCommand) => {
+      if (command.kind === 'rect' && isBackgroundRect(command)) return;
       if (command.kind === 'image') {
+        if (command.assetId.startsWith('weave-drawing://')) {
+          const drawingId = command.assetId.slice('weave-drawing://'.length);
+          const scene = page.drawings?.get(drawingId);
+          if (scene?.elements?.length) {
+            context.save();
+            context.translate(command.x, command.y);
+            paintCanvasSceneFit(context, scene.elements, command.width, command.height, Boolean(page.decorations?.darkSheet), 8);
+            context.restore();
+          }
+          return;
+        }
         const asset = page.assets?.get(command.assetId);
         if (!asset) throw new Error(`Missing image asset: ${command.assetId}`);
         context.drawImage(asset, command.x, command.y, command.width, command.height);
-        continue;
+        return;
       }
       if (command.kind === 'text') {
         if (command.text) {
@@ -274,7 +292,12 @@ export class CanvasPageRenderer {
           context.fillRect(command.x, command.y, command.width, command.height);
         }
       }
-    }
+    };
+    const isBehind = (c: PageDrawCommand) => c.kind === 'image' && c.layer === 'behind';
+    const isInfront = (c: PageDrawCommand) => c.kind === 'image' && c.layer === 'infront';
+    for (const c of page.commands) if (isBehind(c)) drawCommand(c);
+    for (const c of page.commands) if (!isBehind(c) && !isInfront(c)) drawCommand(c);
+    for (const c of page.commands) if (isInfront(c)) drawCommand(c);
     if (page.caret && page.caret.visible !== false) {
       context.fillStyle = '#2563eb';
       context.fillRect(page.caret.x, page.caret.top, 1, page.caret.height);

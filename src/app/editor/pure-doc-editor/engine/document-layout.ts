@@ -41,7 +41,8 @@ export interface ParagraphBlock {
   borderLeft?: { width: number; color: string };
   preserveWhitespace?: boolean;
 }
-export interface ImageBlock { align?: 'left'|'center'|'right'; kind: 'image'; nodeId?: string; assetId: string; width: number; height: number }
+export type ImageWrapMode = 'inline' | 'square' | 'tight' | 'behind' | 'infront';
+export interface ImageBlock { align?: 'left'|'center'|'right'; wrap?: ImageWrapMode; kind: 'image'; nodeId?: string; assetId: string; width: number; height: number }
 export interface RuleBlock { kind: 'rule'; nodeId?: string; height: number; thickness?: number; color: string; before?: number; after?: number }
 export interface FormulaBlock {
   kind: 'formula';
@@ -187,7 +188,9 @@ export function layoutDocument(
     }
     return next ?? pageFootnoteIds;
   };
+  let activeFloat: { textOffsetX: number; availW: number; endY: number } | null = null;
   const flush = () => {
+    activeFloat = null;
     let fnEndY = 0;
     if (pageFootnoteIds.length) {
       const { fnBoxes, fnContentHeight } = measureFootnotes(pageFootnoteIds);
@@ -295,6 +298,21 @@ export function layoutDocument(
   };
   for (const block of blocks) {
     if (block.kind === 'paragraph') {
+      if (activeFloat && y < activeFloat.endY) {
+        const narrowBoxes = paragraphLines(block, activeFloat.availW, measure);
+        for (const box of narrowBoxes) {
+          if (activeFloat && y >= activeFloat.endY) {
+            activeFloat = null;
+          }
+          const ox = activeFloat ? left + activeFloat.textOffsetX : left;
+          if (!continuous && y > 0 && y + box.height > usableHeight) flush();
+          commands.push(...getMovedCommands(box, ox, top + y));
+          y += box.height;
+        }
+        if (activeFloat && y >= activeFloat.endY) activeFloat = null;
+        continue;
+      }
+      activeFloat = null;
       const boxes = getCachedBoxes(block, usableWidth, measure, () => paragraphLines(block, usableWidth, measure));
       if (!continuous && (block.tocRightRuns?.length || block.tocLeaderNodeId) && boxes.length > 1 && y > 0) {
         const totalHeight = boxes.reduce((sum, b) => sum + b.height, 0);
@@ -306,7 +324,30 @@ export function layoutDocument(
       }
       for (const box of boxes) place(box);
     } else if (block.kind === 'image') {
-      place(imageBox(block, usableWidth, !continuous && options?.allowOversized ? usableHeight : undefined));
+      const box = imageBox(block, usableWidth, !continuous && options?.allowOversized ? usableHeight : undefined);
+      if (block.wrap === 'behind' || block.wrap === 'infront') {
+        if (!continuous && y > 0 && y + box.height > usableHeight) flush();
+        commands.push(...getMovedCommands(box, left, top + y));
+      } else if ((block.wrap === 'square' || block.wrap === 'tight') && (block.align === 'left' || block.align === 'right')) {
+        if (activeFloat) {
+          y = Math.max(y, activeFloat.endY);
+          activeFloat = null;
+        }
+        if (!continuous && y > 0 && y + box.height > usableHeight) flush();
+        const gap = block.wrap === 'tight' ? 8 : 18;
+        const imgCmd = box.commands[0];
+        const imgW = imgCmd && imgCmd.kind === 'image' ? imgCmd.width : block.width;
+        const availW = Math.max(80, usableWidth - imgW - gap);
+        const textOffsetX = block.align === 'left' ? imgW + gap : 0;
+        commands.push(...getMovedCommands(box, left, top + y));
+        activeFloat = { textOffsetX, availW, endY: y + box.height };
+      } else {
+        if (activeFloat) {
+          y = Math.max(y, activeFloat.endY);
+          activeFloat = null;
+        }
+        place(box);
+      }
     } else if (block.kind === 'rule') {
       const before = block.before || 0, after = block.after || 0;
       const thickness = block.thickness ?? 1.5;
@@ -448,7 +489,8 @@ function imageBox(block: ImageBlock, width: number, maxHeight?: number): Box {
   if (maxHeight && block.height * ratio > maxHeight) {
     ratio = Math.min(ratio, maxHeight / block.height);
   }
-  return { height: block.height * ratio, commands: [{ kind: 'image', nodeId: block.nodeId, assetId: block.assetId, x: block.align==='center'?(width-block.width*ratio)/2:block.align==='right'?width-block.width*ratio:0, y: 0, width: block.width * ratio, height: block.height * ratio }] };
+  const layer = block.wrap === 'behind' ? 'behind' : block.wrap === 'infront' ? 'infront' : undefined;
+  return { height: block.height * ratio, commands: [{ kind: 'image', nodeId: block.nodeId, assetId: block.assetId, ...(layer ? { layer } : {}), x: block.align==='center'?(width-block.width*ratio)/2:block.align==='right'?width-block.width*ratio:0, y: 0, width: block.width * ratio, height: block.height * ratio }] };
 }
 
 function paragraphLines(block: ParagraphBlock, width: number, measure: MeasureText): Box[] {
@@ -493,7 +535,9 @@ function paragraphLines(block: ParagraphBlock, width: number, measure: MeasureTe
   const lines: Glyph[][] = [];
   let line: Glyph[] = [], used = 0;
   const lineLimit = (lineIndex: number) => Math.max(1, width - indentLeft - indentRight - rightReserve - (lineIndex === 0 ? firstLineIndent : 0));
-  const flush = () => { lines.push(line); line = []; used = 0; };
+  let activeFloat: { textOffsetX: number; availW: number; endY: number } | null = null;
+  const flush = () => {
+    activeFloat = null; lines.push(line); line = []; used = 0; };
   for (const token of words) {
     if (token.length === 1 && /[\r\n]/.test(token[0].text)) { flush(); continue; }
     const length = token.reduce((sum, g) => sum + g.width, 0);

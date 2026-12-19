@@ -93,15 +93,24 @@ export function createDocxParts(pages: DocumentPage[], layout: DocumentLayoutCon
   Object.keys(files).filter(name => name.endsWith('.xml') && typeof files[name] === 'string').forEach(name => files[name] = normalizeDocxProperties(files[name] as string));
   return files;
 }
-function docxBlob(bytes: Uint8Array): Blob { return new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }); }
+function docxBlob(bytes: Uint8Array): Blob {
+  const part: BlobPart =
+    bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
+      ? (bytes as unknown as BlobPart)
+      : (bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
+  return new Blob([part], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+}
 function convertPageSvgsToImages(pages: DocumentPage[]): DocumentPage[] {
   if (typeof document === 'undefined') return pages;
+  const inertDoc = document.implementation?.createHTMLDocument
+    ? document.implementation.createHTMLDocument('')
+    : document;
+  const root = inertDoc.createElement('div');
   return pages.map(page => {
     if (!/<svg\b/i.test(page.html)) return page;
-    const root = document.createElement('div');
     root.innerHTML = page.html;
     root.querySelectorAll('svg').forEach(svg => {
-      const img = document.createElement('img');
+      const img = inertDoc.createElement('img');
       svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
       img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg));
       img.alt = svg.getAttribute('aria-label') || 'Ilustración';
@@ -112,7 +121,9 @@ function convertPageSvgsToImages(pages: DocumentPage[]): DocumentPage[] {
       if (svg.getAttribute('style')) img.setAttribute('style', svg.getAttribute('style')!);
       svg.replaceWith(img);
     });
-    return { ...page, html: root.innerHTML };
+    const html = root.innerHTML;
+    root.innerHTML = '';
+    return { ...page, html };
   });
 }
 
@@ -121,14 +132,27 @@ export function createDocxBlob(pages: DocumentPage[], layout: DocumentLayoutConf
   return docxBlob(zipDocx(createDocxParts(pages, layout, images)));
 }
 
-/** Browser boundary: resolve local, blob, data and remote images before creating the package. */
-export async function createDocxFile(pages: DocumentPage[], layout: DocumentLayoutConfig): Promise<Blob> {
+/** Browser boundary: resolve local, blob, data and remote images into raw ZIP bytes without extra Blob copies. */
+export async function createDocxBytes(pages: DocumentPage[], layout: DocumentLayoutConfig): Promise<Uint8Array> {
   const headerPages = !layout.apa && layout.showHeaderFooter ? [{ id: 'header', html: layout.headerHtml }, { id: 'footer', html: layout.footerHtml }] : [];
   const prepared = convertPageSvgsToImages([...pages, ...headerPages]);
   const config = headerPages.length ? { ...layout, headerHtml: prepared[pages.length].html, footerHtml: prepared[pages.length + 1].html } : layout;
-  const files = createDocxParts(prepared.slice(0, pages.length), config, await prepareDocxImages(prepared));
+  const images = await prepareDocxImages(prepared);
+  const files = createDocxParts(prepared.slice(0, pages.length), config, images);
+  images.length = 0;
   const { zipSync, strToU8 } = await import('fflate');
   const archive: import('fflate').Zippable = {};
-  Object.entries(files).forEach(([name, value]) => archive[name] = [typeof value === 'string' ? strToU8(value) : value, { level: typeof value === 'string' ? 6 : 0 }]);
-  return docxBlob(zipSync(archive));
+  for (const name of Object.keys(files)) {
+    const value = files[name];
+    delete files[name];
+    archive[name] = [typeof value === 'string' ? strToU8(value) : value, { level: typeof value === 'string' ? 1 : 0 }];
+  }
+  const zipped = zipSync(archive);
+  for (const name of Object.keys(archive)) delete archive[name];
+  return zipped;
+}
+
+/** Browser boundary: resolve local, blob, data and remote images before creating the package. */
+export async function createDocxFile(pages: DocumentPage[], layout: DocumentLayoutConfig): Promise<Blob> {
+  return docxBlob(await createDocxBytes(pages, layout));
 }

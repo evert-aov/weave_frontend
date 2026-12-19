@@ -371,7 +371,7 @@ export class WordInsertController {
   }
 
   handleInsertDateTime(): void {
-    const nowStr = new Date().toLocaleDateString(undefined, {
+    const nowStr = new Date().toLocaleString(undefined, {
       dateStyle: 'full',
       timeStyle: 'short',
     });

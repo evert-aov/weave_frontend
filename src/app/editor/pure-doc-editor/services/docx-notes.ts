@@ -7,8 +7,19 @@ export class DocxNotes {
   readonly notes: AcademicNote[];
   private readonly ids = new Map<string, number>();
   constructor(pages: DocumentPage[], private readonly style: DocxRunStyle) {
-    const bodies = pages.map(page => { const body = document.createElement('div'); body.innerHTML = page.html; return body; });
-    this.notes = academicNotes(bodies); let foot = 0, end = 0;
+    const inertDoc = typeof document !== 'undefined' && document.implementation?.createHTMLDocument
+      ? document.implementation.createHTMLDocument('')
+      : document;
+    const bodies: HTMLElement[] = [];
+    for (const page of pages) {
+      if (!page.html.includes('data-word-note')) continue;
+      const body = inertDoc.createElement('div');
+      body.innerHTML = page.html;
+      bodies.push(body);
+    }
+    this.notes = bodies.length ? academicNotes(bodies) : [];
+    bodies.forEach(b => { b.innerHTML = ''; });
+    let foot = 0, end = 0;
     this.notes.forEach(note => this.ids.set(note.id, note.kind === 'footnote' ? ++foot : ++end));
   }
   has(kind: 'footnote' | 'endnote'): boolean { return this.notes.some(note => note.kind === kind); }

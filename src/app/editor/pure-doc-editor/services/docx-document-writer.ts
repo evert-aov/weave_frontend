@@ -36,13 +36,44 @@ export class DocxDocumentWriter {
   private tocRemaining = 0;
   private tocStarted = false;
   readonly hasChapters:boolean;
+  private readonly inertDoc: Document;
   constructor(private readonly pages: DocumentPage[], private readonly layout: DocumentLayoutConfig, readonly media: DocxMedia) {
-    this.hasChapters=pages.some(page=>{const body=document.createElement('div');body.innerHTML=page.html;return Array.from(body.querySelectorAll('[data-word-chapter]')).some(heading=>heading.textContent?.replace(/[\u200b-\u200d\ufeff]/g,'').trim());});
+    this.inertDoc = typeof document !== 'undefined' && document.implementation?.createHTMLDocument
+      ? document.implementation.createHTMLDocument('')
+      : document;
+    const scanBody = this.inertDoc.createElement('div');
+    let foundChapter = false;
+    for (const page of pages) {
+      if (!page.html.includes('data-word-chapter')) continue;
+      scanBody.innerHTML = page.html;
+      if (Array.from(scanBody.querySelectorAll('[data-word-chapter]')).some(heading => heading.textContent?.replace(/[\u200b-\u200d\ufeff]/g, '').trim())) {
+        foundChapter = true;
+        break;
+      }
+    }
+    scanBody.innerHTML = '';
+    this.hasChapters = foundChapter;
     this.style = { font: layout.apa?.fontFamily || 'Times New Roman', size: layout.apa?.fontSizePt || 11, bold: false, italic: false, underline: false, strike: false, color: '000000' };
     this.notes = new DocxNotes(pages, this.style);
-    pages.forEach(page => { const body = document.createElement('div'); body.innerHTML = page.html; this.tocRemaining += body.querySelectorAll('.word-toc-entry').length; body.querySelectorAll<HTMLElement>('[id]').forEach(element => {
-      if (!this.bookmarks.has(element.id)) { const id = this.bookmarks.size + 1; this.bookmarks.set(element.id, { id, name: element.tagName === 'SPAN' && element.dataset['apaHeadingLevel'] ? `APA_RUNIN_${element.dataset['apaHeadingLevel']}_${id}` : `target_${id}` }); }
-    }); });
+    for (const page of pages) {
+      const hasToc = page.html.includes('word-toc-entry');
+      const hasId = /\bid\s*=/i.test(page.html);
+      if (!hasToc && !hasId) continue;
+      scanBody.innerHTML = page.html;
+      if (hasToc) this.tocRemaining += scanBody.querySelectorAll('.word-toc-entry').length;
+      if (hasId) {
+        scanBody.querySelectorAll<HTMLElement>('[id]').forEach(element => {
+          if (!this.bookmarks.has(element.id)) {
+            const id = this.bookmarks.size + 1;
+            this.bookmarks.set(element.id, {
+              id,
+              name: element.tagName === 'SPAN' && element.dataset['apaHeadingLevel'] ? `APA_RUNIN_${element.dataset['apaHeadingLevel']}_${id}` : `target_${id}`,
+            });
+          }
+        });
+      }
+      scanBody.innerHTML = '';
+    }
   }
   get relationships(): string { return [...this.links].map(([url, id]) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${xml(url)}" TargetMode="External"/>`).join(''); }
   private bookmark(element: HTMLElement, content: string): string {
@@ -266,8 +297,10 @@ export class DocxDocumentWriter {
     return `<w:sectPr>${headerRef}${footerRef}${this.notes.has('footnote') ? '<w:footnotePr><w:pos w:val="pageBottom"/><w:numFmt w:val="decimal"/></w:footnotePr>' : ''}${this.notes.has('endnote') ? '<w:endnotePr><w:pos w:val="sectEnd"/><w:numFmt w:val="decimal"/></w:endnotePr>' : ''}${continuous ? '<w:type w:val="continuous"/>' : ''}${titlePg}<w:pgSz w:w="${Math.round(width)}" w:h="${Math.round(height)}"${orientation === 'landscape' ? ' w:orient="landscape"' : ''}/><w:pgMar w:top="${layout.margins.topPx * 15}" w:right="${layout.margins.rightPx * 15}" w:bottom="${layout.margins.bottomPx * 15}" w:left="${layout.margins.leftPx * 15}" w:header="${layout.apa ? 720 : 360}" w:footer="360" w:gutter="0"/>${pgNumType}</w:sectPr>`;
   }
   fragment(html: string): string {
-    const root = document.createElement('div'); root.innerHTML = html;
-    return Array.from(root.childNodes).map(node => node instanceof HTMLElement ? this.blocks(node) : node.textContent?.trim() ? `<w:p>${this.textOrFieldRuns(node.textContent, this.style)}</w:p>` : '').join('');
+    const root = this.inertDoc.createElement('div'); root.innerHTML = html;
+    const out = Array.from(root.childNodes).map(node => node instanceof HTMLElement ? this.blocks(node) : node.textContent?.trim() ? `<w:p>${this.textOrFieldRuns(node.textContent, this.style)}</w:p>` : '').join('');
+    root.innerHTML = '';
+    return out;
   }
   private sectionOptionsFromInfo(
     info: ResolvedPageSectionInfo | undefined,
@@ -288,28 +321,31 @@ export class DocxDocumentWriter {
   }
   document(sectionRels?: ReadonlyMap<number, DocxSectionRelIds>): string {
     const infos = resolveDocumentPageSections(this.pages, this.layout);
-    let content = '';
+    const chunks: string[] = [];
+    const root = this.inertDoc.createElement('div');
     this.pages.forEach((page, index) => {
       const info = infos[index];
       if (index > 0 && info?.hasSectionBreak) {
-        content += `<w:p><w:pPr>${this.section(false, false, this.sectionOptionsFromInfo(infos[index - 1], sectionRels))}</w:pPr></w:p>`;
+        chunks.push(`<w:p><w:pPr>${this.section(false, false, this.sectionOptionsFromInfo(infos[index - 1], sectionRels))}</w:pPr></w:p>`);
       }
-      const root = document.createElement('div'); root.innerHTML = page.html;
+      root.innerHTML = page.html;
       if (root.querySelector('[data-apa-section="appendix"]') && this.notes.has('endnote') && !this.endedNotes) {
-        content += `<w:p><w:pPr>${this.section(false, true, this.sectionOptionsFromInfo(info, sectionRels))}</w:pPr></w:p>`; this.endedNotes = true;
+        chunks.push(`<w:p><w:pPr>${this.section(false, true, this.sectionOptionsFromInfo(info, sectionRels))}</w:pPr></w:p>`); this.endedNotes = true;
       }
       // Word lays out automatic page breaks itself, including space for native notes.
       const manual = index && !info?.hasSectionBreak && page.breakBefore === 'manual' && !root.querySelector('[data-word-note-list="endnote"]');
-      let pageContent = '';
+      const pageParts: string[] = [];
       for (const node of Array.from(root.childNodes)) {
-        if (node instanceof HTMLElement) pageContent += this.blocks(node);
-        else if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) pageContent += `<w:p>${textRun(node.textContent, this.style)}</w:p>`;
+        if (node instanceof HTMLElement) pageParts.push(this.blocks(node));
+        else if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) pageParts.push(`<w:p>${textRun(node.textContent, this.style)}</w:p>`);
       }
+      root.innerHTML = '';
+      let pageContent = pageParts.join('');
       if (manual && pageContent.startsWith('<w:p><w:pPr>')) pageContent = pageContent.replace('<w:p><w:pPr>', '<w:p><w:pPr><w:pageBreakBefore/>');
       else if (manual) pageContent = '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="1" w:lineRule="exact"/></w:pPr><w:r><w:br w:type="page"/></w:r></w:p>' + pageContent;
-      content += pageContent;
+      chunks.push(pageContent);
     });
     const lastInfo = infos.at(-1);
-    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="${WORD_NS}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>${content}${this.section(this.endedNotes, false, this.sectionOptionsFromInfo(lastInfo, sectionRels))}</w:body></w:document>`;
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="${WORD_NS}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>${chunks.join('')}${this.section(this.endedNotes, false, this.sectionOptionsFromInfo(lastInfo, sectionRels))}</w:body></w:document>`;
   }
 }

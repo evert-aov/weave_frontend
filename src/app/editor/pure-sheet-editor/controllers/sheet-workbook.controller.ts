@@ -29,6 +29,7 @@ type SheetWorkbookControllerHost = Pick<PureSheetEditorComponent,
   | 'selectedChartId'
   | 'selectionRange'
   | 'sheets'
+  | 'localFiles'
   | 'xlsxBusy'
   | 'xlsxFailed'
   | 'xlsxNotice'>;
@@ -444,6 +445,41 @@ export class SheetWorkbookController {
     } catch {
       this.editor.xlsxFailed = true; this.editor.xlsxNotice = this.editor.i18n.t('excel.xlsx.failed_export');
     } finally { this.editor.xlsxBusy = false; this.hooks.viewChanges?.markForCheck(); }
+  }
+
+  async saveLocalXlsxFile(): Promise<void> {
+    if (this.editor.xlsxBusy || !this.editor.note?._id?.startsWith('local-')) return;
+    this.editor.commitCellEdit();
+    this.editor.xlsxBusy = true;
+    this.editor.xlsxFailed = false;
+    this.editor.xlsxNotice = '';
+    const sheets = JSON.parse(JSON.stringify(this.editor.sheets)) as Sheet[];
+    try {
+      const { writeXlsx } = await import('../services/xlsx.service');
+      const bytes = await writeXlsx(sheets);
+      const blob = new Blob([bytes as BlobPart], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+      if (this.editor.localFiles?.get(this.editor.note._id)) {
+        const res = await this.editor.localFiles.writeLocalBlob(this.editor.note._id, blob);
+        if (res.mode === 'cancelled') {
+          return;
+        }
+        const entry = this.editor.localFiles.get(this.editor.note._id);
+        this.editor.xlsxNotice =
+          res.mode === 'overwritten'
+            ? `Guardado directamente en "${entry?.fileName || 'archivo.xlsx'}"`
+            : `Descargada copia "${entry?.fileName || 'archivo.xlsx'}"`;
+      } else {
+        await this.exportXlsxFile();
+      }
+    } catch {
+      this.editor.xlsxFailed = true;
+      this.editor.xlsxNotice = this.editor.i18n.t('excel.xlsx.failed_export');
+    } finally {
+      this.editor.xlsxBusy = false;
+      this.hooks.viewChanges?.markForCheck();
+    }
   }
 
   exportCsv(): void {

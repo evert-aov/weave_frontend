@@ -9,6 +9,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Note } from '../../core/models/note.model';
 import { NotesService } from '../../core/services/notes.service';
+import { LocalFileRegistryService } from '../../core/services/local-file-registry.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { I18nService } from '../../core/services/i18n.service';
 import { AiService } from '../../core/services/ai.service';
@@ -1058,6 +1059,11 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
   @HostListener('window:keydown', ['$event'])
   handleGlobalKeyDown(event: KeyboardEvent): void {
     if (!this.canHandleGlobalEvent()) return;
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && this.isLocalSheetMode) {
+      event.preventDefault();
+      void this.saveLocalXlsxFile();
+      return;
+    }
     return this.interaction.handleGlobalKeyDown(event);
   }
 
@@ -1525,6 +1531,16 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
     });
   }
 
+  readonly localFiles = inject(LocalFileRegistryService, { optional: true });
+
+  get isLocalSheetMode(): boolean {
+    return Boolean(this.note?._id?.startsWith('local-'));
+  }
+
+  get localSheetFileName(): string {
+    return (this.note?._id ? this.localFiles?.get(this.note._id)?.fileName : '') || `${this.note?.title || 'Libro'}.xlsx`;
+  }
+
   xlsxBusy = false;
   xlsxNotice = '';
   xlsxFailed = false;
@@ -1532,6 +1548,8 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
   importXlsxFile(event: Event): Promise<void> { return this.workbook.importXlsxFile(event); }
 
   exportXlsxFile(): Promise<void> { return this.workbook.exportXlsxFile(); }
+
+  saveLocalXlsxFile(): Promise<void> { return this.workbook.saveLocalXlsxFile(); }
 
   exportCsv(): void { return this.workbook.exportCsv(); }
 

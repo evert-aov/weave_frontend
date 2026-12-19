@@ -1,4 +1,6 @@
-export type RibbonTab = 'file' | 'home' | 'insert' | 'table' | 'layout' | 'styles' | 'references' | 'review' | 'view';
+import type { CanvasSceneData } from '../../pure-canvas-editor/engine/canvas-model';
+
+export type RibbonTab = 'file' | 'home' | 'insert' | 'table' | 'image' | 'layout' | 'styles' | 'references' | 'review' | 'view';
 
 export type PaperFormatId =
   | 'a4'
@@ -182,6 +184,18 @@ export interface TableItem {
   cols: number;
   pageIndex: number;
   tableIndexInPage: number;
+}
+
+export interface DocFloatingArtwork {
+  id: string;
+  kind: 'shape' | 'icon' | 'drawing';
+  itemId: string;
+  sceneData?: CanvasSceneData;
+  pageIndex: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 export interface DocumentPage {

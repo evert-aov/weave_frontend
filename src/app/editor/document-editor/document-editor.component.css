@@ -98,9 +98,9 @@ body.dark .document {
 h1.doc-title,
 h1 {
   margin: 0;
-  font-family: "Libre Caslon Display", Georgia, serif;
+  font-family: inherit;
   font-size: 38px;
-  font-weight: 400;
+  font-weight: 600;
   line-height: 1.15;
   letter-spacing: -0.015em;
   color: var(--text);

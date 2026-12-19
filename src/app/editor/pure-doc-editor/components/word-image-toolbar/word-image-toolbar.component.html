@@ -1,0 +1,216 @@
+<div class="image-ribbon" [class.dark-mode]="darkMode" (keydown.escape)="wrapMenuOpen.set(false)">
+  @if (!hasActiveImage) {
+    <section class="image-group empty-state-group" [attr.aria-label]="t('word.image.no_selection', 'Ninguna imagen seleccionada')">
+      <div class="control-row items-center gap-3">
+        <button
+          type="button"
+          class="btn-vertical"
+          (click)="insertImage.emit()"
+          [title]="t('word.insert.image', 'Imagen')"
+        >
+          <svg lucideIcon="image" [size]="20" class="text-blue-600"></svg>
+          <span class="btn-label font-medium">{{ t('word.insert.image', 'Imagen') }}</span>
+        </button>
+
+        <div class="empty-state-info flex flex-col justify-center text-xs opacity-75 leading-tight">
+          <span class="font-medium text-slate-700 dark:text-slate-300">{{ t('word.image.no_selection', 'Ninguna imagen seleccionada') }}</span>
+          <span class="text-[11px] text-slate-500 dark:text-slate-400">{{ t('word.image.no_selection_hint', 'Haz clic en una imagen del documento para editar su nombre, tamaño y posición') }}</span>
+        </div>
+      </div>
+      <span class="group-label">{{ t('word.tab.image', 'Imagen') }}</span>
+    </section>
+  } @else {
+    <!-- 1. IMAGE NAME / APA TITLE -->
+    <section class="image-group name-group" [attr.aria-label]="t('word.image.name_group', 'Nombre de imagen')">
+      <div class="control-row items-center gap-1.5">
+        <div class="name-input-wrap">
+          <input
+            type="text"
+            class="name-input"
+            [(ngModel)]="draftTitle"
+            (keydown.enter)="applyTitle()"
+            maxlength="500"
+            [placeholder]="t('word.image.name_placeholder', 'Nombre / título de figura...')"
+            [attr.aria-label]="t('word.image.name_group', 'Nombre de imagen')"
+          />
+          <button
+            type="button"
+            class="apply-btn"
+            [disabled]="!draftTitle.trim()"
+            (click)="applyTitle()"
+            [title]="t('word.image.apply_name', 'Aplicar nombre')"
+          >
+            <svg lucideIcon="check" [size]="12"></svg>
+            <span>{{ t('word.image.apply_btn', 'Aplicar') }}</span>
+          </button>
+        </div>
+        <button
+          type="button"
+          class="btn-vertical"
+          (click)="openReferences.emit()"
+          [title]="t('word.image.open_references', 'Más opciones en Referencias')"
+        >
+          <svg lucideIcon="book-open" [size]="16" class="text-violet-600"></svg>
+          <span class="btn-label">{{ t('word.academic.tab', 'Referencias') }}</span>
+        </button>
+      </div>
+      <span class="group-label">{{ t('word.image.name_group', 'Nombre de imagen') }}</span>
+    </section>
+
+    <!-- 2. SIZE (WIDTH / HEIGHT) -->
+    <section class="image-group size-group" [attr.aria-label]="t('word.image.size_group', 'Tamaño')">
+      <div class="control-row items-center gap-1.5">
+        <div class="size-fields">
+          <label class="size-row">
+            <span class="size-label">{{ t('word.image.width_short', 'Ancho') }}</span>
+            <input
+              type="number"
+              min="24"
+              max="1400"
+              class="size-input"
+              [ngModel]="draftWidth"
+              (ngModelChange)="onWidthInput($event)"
+              (keydown.enter)="applySize()"
+              (blur)="applySize()"
+              [attr.aria-label]="t('word.image.width_short', 'Ancho')"
+            />
+          </label>
+          <label class="size-row">
+            <span class="size-label">{{ t('word.image.height_short', 'Alto') }}</span>
+            <input
+              type="number"
+              min="24"
+              max="1400"
+              class="size-input"
+              [ngModel]="draftHeight"
+              (ngModelChange)="onHeightInput($event)"
+              (keydown.enter)="applySize()"
+              (blur)="applySize()"
+              [attr.aria-label]="t('word.image.height_short', 'Alto')"
+            />
+          </label>
+        </div>
+        <button
+          type="button"
+          class="mini-icon-btn"
+          [class.active]="lockAspect"
+          (click)="lockAspect = !lockAspect"
+          [title]="t('word.image.lock_aspect', 'Mantener proporción')"
+          [attr.aria-pressed]="lockAspect"
+        >
+          <svg [lucideIcon]="lockAspect ? 'lock' : 'lock-open'" [size]="13"></svg>
+        </button>
+      </div>
+      <span class="group-label">{{ t('word.image.size_group', 'Tamaño') }}</span>
+    </section>
+
+    <!-- 3. ALIGNMENT & TEXT WRAPPING -->
+    <section class="image-group position-group" [attr.aria-label]="t('word.image.position_group', 'Posición y ajuste')">
+      <div class="control-row items-center gap-1.5 relative">
+        <div class="inline-flex items-center gap-0.5">
+          <button
+            type="button"
+            class="mini-icon-btn"
+            [class.active]="imageAlign === 'left'"
+            (click)="alignImage.emit('left')"
+            [title]="t('word.image.align_left', 'Alinear a la izquierda')"
+            [attr.aria-label]="t('word.image.align_left', 'Alinear a la izquierda')"
+          >
+            <svg lucideIcon="align-left" [size]="13"></svg>
+          </button>
+          <button
+            type="button"
+            class="mini-icon-btn"
+            [class.active]="imageAlign === 'center'"
+            (click)="alignImage.emit('center')"
+            [title]="t('word.image.align_center', 'Centrar imagen')"
+            [attr.aria-label]="t('word.image.align_center', 'Centrar imagen')"
+          >
+            <svg lucideIcon="align-center" [size]="13"></svg>
+          </button>
+          <button
+            type="button"
+            class="mini-icon-btn"
+            [class.active]="imageAlign === 'right'"
+            (click)="alignImage.emit('right')"
+            [title]="t('word.image.align_right', 'Alinear a la derecha')"
+            [attr.aria-label]="t('word.image.align_right', 'Alinear a la derecha')"
+          >
+            <svg lucideIcon="align-right" [size]="13"></svg>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          class="wrap-dropdown-trigger"
+          [class.active]="wrapMenuOpen()"
+          (click)="wrapMenuOpen.set(!wrapMenuOpen())"
+          [title]="t('word.image.wrap_trigger', 'Ajuste y posición con el texto')"
+        >
+          <span class="wrap-trigger-text">{{ currentWrapLabel() }}</span>
+          <svg lucideIcon="chevron-down" [size]="11"></svg>
+        </button>
+
+        @if (wrapMenuOpen()) {
+          <div class="image-dropdown-menu" (click)="$event.stopPropagation()">
+            <div class="dropdown-header">{{ t('word.image.wrap_menu', 'Opciones de ajuste de texto') }}</div>
+            <div class="p-1.5 space-y-0.5">
+              @for (opt of wrapOptions; track opt.id) {
+                <button
+                  type="button"
+                  class="wrap-menu-item"
+                  [class.active]="imageWrap === opt.id"
+                  (click)="selectWrap(opt.id)"
+                >
+                  <span>{{ t(opt.labelKey, opt.fallback) }}</span>
+                  @if (imageWrap === opt.id) {
+                    <svg lucideIcon="check" [size]="13" class="text-blue-600"></svg>
+                  }
+                </button>
+              }
+            </div>
+          </div>
+        }
+      </div>
+      <span class="group-label">{{ t('word.image.position_group', 'Posición y ajuste') }}</span>
+    </section>
+
+    <!-- 4. ACTIONS -->
+    <section class="image-group actions-group" [attr.aria-label]="t('word.image.actions_group', 'Acciones')">
+      <div class="control-row items-center gap-1">
+        <button
+          type="button"
+          class="btn-vertical"
+          (click)="addCaption.emit()"
+          [title]="t('word.image.add_caption_title', 'Agregar pie de figura')"
+        >
+          <svg lucideIcon="plus" [size]="16" class="text-blue-600"></svg>
+          <span class="btn-label">{{ t('word.image.add_caption', '+ Pie') }}</span>
+        </button>
+
+        @if (isDrawing) {
+          <button
+            type="button"
+            class="btn-vertical"
+            (click)="editDrawing.emit()"
+            [title]="t('word.image.edit_drawing_title', 'Editar dibujo en lienzo')"
+          >
+            <svg lucideIcon="pencil" [size]="16" class="text-indigo-600"></svg>
+            <span class="btn-label">{{ t('word.image.edit_drawing', 'Editar') }}</span>
+          </button>
+        }
+
+        <button
+          type="button"
+          class="btn-vertical text-rose-600"
+          (click)="deleteImage.emit()"
+          [title]="t('word.image.delete', 'Eliminar imagen')"
+        >
+          <svg lucideIcon="trash-2" [size]="16" class="text-rose-600"></svg>
+          <span class="btn-label text-rose-600 font-medium">{{ t('word.image.delete_short', 'Eliminar') }}</span>
+        </button>
+      </div>
+      <span class="group-label">{{ t('word.image.actions_group', 'Acciones') }}</span>
+    </section>
+  }
+</div>

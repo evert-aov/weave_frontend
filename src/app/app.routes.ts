@@ -1,12 +1,10 @@
 import { Routes } from '@angular/router';
-import { authMatchGuard } from './core/guards/auth.guard';
 
 export const routes: Routes = [
   {
     path: '',
     pathMatch: 'full',
     loadComponent: () => import('./pages/workspace/workspace.component').then(m => m.WorkspaceComponent),
-    canMatch: [authMatchGuard],
   },
   {
     path: 'login',

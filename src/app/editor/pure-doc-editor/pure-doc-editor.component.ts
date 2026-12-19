@@ -30,6 +30,7 @@ import { FormsModule } from '@angular/forms';
 import { lucideFileText, lucideCheckCircle2, lucidePlus, lucideTrash2, lucideColumns, lucideRows, lucideDownload, lucideUpload, lucideFilePlus2, lucideChevronUp, lucideChevronDown, lucidePalette, lucideChevronsLeft, lucideChevronsRight, lucideMinimize2 } from '@ng-icons/lucide';
 import { Note } from '../../core/models/note.model';
 import { NotesService } from '../../core/services/notes.service';
+import { LocalFileRegistryService } from '../../core/services/local-file-registry.service';
 import { I18nService } from '../../core/services/i18n.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { WordCompatibilityService } from './services/word-compatibility.service';
@@ -37,6 +38,7 @@ import { LatexRendererService } from './services/latex-renderer.service';
 import { ImageStoreService } from './services/image-store.service';
 import { DocumentFlowService } from './services/document-flow.service';
 import {
+  DocFloatingArtwork,
   DocumentCommentThread,
   DocumentRevisionItem,
   DocxDocumentProperties,
@@ -78,6 +80,10 @@ import {
 import { WordLatexModalComponent } from './components/word-latex-modal/word-latex-modal.component';
 import { WordSmartArtModalComponent } from './components/word-smartart-modal/word-smartart-modal.component';
 import { WordIconsModalComponent } from './components/word-icons-modal/word-icons-modal.component';
+import { WordDrawingModalComponent, type WordDrawingSavePayload } from './components/word-drawing-modal/word-drawing-modal.component';
+import { WordScreenshotOverlayComponent, type DocumentCaptureBounds } from './components/word-screenshot-overlay/word-screenshot-overlay.component';
+import { normalizeCanvasScene, type CanvasSceneData } from '../pure-canvas-editor/engine/canvas-model';
+import { createDiagramPreset, type DiagramPresetKind } from '../pure-canvas-editor/engine/canvas-graph';
 import { SmartArtItem, WordArtPreset } from './models/word-insert.model';
 import type { AnyDocData, HistorySnapshot, SerializedDocSectionModel, TableResizeState } from './models/word-editor-state.model';
 import { DEFAULT_FORMATS, DEFAULT_DOC_TITLE } from './constants/word-editor.constants';
@@ -92,6 +98,7 @@ import { WordTablesController } from './controllers/word-tables.controller';
 import { WordNavigationController } from './controllers/word-navigation.controller';
 import { WordSearchController } from './controllers/word-search.controller';
 import { WordFilesController } from './controllers/word-files.controller';
+import type { LocalDocxFile } from './controllers/local-docx-session.controller';
 import { WordReviewController } from './controllers/word-review.controller';
 import type { WordEditorHooks } from './controllers/word-editor-hooks';
 
@@ -119,6 +126,8 @@ import type { WordEditorHooks } from './controllers/word-editor-hooks';
     WordLatexModalComponent,
     WordSmartArtModalComponent,
     WordIconsModalComponent,
+    WordDrawingModalComponent,
+    WordScreenshotOverlayComponent,
     WordAcademicPanelComponent,
     WordCommentsPanelComponent,
     WordInteractiveRulerComponent,
@@ -169,6 +178,7 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
   @ViewChildren('footerEl') footerRefs?: QueryList<ElementRef<HTMLDivElement>>;
 
   private readonly notesService = inject(NotesService);
+  readonly localFiles = inject(LocalFileRegistryService, { optional: true });
   private readonly rawI18n = inject(I18nService, { optional: true });
   readonly i18n = {
     t: (key: string, params?: Record<string, string | number>): string => {
@@ -201,9 +211,25 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
 
   readonly activePageIndex = signal<number>(0);
   readonly docxProperties = signal<DocxDocumentProperties | null>(null);
+  readonly localDocxMode = signal<boolean>(false);
+  readonly localDocxFile = signal<LocalDocxFile | null>(null);
+  readonly hasUnsavedLocalChanges = signal<boolean>(false);
   readonly importedTocEntries = signal<HeadingItem[]>([]);
   readonly activeTab = signal<RibbonTab>('home');
   private previousTabBeforeTable: RibbonTab = 'home';
+  private previousTabBeforeImage: RibbonTab = 'home';
+  readonly activeTableObjectId = signal<string | null>(null);
+  readonly activeTableTitle = signal<string>('');
+  readonly activeImageProps = signal<{
+    nodeId: string;
+    objectId: string;
+    title: string;
+    width: number;
+    height: number;
+    wrap: 'inline' | 'square' | 'tight' | 'behind' | 'infront';
+    align: 'left' | 'center' | 'right';
+    isDrawing: boolean;
+  } | null>(null);
   readonly pdfExporting = signal(false);
   readonly pdfExportMessage = signal('');
   readonly pdfExportFailed = signal(false);
@@ -251,6 +277,9 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
   readonly showTocSidebar = signal<boolean>(true);
   readonly zoom = signal<number>(100);
   readonly comments = signal<DocumentCommentThread[]>([]);
+  readonly drawings = signal<Record<string, CanvasSceneData>>({});
+  readonly floatingArtwork = signal<DocFloatingArtwork[]>([]);
+  readonly selectedArtworkId = signal<string | null>(null);
   readonly commentsPanelOpen = signal<boolean>(false);
   readonly activeCommentId = signal<string | null>(null);
   readonly trackChangesEnabled = signal<boolean>(false);
@@ -272,6 +301,12 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
   readonly latexModalOpen = signal<boolean>(false);
   readonly smartArtModalOpen = signal<boolean>(false);
   readonly iconsModalOpen = signal<boolean>(false);
+  readonly screenshotModeOpen = signal<boolean>(false);
+  readonly drawingModalOpen = signal<boolean>(false);
+  readonly editingDrawingTarget = signal<{ drawingId: string; nodeId?: string } | null>(null);
+  readonly drawingInitialScene = signal<CanvasSceneData | null>(null);
+  readonly drawingModalKey = signal<string>('doc-drawing-0');
+  private drawingModalSeq = 0;
   readonly editingLatexElement = signal<HTMLElement | null>(null);
   readonly editingLatexNodeId = signal<string | null>(null);
   readonly editingLatexCode = signal<string | undefined>(undefined);
@@ -1003,6 +1038,20 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
         }
       });
     });
+
+    effect(() => {
+      const img = this.activeImageProps();
+      untracked(() => {
+        if (img !== null && !this.isReadMode()) {
+          if (this.activeTab() !== 'image') {
+            this.previousTabBeforeImage = this.activeTab();
+            this.activeTab.set('image');
+          }
+        } else if (this.activeTab() === 'image') {
+          this.activeTab.set(this.previousTabBeforeImage || 'home');
+        }
+      });
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -1263,6 +1312,8 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
       layoutConfig: this.layoutConfig(),
       templates: this.styleTemplates(),
       bibliographicSources: [...this.bibliographicSources()],
+      floatingArtwork: this.floatingArtwork().map(item => ({ ...item })),
+      drawings: JSON.parse(JSON.stringify(this.drawings())),
     };
   }
 
@@ -1273,6 +1324,13 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
     if (meta.headingNumbering !== undefined) this.headingNumbering.set(meta.headingNumbering);
     if (meta.layoutConfig) this.layoutConfig.set(meta.layoutConfig as DocumentLayoutConfig);
     if (meta.bibliographicSources) this.bibliographicSources.set([...meta.bibliographicSources]);
+    if (meta.floatingArtwork) {
+      this.floatingArtwork.set((meta.floatingArtwork as DocFloatingArtwork[]).map(item => ({ ...item })));
+      this.selectedArtworkId.set(null);
+    }
+    if (meta.drawings) {
+      this.drawings.set(JSON.parse(JSON.stringify(meta.drawings)) as Record<string, CanvasSceneData>);
+    }
   }
 
   handleGlobalUndo(): void {
@@ -1356,6 +1414,22 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
       const ctx = this.canvasEditor.session.getSelectionContext();
       if (!ctx) return;
       this.formats.set(ctx.formats);
+      const selectedImg = this.canvasEditor.selectedImage?.() ?? null;
+      if (selectedImg) {
+        const props = this.canvasEditor.session.getImageProperties?.(selectedImg.nodeId);
+        this.activeImageProps.set(props ? {
+          nodeId: selectedImg.nodeId,
+          objectId: props.objectId,
+          title: props.title,
+          width: Math.round(selectedImg.width),
+          height: Math.round(selectedImg.height),
+          wrap: props.wrap,
+          align: props.align,
+          isDrawing: selectedImg.assetId.startsWith('weave-drawing://'),
+        } : null);
+      } else if (this.activeImageProps() !== null) {
+        this.activeImageProps.set(null);
+      }
       if (ctx.table) {
         if (!this.canvasTableCellPlaceholder && typeof document !== 'undefined') {
           this.canvasTableCellPlaceholder = document.createElement('td');
@@ -1368,6 +1442,10 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
         this.activeTableRepeatHeader.set(ctx.table.repeatHeader !== false);
         const design = this.canvasEditor.session.getSelectedTableDesign?.();
         this.activeTableRule.set(design?.rule ?? null);
+        const tableObjId = ctx.table.objectId || ctx.table.tableId;
+        this.activeTableObjectId.set(tableObjId);
+        const tableObj = this.canvasEditor.session.getAcademicObjects?.().find(o => o.id === tableObjId);
+        this.activeTableTitle.set(tableObj?.title || '');
       } else {
         if (this.activeTableCell() !== null) {
           this.activeTableCell.set(null);
@@ -1376,6 +1454,8 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
         this.activeTableVerticalAlign.set('top');
         this.activeTableRepeatHeader.set(true);
         this.activeTableRule.set(null);
+        this.activeTableObjectId.set(null);
+        this.activeTableTitle.set('');
       }
       return;
     }
@@ -1639,6 +1719,60 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
 
   handleSaveCustomTemplate(newTpl: StyleTemplate): void { return this.formattingController.handleSaveCustomTemplate(newTpl); }
 
+  applyActiveTableTitle(title: string): void {
+    const objectId = this.activeTableObjectId();
+    const trimmed = title.trim();
+    if (!objectId || !trimmed) return;
+    const existing = this.academic.objects().find(o => o.id === objectId);
+    this.academic.caption({
+      id: objectId,
+      title: trimmed,
+      note: existing?.note || '',
+      sourceId: existing?.sourceId || '',
+      attribution: existing?.attribution || '',
+    });
+    this.activeTableTitle.set(trimmed);
+  }
+
+  applyActiveImageTitle(title: string): void {
+    const props = this.activeImageProps();
+    const trimmed = title.trim();
+    if (!props || !trimmed) return;
+    const existing = this.academic.objects().find(o => o.id === props.objectId);
+    this.academic.caption({
+      id: props.objectId,
+      title: trimmed,
+      note: existing?.note || '',
+      sourceId: existing?.sourceId || '',
+      attribution: existing?.attribution || '',
+    });
+    this.activeImageProps.update(cur => (cur ? { ...cur, title: trimmed } : null));
+  }
+
+  resizeActiveImage(size: { width: number; height: number }): void {
+    this.canvasEditor?.resizeSelectedImage(size.width, size.height);
+  }
+
+  alignActiveImage(align: 'left' | 'center' | 'right'): void {
+    this.canvasEditor?.alignSelectedImage(align);
+  }
+
+  setActiveImageWrap(wrap: 'inline' | 'square' | 'tight' | 'behind' | 'infront'): void {
+    this.canvasEditor?.setSelectedImageWrap(wrap);
+  }
+
+  addActiveImageCaption(): void {
+    this.canvasEditor?.addCaptionToSelectedImage();
+  }
+
+  editActiveImageDrawing(): void {
+    this.canvasEditor?.editSelectedDrawing();
+  }
+
+  deleteActiveImage(): void {
+    this.canvasEditor?.deleteSelectedImage();
+  }
+
   handleDeleteCustomTemplate(id: string): void { return this.formattingController.handleDeleteCustomTemplate(id); }
 
   handleApplyFontSizePt(pt: string, _fallbackCmd: string): void {
@@ -1798,6 +1932,14 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
     this.tocController.updateObjectIndex(kind, true);
   }
 
+  handleRemoveToc(): void {
+    this.tocController.removeToc();
+  }
+
+  handleRemoveObjectIndex(kind: 'table' | 'figure'): void {
+    this.tocController.removeObjectIndex(kind);
+  }
+
   handleOpenAcademic(section?: AcademicSection): void {
     this.academic.show(section);
   }
@@ -1900,15 +2042,45 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
     return this.insertController.insertHtmlAtCursorOrActivePage(html, keepInlineCaret);
   }
 
-  handleInsertShapeHtml(shapeHtml: string): void { return this.mediaController.handleInsertShapeHtml(shapeHtml); }
+  handleInsertShape(shapeId: string): void { return this.mediaController.handleInsertShape(shapeId); }
+  beginArtworkChange(): void { return this.mediaController.beginArtworkChange(); }
+  updateArtwork(id: string, geometry: Pick<DocFloatingArtwork, 'x' | 'y' | 'width' | 'height'>): void { return this.mediaController.updateArtwork(id, geometry); }
+  finishArtworkChange(): void { return this.mediaController.finishArtworkChange(); }
+  removeArtwork(id: string): void { return this.mediaController.removeArtwork(id); }
 
   handleInsertSmartArt(item: SmartArtItem): void { return this.mediaController.handleInsertSmartArt(item); }
+
+  openSmartArtInDrawingCanvas(item: SmartArtItem): void {
+    this.smartArtModalOpen.set(false);
+    if (this.isReadMode()) return;
+    const categoryToPreset: Record<string, DiagramPresetKind> = {
+      list: 'smartart-list',
+      process: 'smartart-process',
+      cycle: 'smartart-cycle',
+      hierarchy: 'smartart-hierarchy',
+      relationship: 'smartart-relationship',
+      matrix: 'smartart-matrix',
+      pyramid: 'smartart-pyramid',
+      picture: 'smartart-list',
+    };
+    const presetKind = categoryToPreset[item.category] ?? 'smartart-list';
+    const elements = createDiagramPreset(presetKind, 420, 260, '#1e293b');
+    this.editingDrawingTarget.set(null);
+    this.drawingInitialScene.set(normalizeCanvasScene({ elements }));
+    this.drawingModalSeq += 1;
+    this.drawingModalKey.set(`doc-smartart-${item.id}-${this.drawingModalSeq}`);
+    this.drawingModalOpen.set(true);
+  }
 
   handleInsertIcon(iconName: string): void { return this.mediaController.handleInsertIcon(iconName); }
 
   handleInsert3dModel(): void { return this.mediaController.handleInsert3dModel(); }
 
   handleInsertScreenshot(): void { return this.mediaController.handleInsertScreenshot(); }
+
+  handlePanoramicScreenshotCapture(bounds: DocumentCaptureBounds): Promise<void> {
+    return this.mediaController.capturePanoramicScreenshot(bounds, this.mainScrollRef?.nativeElement ?? null);
+  }
 
   handleInsertComment(): void { return this.insertController.handleInsertComment(); }
 
@@ -1952,7 +2124,49 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
 
   handleInsertSymbol(symbol: string): void { return this.insertController.handleInsertSymbol(symbol); }
 
-  handleInsertDrawingCanvas(): void { return this.insertController.handleInsertDrawingCanvas(); }
+  handleInsertDrawingCanvas(): void {
+    if (this.isReadMode()) return;
+    this.editingDrawingTarget.set(null);
+    this.drawingInitialScene.set(null);
+    this.drawingModalSeq += 1;
+    this.drawingModalKey.set(`doc-drawing-${this.drawingModalSeq}`);
+    this.drawingModalOpen.set(true);
+  }
+
+  handleEditDrawing(target: { drawingId: string; nodeId?: string }): void {
+    if (this.isReadMode() || !target.drawingId) return;
+    const scene = this.drawings()[target.drawingId];
+    this.editingDrawingTarget.set(target);
+    this.drawingInitialScene.set(scene ? JSON.parse(JSON.stringify(scene)) : null);
+    this.drawingModalSeq += 1;
+    this.drawingModalKey.set(`doc-drawing-${target.drawingId}-${this.drawingModalSeq}`);
+    this.drawingModalOpen.set(true);
+  }
+
+  handleEditDrawingArtwork(art: DocFloatingArtwork): void {
+    if (this.isReadMode() || art.kind !== 'drawing') return;
+    this.handleEditDrawing({ drawingId: art.id });
+  }
+
+  handleSaveDrawing(payload: WordDrawingSavePayload): void {
+    const target = this.editingDrawingTarget();
+    this.mediaController.handleSaveDrawing(payload, target, (nodeId, width, height) => {
+      if (this.canvasEnabled() && this.canvasEditor?.session) {
+        if (this.canvasEditor.session.resizeImage(nodeId, width, height)) {
+          this.canvasEditor.publishNow();
+        }
+      }
+    });
+    this.drawingModalOpen.set(false);
+    this.editingDrawingTarget.set(null);
+    this.drawingInitialScene.set(null);
+  }
+
+  closeDrawingModal(): void {
+    this.drawingModalOpen.set(false);
+    this.editingDrawingTarget.set(null);
+    this.drawingInitialScene.set(null);
+  }
 
   handleApplyLineHeight(lineHeight: string): void { this.onRibbonCommand({ command: 'lineHeight', value: lineHeight }); }
 
@@ -2058,6 +2272,14 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
   onEscapeCloseTableContextMenu(): void {
     if (this.tableContextMenu()) {
       this.tableContextMenu.set(null);
+    }
+  }
+
+  @HostListener('document:keydown', ['$event'])
+  onLocalSaveShortcut(event: KeyboardEvent): void {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && this.active() && this.localDocxMode()) {
+      event.preventDefault();
+      void this.saveLocalDocx();
     }
   }
 
@@ -2453,6 +2675,10 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
   replaceDocumentMatches(all = false): void { return this.searchController.replaceDocumentMatches(all); }
 
   exportWord(): Promise<void> { return this.filesController.exportWord(); }
+
+  openLocalDocx(): Promise<void> { return this.filesController.openLocalDocxFile(); }
+
+  saveLocalDocx(): Promise<void> { return this.filesController.saveLocalDocxFile(); }
 
   exportLegacyDoc(): Promise<void> { return this.filesController.exportLegacyDoc(); }
 

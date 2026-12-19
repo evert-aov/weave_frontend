@@ -18,18 +18,37 @@ function imageInfo(bytes: Uint8Array): Omit<DocxImage, 'source' | 'bytes'> | nul
   if (bytes.length >= 26 && bytes[0] === 66 && bytes[1] === 77) return { extension: 'bmp', mime: 'image/bmp', width: Math.abs(view.getInt32(18, true)), height: Math.abs(view.getInt32(22, true)) };
   return null;
 }
+function createInertContainer(): HTMLDivElement {
+  const inertDoc = typeof document !== 'undefined' && document.implementation?.createHTMLDocument
+    ? document.implementation.createHTMLDocument('')
+    : document;
+  return inertDoc.createElement('div');
+}
+
 function dataImage(source: string): DocxImage | null {
   const match = /^data:([^;,]+)(;base64)?,([\s\S]*)$/i.exec(source); if (!match) return null;
   let bytes: Uint8Array;
-  try { bytes = match[2] ? Uint8Array.from(atob(match[3].replace(/\s/g, '')), c => c.charCodeAt(0)) : new TextEncoder().encode(decodeURIComponent(match[3])); } catch { return null; }
+  try {
+    if (match[2]) {
+      const payload = /\s/.test(match[3]) ? match[3].replace(/\s+/g, '') : match[3];
+      const bin = atob(payload);
+      const len = bin.length;
+      bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+    } else {
+      bytes = new TextEncoder().encode(decodeURIComponent(match[3]));
+    }
+  } catch { return null; }
   const info = imageInfo(bytes); return info ? { source, bytes, ...info } : null;
 }
 export function embeddedDocxImages(pages: DocumentPage[]): DocxImage[] {
   const images = new Map<string, DocxImage>();
+  const body = createInertContainer();
   for (const page of pages) {
     if (!/<img\b/i.test(page.html)) continue;
-    const body = document.createElement('div'); body.innerHTML = page.html;
+    body.innerHTML = page.html;
     body.querySelectorAll('img').forEach(img => { const source = img.getAttribute('src') || ''; const image = dataImage(source); if (image) images.set(source, image); });
+    body.innerHTML = '';
   }
   return [...images.values()];
 }
@@ -48,7 +67,13 @@ async function rasterize(source: string): Promise<DocxImage> {
 /** Fetch each asset once. A failed image aborts export instead of silently losing the figure. */
 export async function prepareDocxImages(pages: DocumentPage[]): Promise<DocxImage[]> {
   const sources = new Set<string>();
-  pages.forEach(page => { if (!/<img\b/i.test(page.html)) return; const root = document.createElement('div'); root.innerHTML = page.html; root.querySelectorAll('img').forEach(img => { const src = img.getAttribute('src'); if (src) sources.add(src); }); });
+  const root = createInertContainer();
+  for (const page of pages) {
+    if (!/<img\b/i.test(page.html)) continue;
+    root.innerHTML = page.html;
+    root.querySelectorAll('img').forEach(img => { const src = img.getAttribute('src'); if (src) sources.add(src); });
+    root.innerHTML = '';
+  }
   const result: DocxImage[] = [];
   // Bounded concurrency avoids memory spikes on documents with many photographs.
   const pending = [...sources];

@@ -1,6 +1,8 @@
 import type { BibliographicSource } from './academic.model';
 import type { DocumentState } from '../engine/document-model';
+import type { CanvasSceneData } from '../../pure-canvas-editor/engine/canvas-model';
 import {
+  DocFloatingArtwork,
   DocumentCommentThread,
   DocumentLayoutConfig,
   DocumentPage,
@@ -19,6 +21,8 @@ export interface HistorySnapshot {
   bibliographicSources?: BibliographicSource[];
   layoutConfig?: DocumentLayoutConfig;
   importedTocEntries?: HeadingItem[];
+  floatingArtwork?: DocFloatingArtwork[];
+  drawings?: Record<string, CanvasSceneData>;
 }
 
 export interface SerializedDocSectionModel {
@@ -45,6 +49,8 @@ export interface DocDataV2 {
   darkCanvas?: boolean;
   headingNumbering?: boolean;
   comments?: DocumentCommentThread[];
+  floatingArtwork?: DocFloatingArtwork[];
+  drawings?: Record<string, CanvasSceneData>;
   trackChangesEnabled?: boolean;
   hideCommentsOnExport?: boolean;
 }

@@ -70,7 +70,10 @@ export type IconName =
   | 'wifi-off'
   | 'check-circle'
   | 'network'
-  | 'link';
+  | 'link'
+  | 'home'
+  | 'cloud'
+  | 'log-in';
 
 /**
  * Componente de Iconos vectoriales de Weave.

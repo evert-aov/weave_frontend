@@ -28,6 +28,9 @@ type WordPersistenceControllerHost = Pick<PureDocEditorComponent,
   | 'copiedInlineStyle'
   | 'comments'
   | 'commentsPanelOpen'
+  | 'drawings'
+  | 'floatingArtwork'
+  | 'selectedArtworkId'
   | 'activeCommentId'
   | 'trackChangesEnabled'
   | 'hideCommentsOnExport'
@@ -40,6 +43,10 @@ type WordPersistenceControllerHost = Pick<PureDocEditorComponent,
   | 'editingLatexCode'
   | 'editingLatexElement'
   | 'embeddedMode'
+  | 'localDocxMode'
+  | 'localDocxFile'
+  | 'hasUnsavedLocalChanges'
+  | 'localFiles'
   | 'externalBlockId'
   | 'externalContent'
   | 'focusMode'
@@ -144,6 +151,9 @@ export class WordPersistenceController {
     this.editor.bibliographicSources.set(normalizeSources(doc?.bibliographicSources));
     this.editor.headingNumbering.set(doc?.headingNumbering === true);
     this.editor.comments.set(Array.isArray(doc?.comments) ? doc.comments : []);
+    this.editor.drawings.set(doc?.drawings && typeof doc.drawings === 'object' ? JSON.parse(JSON.stringify(doc.drawings)) : {});
+    this.editor.floatingArtwork.set(Array.isArray(doc?.floatingArtwork) ? doc.floatingArtwork.map(item => ({ ...item })) : []);
+    this.editor.selectedArtworkId.set(null);
     this.editor.trackChangesEnabled.set(doc?.trackChangesEnabled === true);
     this.editor.hideCommentsOnExport.set(doc?.hideCommentsOnExport === true);
     this.editor.activeCommentId.set(null);
@@ -158,10 +168,7 @@ export class WordPersistenceController {
 
     this.editor.viewMode.set(doc?.viewMode ?? (this.editor.embeddedMode ? 'web' : 'print'));
     this.editor.focusMode.set(false);
-    if (!this.editor.embeddedMode && this.editor.active() && doc?.darkMode !== undefined && this.hooks.themeService && this.hooks.themeService.isDark() !== doc.darkMode) {
-      this.hooks.themeService.setDark(doc.darkMode);
-    }
-    this.editor.darkCanvas.set(doc?.darkCanvas ?? true);
+    this.editor.darkCanvas.set(true);
     this.editor.pageMovement.set(doc?.pageMovement ?? 'vertical');
     this.editor.showRuler.set(doc?.showRuler ?? (this.editor.embeddedMode ? false : true));
     this.editor.showGridlines.set(doc?.showGridlines ?? false);
@@ -180,6 +187,21 @@ export class WordPersistenceController {
     this.editor.latexModalOpen.set(false);
     this.editor.styleModalOpen.set(false);
     this.editor.activeTab.set('home');
+    const localEntry = sourceNote?._id ? this.editor.localFiles?.get(sourceNote._id) : null;
+    if (sourceNote?._id?.startsWith('local-') && localEntry) {
+      this.editor.localDocxMode.set(true);
+      this.editor.localDocxFile.set({
+        fileName: localEntry.fileName,
+        fileHandle: localEntry.fileHandle,
+        lastModified: localEntry.lastModified,
+        dirty: localEntry.dirty,
+      });
+      this.editor.hasUnsavedLocalChanges.set(localEntry.dirty);
+    } else {
+      this.editor.localDocxMode.set(false);
+      this.editor.localDocxFile.set(null);
+      this.editor.hasUnsavedLocalChanges.set(false);
+    }
     this.editor.showFormattingMarks.set(false);
     this.editor.searchMode.set(null);
     this.editor.searchQuery.set('');
@@ -261,10 +283,10 @@ export class WordPersistenceController {
       showRuler: this.editor.showRuler(),
       showGridlines: this.editor.showGridlines(),
       zoom: this.editor.zoom(),
-      darkMode: this.editor.darkMode(),
-      darkCanvas: this.editor.darkCanvas(),
       headingNumbering: this.editor.headingNumbering(),
       comments: this.editor.comments(),
+      drawings: this.editor.drawings(),
+      floatingArtwork: this.editor.floatingArtwork(),
       trackChangesEnabled: this.editor.trackChangesEnabled(),
       hideCommentsOnExport: this.editor.hideCommentsOnExport(),
     };
@@ -275,6 +297,12 @@ export class WordPersistenceController {
 
   scheduleAutoSave(payload: AnyDocData): void {
     if (this.hooks.destroyed) return;
+    if (this.editor.localDocxMode()) {
+      const localFile = this.editor.localDocxFile();
+      if (localFile) localFile.dirty = true;
+      this.editor.hasUnsavedLocalChanges.set(true);
+      return;
+    }
     const targetNoteId = this.loadedNoteId;
     if (!targetNoteId) return;
     this.pendingPayload = payload;
@@ -296,6 +324,11 @@ export class WordPersistenceController {
     if (this.saveTimeout) {
       clearTimeout(this.saveTimeout);
       this.saveTimeout = null;
+    }
+    if (this.editor.localDocxMode()) {
+      this.pendingPayload = null;
+      this.pendingNoteId = null;
+      return Promise.resolve();
     }
     if (this.saveInFlight) return this.saveInFlight.then(() => this.flushSave());
     const payload = this.pendingPayload;
@@ -358,7 +391,7 @@ export class WordPersistenceController {
     if (this.hooks.samePages(snapshotPages, last?.pages) && last?.templates === this.editor.styleTemplates()
       && last.activeTemplateId === this.editor.activeTemplateId() && last.headingNumbering === this.editor.headingNumbering() && last.bibliographicSources === this.editor.bibliographicSources() && last.layoutConfig === this.editor.layoutConfig() && last.importedTocEntries === this.editor.importedTocEntries()) return;
     this.undoStack.push({ pages: snapshotPages, activePageIndex: this.editor.activePageIndex(),
-      templates: this.editor.styleTemplates(), activeTemplateId: this.editor.activeTemplateId(), headingNumbering: this.editor.headingNumbering(), bibliographicSources: this.editor.bibliographicSources(), layoutConfig: this.editor.layoutConfig(), importedTocEntries: this.editor.importedTocEntries() });
+      templates: this.editor.styleTemplates(), activeTemplateId: this.editor.activeTemplateId(), headingNumbering: this.editor.headingNumbering(), bibliographicSources: this.editor.bibliographicSources(), layoutConfig: this.editor.layoutConfig(), importedTocEntries: this.editor.importedTocEntries(), floatingArtwork: this.editor.floatingArtwork().map(item => ({ ...item })), drawings: JSON.parse(JSON.stringify(this.editor.drawings())) });
     if (this.undoStack.length > 35) this.undoStack.shift();
     this.redoStack = [];
   }
@@ -370,6 +403,9 @@ export class WordPersistenceController {
 
       const previous = this.undoStack.pop()!;
       this.editor.bibliographicSources.set(previous.bibliographicSources || []);
+      if (previous.floatingArtwork) this.editor.floatingArtwork.set(previous.floatingArtwork.map(item => ({ ...item })));
+      if (previous.drawings) this.editor.drawings.set(JSON.parse(JSON.stringify(previous.drawings)));
+      this.editor.selectedArtworkId.set(null);
       if (previous.importedTocEntries) this.editor.importedTocEntries.set(previous.importedTocEntries);
       if (previous.layoutConfig) this.editor.layoutConfig.set(previous.layoutConfig);
       this.editor.headingNumbering.set(previous.headingNumbering);
@@ -392,6 +428,9 @@ export class WordPersistenceController {
 
       const nextState = this.redoStack.pop()!;
       this.editor.bibliographicSources.set(nextState.bibliographicSources || []);
+      if (nextState.floatingArtwork) this.editor.floatingArtwork.set(nextState.floatingArtwork.map(item => ({ ...item })));
+      if (nextState.drawings) this.editor.drawings.set(JSON.parse(JSON.stringify(nextState.drawings)));
+      this.editor.selectedArtworkId.set(null);
       if (nextState.importedTocEntries) this.editor.importedTocEntries.set(nextState.importedTocEntries);
       if (nextState.layoutConfig) this.editor.layoutConfig.set(nextState.layoutConfig);
       this.editor.headingNumbering.set(nextState.headingNumbering);
@@ -411,6 +450,6 @@ export class WordPersistenceController {
     const marked = markDocumentSelection(this.hooks.liveBodies());
     const pages = this.hooks.getLivePagesSnapshot();
     if (marked) restoreDocumentSelection(this.hooks.liveBodies());
-    return { pages, activePageIndex: this.editor.activePageIndex(), templates: this.editor.styleTemplates(), activeTemplateId: this.editor.activeTemplateId(), headingNumbering: this.editor.headingNumbering(), bibliographicSources: this.editor.bibliographicSources(), layoutConfig: this.editor.layoutConfig(), importedTocEntries: this.editor.importedTocEntries() };
+    return { pages, activePageIndex: this.editor.activePageIndex(), templates: this.editor.styleTemplates(), activeTemplateId: this.editor.activeTemplateId(), headingNumbering: this.editor.headingNumbering(), bibliographicSources: this.editor.bibliographicSources(), layoutConfig: this.editor.layoutConfig(), importedTocEntries: this.editor.importedTocEntries(), floatingArtwork: this.editor.floatingArtwork().map(item => ({ ...item })), drawings: JSON.parse(JSON.stringify(this.editor.drawings())) };
   }
 }

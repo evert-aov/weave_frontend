@@ -10,7 +10,7 @@ import {
 } from '../models/word-document.model';
 import { DEFAULT_LAYOUT_CONFIG, PAPER_FORMAT_PRESETS } from '../constants/word-document.constants';
 import { DocxParserService } from './docx-parser.service';
-import { createDocxFile } from './docx-export';
+import { createDocxBytes, createDocxFile } from './docx-export';
 import { snapshotWordSheets } from './word-pdf-export';
 import type { PageDisplayList } from '../engine/canvas-page-renderer';
 
@@ -302,10 +302,17 @@ export class WordCompatibilityService {
     this.triggerDownload(blob, `${sanitizedTitle}.doc`);
   }
 
+  async buildDocxBytes(pages: DocumentPage[], layout: DocumentLayoutConfig = DEFAULT_LAYOUT_CONFIG): Promise<Uint8Array> {
+    return createDocxBytes(pages, layout);
+  }
+
+  async buildDocxBlob(pages: DocumentPage[], layout: DocumentLayoutConfig = DEFAULT_LAYOUT_CONFIG): Promise<Blob> {
+    return createDocxFile(pages, layout);
+  }
+
   async exportToDocxFile(title: string, pages: DocumentPage[], layout: DocumentLayoutConfig = DEFAULT_LAYOUT_CONFIG): Promise<void> {
     const sanitizedTitle = (title || 'Documento').replace(/(?:\.docx?)+$/i, '').replace(/[^a-z0-9-_áéíóúñ\s]/gi, '').trim() || 'Documento';
-    const embedded = await Promise.all(pages.map(async page => ({ ...page, html: await this.docxParser.convertBlobUrlsInHtmlToBase64(page.html) })));
-    this.triggerDownload(await createDocxFile(embedded, layout), `${sanitizedTitle}.docx`);
+    this.triggerDownload(await this.buildDocxBlob(pages, layout), `${sanitizedTitle}.docx`);
   }
 
   async exportToPdf(title: string, sheets: HTMLElement[], progress?: (message: string) => void): Promise<void> {

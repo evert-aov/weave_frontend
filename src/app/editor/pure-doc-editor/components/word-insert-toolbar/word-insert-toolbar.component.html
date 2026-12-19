@@ -80,52 +80,16 @@
         <span class="btn-label">{{ t('word.insert.image', 'Imágenes') }}</span>
       </button>
 
-      <!-- Shapes Dropdown (Image 1) -->
-      <div class="relative">
-        <button
-          type="button"
-          class="btn-vertical"
-          (click)="toggleMenu('shapes', $event)"
-          [title]="t('word.insert.shapes', 'Formas')"
-        >
-          <svg lucideIcon="shapes" [size]="20" class="icon-blue"></svg>
-          <span class="btn-label flex items-center gap-0.5">
-            {{ t('word.insert.shapes', 'Formas') }}
-            <svg lucideIcon="chevron-down" [size]="10"></svg>
-          </span>
-        </button>
-
-        @if (openMenu() === 'shapes') {
-          <div class="shapes-dropdown-menu" [style.top.px]="menuPos().top" [style.left.px]="menuPos().left">
-            <div class="shapes-scroll-area">
-              @for (cat of shapeCategories; track cat.id) {
-                <div class="shape-category-block">
-                  <div class="shape-category-title">{{ t(cat.labelKey, cat.fallback) }}</div>
-                  <div class="shape-items-grid">
-                    @for (shape of getShapesForCategory(cat.id); track shape.id) {
-                      <button
-                        type="button"
-                        class="shape-tile-btn"
-                        [title]="shape.name"
-                        (mousedown)="onShapeMouseDown($event)"
-                        (click)="selectShape(shape)"
-                        (dblclick)="selectShape(shape)"
-                        [innerHTML]="getShapeSvg(shape)"
-                      ></button>
-                    }
-                  </div>
-                </div>
-              }
-            </div>
-
-            <!-- New Drawing Canvas Button (matching Image 1) -->
-            <button type="button" class="btn-drawing-canvas" (click)="onNewCanvas()">
-              <svg lucideIcon="plus" [size]="14"></svg>
-              <span>{{ t('word.shapes.new_canvas', 'Nuevo lienzo de dibujo') }}</span>
-            </button>
-          </div>
-        }
-      </div>
+      <!-- Dibujo / Formas en Lienzo (estilo Google Docs) -->
+      <button
+        type="button"
+        class="btn-vertical"
+        (click)="onNewCanvas()"
+        [title]="t('word.insert.shapes', 'Dibujo / Formas en lienzo')"
+      >
+        <svg lucideIcon="shapes" [size]="20" class="icon-blue"></svg>
+        <span class="btn-label">{{ t('word.insert.drawing', 'Dibujo') }}</span>
+      </button>
 
       <!-- Icons (Lucide Icons Library) -->
       <button

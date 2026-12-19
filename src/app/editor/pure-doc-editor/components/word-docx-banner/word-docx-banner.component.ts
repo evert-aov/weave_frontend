@@ -22,6 +22,7 @@ import { DocxDocumentProperties } from '../../models/word-document.model';
 })
 export class WordDocxBannerComponent {
   @Input() properties: DocxDocumentProperties | null = null;
+  @Input() darkMode = false;
   @Output() jumpToTocPage = new EventEmitter<number>();
   @Output() close = new EventEmitter<void>();
 

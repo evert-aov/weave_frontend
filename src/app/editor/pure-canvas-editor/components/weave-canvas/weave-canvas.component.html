@@ -1,4 +1,4 @@
-<div class="weave-canvas-root" tabindex="0" [class.compact]="compact" [class.dark-theme]="themeService.isDark()">
+<div class="weave-canvas-root" tabindex="0" [class.compact]="compact">
   <!-- Lienzo HTML5 Canvas 2D -->
   <div
     #canvasHost
@@ -76,6 +76,44 @@
           <rect x="3" y="5" width="18" height="14" rx="2"/>
         </svg>
       </button>
+
+      <div class="preset-menu-wrap" (pointerdown)="$event.stopPropagation()">
+        <button
+          type="button"
+          class="tool-btn"
+          [class.active]="showShapesMenu() || (activeTool() === 'rectangle' && activeShapeKind() !== 'rect')"
+          (click)="toggleShapesMenu()"
+          [title]="i18n.currentLang() === 'es' ? 'Galería de formas (Rectángulos, Básicas, Flujo)' : 'Shape gallery (Rectangles, Basic, Flowchart)'"
+        >
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z" />
+            <rect x="3" y="14" width="7" height="7" rx="1" />
+            <circle cx="17.5" cy="17.5" r="3.5" />
+          </svg>
+        </button>
+        @if (showShapesMenu()) {
+          <div class="shapes-gallery-dropdown">
+            @for (cat of shapeCategories; track cat.id) {
+              <div class="shapes-gallery-section">
+                <div class="shapes-gallery-title">{{ i18n.currentLang() === 'es' ? cat.es : cat.en }}</div>
+                <div class="shapes-gallery-grid">
+                  @for (shape of shapesForCategory(cat.id); track shape.id) {
+                    <button
+                      type="button"
+                      class="shape-gallery-btn"
+                      [class.active]="activeTool() === 'rectangle' && activeShapeKind() === shape.id"
+                      [title]="i18n.currentLang() === 'es' ? shape.name : shape.nameEn"
+                      [attr.aria-label]="i18n.currentLang() === 'es' ? shape.name : shape.nameEn"
+                      (click)="selectShapeKind(shape.id)"
+                      [innerHTML]="shapePreviewSvg(shape)"
+                    ></button>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </div>
 
       <button
         type="button"
@@ -219,6 +257,28 @@
                 <path d="M12 18v3"/>
               </svg>
               <span>{{ i18n.currentLang() === 'es' ? 'Diagrama de flujo' : 'Flowchart' }}</span>
+            </button>
+            <div class="preset-section-label">SmartArt</div>
+            <button type="button" class="preset-item" (click)="insertPreset('smartart-list')">
+              <span>{{ i18n.currentLang() === 'es' ? 'Lista de bloques' : 'Block List' }}</span>
+            </button>
+            <button type="button" class="preset-item" (click)="insertPreset('smartart-process')">
+              <span>{{ i18n.currentLang() === 'es' ? 'Proceso secuencial' : 'Sequential Process' }}</span>
+            </button>
+            <button type="button" class="preset-item" (click)="insertPreset('smartart-cycle')">
+              <span>{{ i18n.currentLang() === 'es' ? 'Ciclo continuo' : 'Continuous Cycle' }}</span>
+            </button>
+            <button type="button" class="preset-item" (click)="insertPreset('smartart-hierarchy')">
+              <span>{{ i18n.currentLang() === 'es' ? 'Organigrama' : 'Organization Chart' }}</span>
+            </button>
+            <button type="button" class="preset-item" (click)="insertPreset('smartart-relationship')">
+              <span>{{ i18n.currentLang() === 'es' ? 'Relación convergente' : 'Converging Radial' }}</span>
+            </button>
+            <button type="button" class="preset-item" (click)="insertPreset('smartart-matrix')">
+              <span>{{ i18n.currentLang() === 'es' ? 'Matriz 2×2' : '2×2 Matrix' }}</span>
+            </button>
+            <button type="button" class="preset-item" (click)="insertPreset('smartart-pyramid')">
+              <span>{{ i18n.currentLang() === 'es' ? 'Pirámide de niveles' : 'Layered Pyramid' }}</span>
             </button>
           </div>
         }
@@ -556,6 +616,31 @@
                 </svg>
                 <span>{{ i18n.currentLang() === 'es' ? 'Puntos' : 'Dots' }}</span>
               </button>
+            </div>
+
+            <div class="paper-menu-section">
+              <span class="paper-menu-title">{{ i18n.currentLang() === 'es' ? 'Color del lienzo' : 'Canvas color' }}</span>
+              <div class="canvas-color-row">
+                @for (c of canvasBgPresets; track c) {
+                  <button
+                    type="button"
+                    class="canvas-color-swatch"
+                    [class.selected]="canvasBackgroundColor() === c"
+                    [style.background]="c"
+                    (click)="setCanvasBackgroundColor(c)"
+                    [title]="c"
+                    [attr.aria-label]="c"
+                  ></button>
+                }
+                <label class="canvas-color-custom" [title]="i18n.currentLang() === 'es' ? 'Color personalizado' : 'Custom color'">
+                  <input
+                    type="color"
+                    [ngModel]="canvasBackgroundColor()"
+                    (ngModelChange)="setCanvasBackgroundColor($event)"
+                  />
+                  <span>+</span>
+                </label>
+              </div>
             </div>
           </div>
         }

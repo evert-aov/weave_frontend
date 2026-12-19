@@ -97,6 +97,9 @@ export class WordTableToolbarComponent {
   @Input() rowTopBorder = false;
   @Input() verticalAlign: 'top' | 'middle' | 'bottom' = 'top';
   @Input() repeatHeader = true;
+  @Input() set tableTitle(value: string) {
+    this.draftTableTitle = value || '';
+  }
   @Input() set tableStyleRule(value: TableStyleRule | null) {
     if (value && value.mode === 'custom') {
       this.currentRule.set(normalizeTableStyle(value));
@@ -118,6 +121,9 @@ export class WordTableToolbarComponent {
   @Output() setCellPadding = new EventEmitter<number>();
   @Output() distributeColumns = new EventEmitter<void>();
   @Output() insertTable = new EventEmitter<{ rows: number; cols: number }>();
+  @Output() setTableTitle = new EventEmitter<string>();
+
+  draftTableTitle = '';
 
   readonly openDropdown = signal<'presets' | 'shading' | 'borders' | 'padding' | 'insert' | null>(null);
 
@@ -376,6 +382,12 @@ export class WordTableToolbarComponent {
     const cols = Math.max(1, Math.min(20, this.insertCols));
     this.insertTable.emit({ rows, cols });
     this.closeDropdown();
+  }
+
+  applyTableTitle(): void {
+    const trimmed = this.draftTableTitle.trim();
+    if (!trimmed) return;
+    this.setTableTitle.emit(trimmed);
   }
 
   @HostListener('document:click', ['$event'])

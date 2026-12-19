@@ -18,6 +18,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { firstValueFrom } from 'rxjs';
 import { I18nService } from '../../../../core/services/i18n.service';
 import { NotesService } from '../../../../core/services/notes.service';
@@ -54,6 +55,12 @@ import {
   isConnectableShape,
   syncBoundArrows,
 } from '../../engine/canvas-graph';
+import {
+  CANVAS_SHAPES,
+  CanvasShapeCategory,
+  CanvasShapeDef,
+  CanvasShapeKind,
+} from '../../engine/canvas-shapes';
 import {
   ResizeHandle,
   elementsInBox,
@@ -117,6 +124,7 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
 
   readonly i18n = inject(I18nService);
   readonly themeService = inject(ThemeService);
+  private readonly sanitizer = inject(DomSanitizer);
   private readonly notesService = inject(NotesService, { optional: true });
 
   readonly strokePalette = STROKE_PALETTE;
@@ -136,6 +144,14 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
   readonly fontSize = signal<number>(18);
   readonly opacity = signal<number>(100);
   readonly showPresetsMenu = signal<boolean>(false);
+  readonly showShapesMenu = signal<boolean>(false);
+  readonly activeShapeKind = signal<CanvasShapeKind>('rect');
+  readonly shapeCategories: readonly { id: CanvasShapeCategory; es: string; en: string }[] = [
+    { id: 'rectangles', es: 'Rectángulos', en: 'Rectangles' },
+    { id: 'basic', es: 'Formas básicas', en: 'Basic Shapes' },
+    { id: 'flowchart', es: 'Diagrama de flujo', en: 'Flowchart' },
+  ];
+  private readonly shapeSvgCache = new Map<CanvasShapeKind, SafeHtml>();
 
   readonly zoom = signal<number>(1);
   readonly scrollX = signal<number>(0);
@@ -144,6 +160,8 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
   readonly pageSize = signal<NotebookPageSizeId>('letter');
   readonly orientation = signal<NotebookOrientation>('portrait');
   readonly paperMode = signal<CanvasPaperMode>('blank');
+  readonly canvasBackgroundColor = signal<string>('#ffffff');
+  readonly canvasBgPresets: readonly string[] = ['#ffffff', '#fefce8', '#f0f9ff', '#f0fdf4', '#faf5ff', '#f1f5f9', '#1e293b'];
   readonly showPaperMenu = signal<boolean>(false);
   readonly spacePressed = signal<boolean>(false);
 
@@ -191,12 +209,7 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
   private rafId: number | null = null;
   private viewReady = false;
 
-  constructor() {
-    effect(() => {
-      this.themeService.isDark();
-      this.scheduleRender();
-    });
-  }
+  constructor() {}
 
   ngOnChanges(changes: SimpleChanges): void {
     const keyChanged = Boolean(changes['sceneKey'] && this.sceneKey !== this.lastLoadedKey);
@@ -244,6 +257,8 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
     this.pageSize.set(scene.appState.pageSize ?? 'letter');
     this.orientation.set(scene.appState.orientation ?? 'portrait');
     this.paperMode.set(scene.appState.paperMode ?? 'blank');
+    const savedBg = scene.appState.viewBackgroundColor;
+    this.canvasBackgroundColor.set(savedBg && savedBg !== '#14151a' ? savedBg : '#ffffff');
     const z = scene.appState.zoom ?? 1;
     this.zoom.set(z);
     if (layout === 'notebook') {
@@ -342,7 +357,8 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
         zoom: this.zoom(),
         width: this.viewportWidth,
         height: this.viewportHeight,
-        dark: this.themeService.isDark(),
+        dark: false,
+        backgroundColor: this.canvasBackgroundColor(),
         paperMode: this.paperMode(),
         layoutMode: this.layoutMode(),
         notebookWidth: dims.width,
@@ -374,7 +390,7 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
       engine: 'weave-canvas',
       elements: cloneElements(this.elements),
       appState: {
-        viewBackgroundColor: this.themeService.isDark() ? '#14151a' : '#ffffff',
+        viewBackgroundColor: this.canvasBackgroundColor(),
         scrollX: Math.round(this.scrollX() * 100) / 100,
         scrollY: Math.round(this.scrollY() * 100) / 100,
         zoom: Math.round(this.zoom() * 1000) / 1000,
@@ -394,10 +410,45 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
   setTool(tool: CanvasTool): void {
     if (this.readOnly && tool !== 'hand') return;
     this.commitInlineEdit();
+    this.showShapesMenu.set(false);
+    this.showPresetsMenu.set(false);
+    if (tool === 'rectangle' && this.activeTool() !== 'rectangle') {
+      this.activeShapeKind.set('rect');
+    }
     this.activeTool.set(tool);
     if (tool !== 'select') {
       this.selectedIds.set(new Set());
     }
+    this.updateIdleCursor();
+    this.scheduleRender();
+  }
+
+  toggleShapesMenu(): void {
+    if (this.readOnly) return;
+    this.showPresetsMenu.set(false);
+    this.showShapesMenu.update((v) => !v);
+  }
+
+  shapesForCategory(category: CanvasShapeCategory): readonly CanvasShapeDef[] {
+    return CANVAS_SHAPES.filter((s) => s.category === category);
+  }
+
+  shapePreviewSvg(shape: CanvasShapeDef): SafeHtml {
+    let cached = this.shapeSvgCache.get(shape.id);
+    if (!cached) {
+      cached = this.sanitizer.bypassSecurityTrustHtml(shape.svg);
+      this.shapeSvgCache.set(shape.id, cached);
+    }
+    return cached;
+  }
+
+  selectShapeKind(kind: CanvasShapeKind): void {
+    if (this.readOnly) return;
+    this.commitInlineEdit();
+    this.activeShapeKind.set(kind);
+    this.activeTool.set('rectangle');
+    this.selectedIds.set(new Set());
+    this.showShapesMenu.set(false);
     this.updateIdleCursor();
     this.scheduleRender();
   }
@@ -445,6 +496,12 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
 
   setPaperMode(mode: CanvasPaperMode): void {
     this.paperMode.set(mode);
+    this.scheduleRender();
+    if (!this.readOnly) this.emitSceneChange();
+  }
+
+  setCanvasBackgroundColor(color: string): void {
+    this.canvasBackgroundColor.set(color || '#ffffff');
     this.scheduleRender();
     if (!this.readOnly) this.emitSceneChange();
   }
@@ -623,6 +680,7 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
 
   togglePresetsMenu(): void {
     if (this.readOnly) return;
+    this.showShapesMenu.set(false);
     this.showPresetsMenu.update((v) => !v);
   }
 
@@ -762,7 +820,7 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
       this.layoutMode() === 'notebook'
         ? { ...this.notebookDims(), paperMode: this.paperMode() }
         : undefined;
-    const dataUrl = exportSceneToPngDataUrl(this.elements, this.themeService.isDark(), 32, notebook);
+    const dataUrl = exportSceneToPngDataUrl(this.elements, false, 32, notebook, this.canvasBackgroundColor());
     if (!dataUrl) return;
     const link = document.createElement('a');
     link.href = dataUrl;
@@ -791,6 +849,7 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
   onPointerDown(e: PointerEvent): void {
     this.canvasHostRef.nativeElement.parentElement?.focus({ preventScroll: true });
     if (this.showPresetsMenu()) this.showPresetsMenu.set(false);
+    if (this.showShapesMenu()) this.showShapesMenu.set(false);
     if (this.showPaperMenu()) this.showPaperMenu.set(false);
     if (this.inlineEdit()) {
       this.commitInlineEdit();
@@ -940,6 +999,7 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
       strokeStyle: tool === 'freedraw' ? 'solid' : this.strokeStyle(),
       opacity: this.opacity(),
       roundness: tool === 'rectangle' ? 8 : 0,
+      ...(tool === 'rectangle' && this.activeShapeKind() !== 'rect' ? { shapeKind: this.activeShapeKind() } : {}),
       ...(isConnector ? { routing: this.arrowRouting() } : {}),
       ...(startSnap ? { startBinding: { elementId: startSnap.id } } : {}),
       ...(isLinear ? { points: [[0, 0]] } : {}),
@@ -1346,7 +1406,7 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
       width: Math.max(120, b.width * this.zoom()),
       height: Math.max(36, b.height * this.zoom()),
       fontSize: Math.max(12, (el.fontSize || (centered ? 16 : 18)) * this.zoom()),
-      color: this.themeService.isDark() && el.strokeColor === '#1e293b' ? '#e2e8f0' : el.strokeColor,
+      color: el.strokeColor,
       centered,
     });
     setTimeout(() => {

@@ -4,7 +4,7 @@ import { styleApaTocHtml } from '../utils/apa-toc';
 import { markDocumentSelection } from '../utils/document-selection';
 import type { PureDocEditorComponent } from '../pure-doc-editor.component';
 import type { WordEditorHooks } from './word-editor-hooks';
-import { hasContentTocHtml, rebuildObjectIndexInDomPages, rebuildTableOfContents } from '../utils/table-of-contents';
+import { hasContentTocHtml, rebuildObjectIndexInDomPages, rebuildTableOfContents, removeObjectIndexFromDomPages, removeTableOfContentsFromDomPages } from '../utils/table-of-contents';
 import type { HeadingItem } from '../models/word-document.model';
 
 type Host = Pick<PureDocEditorComponent, 'activePageIndex' | 'activeTemplateId' | 'styleTemplates' | 'documentReady' | 'importedTocEntries' | 'maxBodyContentHeightPx' | 'isReadMode' | 'pushUndoSnapshot' | 'pages' | 'headings' | 'i18n'>;
@@ -199,5 +199,67 @@ export class WordTocController {
     this.editor.activePageIndex.set(result.index);
     this.hooks.scheduleAutoSave(this.hooks.collectDocData());
     this.hooks.showToast(`${label} actualizado (${result.entries.length})`);
+  }
+
+  /** Removes the Table of Contents (H) from the document. */
+  removeToc(): void {
+    this.pendingApa = false;
+    if (!this.editor.documentReady() || this.editor.isReadMode()) return;
+
+    if (this.isCanvas()) {
+      const session = this.hooks.canvasSession!()!;
+      if (!session.removeToc(this.hooks.canvasMeta?.())) {
+        this.hooks.showToast(this.editor.i18n.t('word.toc.no_index'));
+        return;
+      }
+      this.editor.importedTocEntries.set([]);
+      this.hooks.commitCanvasModelMutation?.({ activePageIndex: 0 });
+      this.hooks.showToast(this.editor.i18n.t('word.toc.removed'));
+      return;
+    }
+
+    const pages = this.hooks.getLivePagesSnapshot();
+    const result = removeTableOfContentsFromDomPages(pages);
+    if (!result.found) {
+      this.hooks.showToast(this.editor.i18n.t('word.toc.no_index'));
+      return;
+    }
+    this.editor.pushUndoSnapshot(pages);
+    this.editor.importedTocEntries.set([]);
+    this.hooks.renderDocumentPages(result.pages);
+    this.editor.activePageIndex.set(Math.min(this.editor.activePageIndex(), result.pages.length - 1));
+    this.hooks.scheduleAutoSave(this.hooks.collectDocData());
+    this.hooks.showToast(this.editor.i18n.t('word.toc.removed'));
+  }
+
+  /** Removes the Table Index or Figure Index from the document. */
+  removeObjectIndex(kind: 'table' | 'figure'): void {
+    this.pendingApa = false;
+    if (!this.editor.documentReady() || this.editor.isReadMode()) return;
+    const labelKey = kind === 'table' ? 'word.toc.tables_removed' : 'word.toc.figures_removed';
+    const emptyKey = kind === 'table' ? 'word.toc.no_tables_index' : 'word.toc.no_figures_index';
+
+    if (this.isCanvas()) {
+      const session = this.hooks.canvasSession!()!;
+      if (!session.removeObjectIndex(kind, this.hooks.canvasMeta?.())) {
+        this.hooks.showToast(this.editor.i18n.t(emptyKey));
+        return;
+      }
+      this.hooks.commitCanvasModelMutation?.({ activePageIndex: Math.min(this.editor.activePageIndex(), Math.max(0, session.pages.length - 1)) });
+      this.hooks.showToast(this.editor.i18n.t(labelKey));
+      return;
+    }
+
+    const pages = this.hooks.getLivePagesSnapshot();
+    const result = removeObjectIndexFromDomPages(pages, kind);
+    if (!result.found) {
+      this.hooks.showToast(this.editor.i18n.t(emptyKey));
+      return;
+    }
+    this.editor.pushUndoSnapshot(pages);
+    this.hooks.renderDocumentPages(result.pages);
+    this.editor.activePageIndex.set(Math.min(this.editor.activePageIndex(), result.pages.length - 1));
+    this.hooks.scheduleAutoSave(this.hooks.collectDocData());
+    this.hooks.showToast(this.editor.i18n.t(labelKey));
   }
 }

@@ -4,19 +4,19 @@
   [style.--sidebar-width]="layout.navigationWidth() + 'px'"
   [attr.aria-label]="i18n.t('nav.navigation')"
 >
-  <!-- Cabecera del espacio de trabajo -->
+  <!-- Cabecera de marca -->
   <div class="workspace">
     <button
       type="button"
       class="brand-mark"
-      [title]="i18n.t('nav.expand_navigation')"
-      [attr.aria-label]="i18n.t('nav.expand_navigation')"
+      [title]="notesService.isSidebarCollapsed() ? i18n.t('nav.expand_navigation') : i18n.t('app.name')"
+      [attr.aria-label]="notesService.isSidebarCollapsed() ? i18n.t('nav.expand_navigation') : i18n.t('app.name')"
       (click)="notesService.isSidebarCollapsed.set(false)"
     >W</button>
     @if (!notesService.isSidebarCollapsed()) {
       <div class="workspace-copy">
         <strong>{{ i18n.t('app.name') }}</strong>
-        <span>{{ i18n.t('nav.workspace') }}</span>
+        <span>{{ isAuthenticated() ? i18n.t('nav.workspace') : i18n.t('sidebar.local_workspace') }}</span>
       </div>
       <button
         type="button"
@@ -30,18 +30,20 @@
     }
   </div>
 
-  <!-- Barra de búsqueda funcional -->
   @if (!notesService.isSidebarCollapsed()) {
     <div class="search-box">
       <app-icon name="search" [size]="14"></app-icon>
       <input
         type="text"
         [(ngModel)]="searchQuery"
-        [placeholder]="i18n.t('nav.search') + '...'"
+        [placeholder]="i18n.t('nav.search') + '…'"
         class="search-input"
+        [attr.aria-label]="i18n.t('nav.search')"
       />
       @if (searchQuery) {
-        <button type="button" class="clear-search" (click)="searchQuery = ''">×</button>
+        <button type="button" class="clear-search" (click)="searchQuery = ''" [attr.aria-label]="i18n.t('common.clear')">
+          <app-icon name="close" [size]="12"></app-icon>
+        </button>
       }
       @if (layout.globalSearchEnabled) {
         <button
@@ -55,24 +57,46 @@
         </button>
       }
     </div>
+
     <button type="button" class="new-document-btn" (click)="createNoteInActiveSpace()">
       <app-icon name="plus" [size]="16"></app-icon>
       <span>{{ i18n.t('nav.new_document') }}</span>
     </button>
   }
 
-  <!-- Navegación primaria: Todas las notas, Favoritos, Papelera -->
-  <nav class="nav-primary">
+  <!-- Navegación primaria -->
+  <nav class="nav-primary" [attr.aria-label]="i18n.t('nav.primary_navigation')">
     <button
       type="button"
-      [class.active]="layout.sidebarViewMode() === 'all' && (!notesService.activeSpace() || notesService.activeSpace() === 'all')"
-      (click)="showAllNotes(notesService.isSidebarCollapsed())"
-      [title]="i18n.t('nav.all_documents')"
+      [class.active]="layout.sidebarViewMode() === 'dashboard' || (layout.sidebarViewMode() === 'all' && !notesService.currentNote())"
+      (click)="showDashboard(notesService.isSidebarCollapsed())"
+      [title]="i18n.t('nav.dashboard')"
     >
-      <app-icon name="grid" [size]="15"></app-icon>
+      <app-icon name="home" [size]="15"></app-icon>
       @if (!notesService.isSidebarCollapsed()) {
-        <span>{{ i18n.t('nav.all_documents') }}</span>
-        <small class="count-badge">{{ totalNotesCount() }}</small>
+        <span>{{ i18n.t('nav.dashboard') }}</span>
+      }
+    </button>
+    <button
+      type="button"
+      [class.active]="layout.sidebarViewMode() === 'recent'"
+      (click)="showRecentDocuments(notesService.isSidebarCollapsed())"
+      [title]="i18n.t('nav.recent_documents')"
+    >
+      <app-icon name="history" [size]="15"></app-icon>
+      @if (!notesService.isSidebarCollapsed()) {
+        <span>{{ i18n.t('nav.recent_documents') }}</span>
+      }
+    </button>
+    <button
+      type="button"
+      [class.active]="layout.sidebarViewMode() === 'local'"
+      (click)="showLocalFiles(notesService.isSidebarCollapsed())"
+      [title]="i18n.t('nav.local_files')"
+    >
+      <app-icon name="folder-input" [size]="15"></app-icon>
+      @if (!notesService.isSidebarCollapsed()) {
+        <span>{{ i18n.t('nav.local_files') }}</span>
       }
     </button>
     <button
@@ -84,7 +108,9 @@
       <app-icon name="star" [size]="15"></app-icon>
       @if (!notesService.isSidebarCollapsed()) {
         <span>{{ i18n.t('nav.favorites') }}</span>
-        <small class="count-badge">{{ favoritesCount() }}</small>
+        @if (favoritesCount() > 0) {
+          <small class="count-badge">{{ favoritesCount() }}</small>
+        }
       }
     </button>
     <button
@@ -101,28 +127,29 @@
         }
       }
     </button>
-    <button
-      type="button"
-      [class.active]="layout.knowledgeGraphOpen()"
-      (click)="layout.knowledgeGraphOpen.set(true)"
-      [title]="i18n.t('graph.title')"
-    >
-      <app-icon name="network" [size]="15"></app-icon>
-      @if (!notesService.isSidebarCollapsed()) {
+    @if (!notesService.isSidebarCollapsed() && isAuthenticated()) {
+      <div class="nav-divider" role="separator"></div>
+      <button
+        type="button"
+        class="nav-secondary"
+        [class.active]="layout.knowledgeGraphOpen()"
+        (click)="layout.knowledgeGraphOpen.set(true)"
+        [title]="i18n.t('graph.title')"
+      >
+        <app-icon name="network" [size]="15"></app-icon>
         <span>{{ i18n.t('graph.open') }}</span>
-      }
-    </button>
-    <button
-      type="button"
-      [class.active]="layout.bibliographyOpen()"
-      (click)="layout.bibliographyOpen.set(true)"
-      [title]="i18n.t('bib.title')"
-    >
-      <app-icon name="book" [size]="15"></app-icon>
-      @if (!notesService.isSidebarCollapsed()) {
+      </button>
+      <button
+        type="button"
+        class="nav-secondary"
+        [class.active]="layout.bibliographyOpen()"
+        (click)="layout.bibliographyOpen.set(true)"
+        [title]="i18n.t('bib.title')"
+      >
+        <app-icon name="book" [size]="15"></app-icon>
         <span>{{ i18n.t('bib.open') }}</span>
-      }
-    </button>
+      </button>
+    }
   </nav>
 
   @if (notesService.isSidebarCollapsed()) {
@@ -140,10 +167,34 @@
     </div>
   }
 
-  <!-- Sección de Papelera o Espacios / Jerarquía de Directorios -->
   @if (!notesService.isSidebarCollapsed()) {
+    <!-- Tipos de documento -->
+    <section class="sidebar-section doc-types-section" [attr.aria-label]="i18n.t('sidebar.document_types')">
+      <div class="section-label">
+        <span>{{ i18n.t('sidebar.document_types') }}</span>
+      </div>
+      <div class="doc-types-list">
+        <button type="button" (click)="createTypedDocument('block', $event)">
+          <span class="type-icon block"><app-icon name="file-text" [size]="14"></app-icon></span>
+          <span>{{ i18n.t('sidebar.type_block') }}</span>
+        </button>
+        <button type="button" (click)="createTypedDocument('canvas', $event)">
+          <span class="type-icon canvas"><app-icon name="canvas" [size]="14"></app-icon></span>
+          <span>{{ i18n.t('sidebar.type_canvas') }}</span>
+        </button>
+        <button type="button" (click)="createTypedDocument('sheet', $event)">
+          <span class="type-icon sheet"><app-icon name="sheet" [size]="14"></app-icon></span>
+          <span>{{ i18n.t('sidebar.type_sheet') }}</span>
+        </button>
+        <button type="button" (click)="createTypedDocument('pdf', $event)">
+          <span class="type-icon pdf"><app-icon name="file-text" [size]="14"></app-icon></span>
+          <span>{{ i18n.t('sidebar.type_pdf') }}</span>
+        </button>
+      </div>
+    </section>
+
     @if (layout.sidebarViewMode() === 'trash') {
-      <section class="sidebar-section" aria-labelledby="trash-heading">
+      <section class="sidebar-section trash-section" aria-labelledby="trash-heading">
         <div class="section-label">
           <span id="trash-heading">{{ i18n.t('nav.trash') }}</span>
           @if (notesService.trashList().length > 0) {
@@ -189,79 +240,90 @@
           }
         </div>
       </section>
-    } @else {
-    <section class="sidebar-section" aria-labelledby="spaces-heading">
-      <!-- Filtros compactos por estado y etiqueta -->
-      <div class="sidebar-filters">
-        <select
-          class="sidebar-filter-select"
-          [ngModel]="statusFilter()"
-          (ngModelChange)="statusFilter.set($event)"
-          [attr.aria-label]="i18n.t('status.all')"
-        >
-          <option value="all">{{ i18n.t('status.all') }}</option>
-          <option value="draft">{{ i18n.t('status.draft') }}</option>
-          <option value="review">{{ i18n.t('status.review') }}</option>
-          <option value="final">{{ i18n.t('status.final') }}</option>
-        </select>
-        @if (availableTags().length > 0) {
+    } @else if (isAuthenticated()) {
+      <section class="sidebar-section spaces-section" aria-labelledby="spaces-heading">
+        <div class="sidebar-filters">
           <select
             class="sidebar-filter-select"
-            [ngModel]="tagFilter()"
-            (ngModelChange)="tagFilter.set($event)"
+            [ngModel]="statusFilter()"
+            (ngModelChange)="statusFilter.set($event)"
+            [attr.aria-label]="i18n.t('status.all')"
           >
-            <option value="">#{{ i18n.currentLang() === 'es' ? 'Etiquetas' : 'Tags' }}</option>
-            @for (tag of availableTags(); track tag) {
-              <option [value]="tag">#{{ tag }}</option>
-            }
+            <option value="all">{{ i18n.t('status.all') }}</option>
+            <option value="draft">{{ i18n.t('status.draft') }}</option>
+            <option value="review">{{ i18n.t('status.review') }}</option>
+            <option value="final">{{ i18n.t('status.final') }}</option>
           </select>
-        }
-      </div>
-
-      <div class="section-label">
-        <span id="spaces-heading">{{ i18n.t('nav.spaces') }}</span>
-        <button
-          type="button"
-          (click)="createDirectory()"
-          [title]="i18n.t('nav.create_space')"
-          [attr.aria-label]="i18n.t('nav.create_space')"
-        >
-          <app-icon name="plus" [size]="13"></app-icon>
-        </button>
-      </div>
-
-      <!-- Zona de soltar a la raíz cuando se arrastra un directorio -->
-      @if (draggedItem()?.type === 'space') {
-        <div
-          class="root-drop-indicator"
-          [class.active]="isDragOverRoot()"
-          (dragover)="onDragOverRoot($event)"
-          (dragleave)="onDragLeaveRoot($event)"
-          (drop)="onDropOnRoot($event)"
-        >
-          <app-icon name="folder-input" [size]="13"></app-icon>
-          <span>{{ i18n.currentLang() === 'es' ? 'Mover a nivel raíz' : 'Move to root level' }}</span>
+          @if (availableTags().length > 0) {
+            <select
+              class="sidebar-filter-select"
+              [ngModel]="tagFilter()"
+              (ngModelChange)="tagFilter.set($event)"
+            >
+              <option value="">#{{ i18n.currentLang() === 'es' ? 'Etiquetas' : 'Tags' }}</option>
+              @for (tag of availableTags(); track tag) {
+                <option [value]="tag">#{{ tag }}</option>
+              }
+            </select>
+          }
         </div>
-      }
 
-      <!-- Árbol jerárquico de directorios y notas -->
-      <div class="spaces-list">
-        @for (space of rootSpaces(); track space._id) {
-          <ng-container *ngTemplateOutlet="spaceNode; context: { $implicit: space }"></ng-container>
-        } @empty {
-          <div class="empty-space-hint">
-            <small>{{ i18n.currentLang() === 'es' ? 'No hay directorios creados' : 'No spaces created' }}</small>
+        <div class="section-label">
+          <span id="spaces-heading">{{ i18n.t('nav.spaces') }}</span>
+          <button
+            type="button"
+            (click)="createDirectory()"
+            [title]="i18n.t('nav.create_space')"
+            [attr.aria-label]="i18n.t('nav.create_space')"
+          >
+            <app-icon name="plus" [size]="13"></app-icon>
+          </button>
+        </div>
+
+        @if (draggedItem()?.type === 'space') {
+          <div
+            class="root-drop-indicator"
+            [class.active]="isDragOverRoot()"
+            (dragover)="onDragOverRoot($event)"
+            (dragleave)="onDragLeaveRoot($event)"
+            (drop)="onDropOnRoot($event)"
+          >
+            <app-icon name="folder-input" [size]="13"></app-icon>
+            <span>{{ i18n.currentLang() === 'es' ? 'Mover a nivel raíz' : 'Move to root level' }}</span>
           </div>
         }
-      </div>
-    </section>
+
+        <div class="spaces-list">
+          @for (space of rootSpaces(); track space._id) {
+            <ng-container *ngTemplateOutlet="spaceNode; context: { $implicit: space }"></ng-container>
+          } @empty {
+            <div class="empty-space-hint">
+              <small>{{ i18n.currentLang() === 'es' ? 'No hay directorios creados' : 'No spaces created' }}</small>
+            </div>
+          }
+        </div>
+      </section>
+    } @else {
+      <div class="sidebar-spacer"></div>
+    }
+
+    @if (!isAuthenticated()) {
+      <section class="cloud-sync-card" [attr.aria-label]="i18n.t('sidebar.cloud_sync')">
+        <div class="sync-heading">
+          <span class="sync-badge"><app-icon name="cloud" [size]="14"></app-icon></span>
+          <span class="sync-label">{{ i18n.t('sidebar.cloud_sync') }}</span>
+        </div>
+        <p>{{ i18n.t('sidebar.cloud_sync_desc') }}</p>
+        <button type="button" class="sync-btn" (click)="goToLogin()">
+          {{ i18n.t('sidebar.sign_in_sync') }}
+        </button>
+      </section>
     }
   }
 
   <!-- Plantilla recursiva para renderizar cada carpeta y sus subdirectorios/notas -->
   <ng-template #spaceNode let-space>
     <div class="space-node" [style.--tree-level]="space.level || 0">
-      <!-- Fila de la carpeta / espacio con Drag & Drop -->
       <div
         class="space-row-container"
         [class.selected-space]="notesService.activeSpace() === (space.path || space.name)"
@@ -289,7 +351,6 @@
           (click)="selectSpace(space, $event)"
           [title]="space.path || space.name"
         >
-          <!-- Icono de carpeta vectorial (sin emojis) -->
           <span class="folder-icon" [ngClass]="space.color || 'indigo'">
             <app-icon name="folder" [size]="14"></app-icon>
           </span>
@@ -315,10 +376,8 @@
         ></app-sidebar-item-actions>
       </div>
 
-      <!-- Contenido dentro de la carpeta cuando está expandida -->
       @if (isSpaceExpanded(space._id)) {
         <div class="space-children">
-          <!-- 1. Notas directas dentro de este directorio (Arrastrables) -->
           @for (note of getNotesForSpace(space); track note._id) {
             <div
               class="note-row-container"
@@ -352,7 +411,6 @@
             </div>
           }
 
-          <!-- 2. Subdirectorios hijos (recursivos) -->
           @if (space.children && space.children.length > 0) {
             @for (subSpace of space.children; track subSpace._id) {
               <ng-container *ngTemplateOutlet="spaceNode; context: { $implicit: subSpace }"></ng-container>
@@ -403,7 +461,6 @@
           </p>
 
           <div class="destination-list">
-            <!-- Si se mueve un directorio, opción de colocarlo en el nivel raíz -->
             @if (movingTarget()?.type === 'space') {
               <button
                 type="button"
@@ -416,7 +473,6 @@
               </button>
             }
 
-            <!-- Lista de espacios disponibles -->
             @for (dest of availableDestinations(); track dest._id) {
               <button
                 type="button"
@@ -445,45 +501,99 @@
     </div>
   }
 
-  <!-- Pie de la barra lateral con perfil real del usuario -->
+  <!-- Pie de la barra lateral -->
   <div class="sidebar-bottom">
-    <div class="user-card" (click)="$event.stopPropagation()">
-      <div class="avatar">
-        {{ userInitials() }}
-      </div>
-      @if (!notesService.isSidebarCollapsed()) {
-        <div class="user-details">
-          <strong>{{ authService.currentUser()?.name || 'User' }}</strong>
-          <span>{{ authService.currentUser()?.email || '' }}</span>
+    @if (!isAuthenticated()) {
+      <div class="guest-card">
+        <div class="avatar guest-avatar" aria-hidden="true">
+          <app-icon name="file" [size]="13"></app-icon>
         </div>
-        <button
-          type="button"
-          (click)="toggleUserMenu($event)"
-          [title]="i18n.currentLang() === 'es' ? 'Opciones de cuenta' : 'Account options'"
-          class="user-more-btn"
-          [class.active]="showUserMenu()"
-        >
-          <app-icon name="more" [size]="14"></app-icon>
-        </button>
-      }
-
-      <!-- Menú flotante de usuario -->
-      @if (showUserMenu()) {
-        <div class="user-menu-popover" (click)="$event.stopPropagation()">
-          <div class="user-menu-header">
-            <span class="user-menu-name">{{ authService.currentUser()?.name || 'User' }}</span>
-            <span class="user-menu-email">{{ authService.currentUser()?.email || '' }}</span>
+        @if (!notesService.isSidebarCollapsed()) {
+          <div class="user-details">
+            <strong>{{ i18n.t('sidebar.guest') }}</strong>
+            <span class="guest-status"><i class="status-dot"></i>{{ i18n.t('sidebar.local_user') }}</span>
           </div>
-          <div class="user-menu-divider"></div>
-          <button type="button" class="user-menu-item logout-item" [disabled]="loggingOut()" (click)="logout()">
-            <app-icon name="close" [size]="13"></app-icon>
-            <span>{{ i18n.t('nav.logout') }}</span>
+          <button
+            type="button"
+            class="icon-action"
+            (click)="toggleSettingsMenu($event)"
+            [class.active]="showSettingsMenu()"
+            [title]="i18n.t('sidebar.settings')"
+            [attr.aria-label]="i18n.t('sidebar.settings')"
+          >
+            <app-icon name="sliders" [size]="14"></app-icon>
           </button>
-          @if (logoutFailed()) {
-            <p role="alert">{{ i18n.currentLang() === 'es' ? 'No se pudo cerrar la sesión. Inténtalo de nuevo.' : 'Sign-out failed. Please try again.' }}</p>
-          }
+          <button
+            type="button"
+            class="icon-action"
+            (click)="goToLogin()"
+            [title]="i18n.t('auth.login_button')"
+            [attr.aria-label]="i18n.t('auth.login_button')"
+          >
+            <app-icon name="log-in" [size]="14"></app-icon>
+          </button>
+        }
+
+        @if (showSettingsMenu() && !notesService.isSidebarCollapsed()) {
+          <div class="user-menu-popover settings-popover" (click)="$event.stopPropagation()">
+            <div class="user-menu-header">
+              <span class="user-menu-name">{{ i18n.t('sidebar.settings') }}</span>
+            </div>
+            <div class="user-menu-divider"></div>
+            <button type="button" class="user-menu-item" (click)="toggleTheme()">
+              <app-icon [name]="theme.isDark() ? 'sun' : 'moon'" [size]="13"></app-icon>
+              <span>{{ theme.isDark() ? i18n.t('sidebar.theme_light') : i18n.t('sidebar.theme_dark') }}</span>
+            </button>
+            <button type="button" class="user-menu-item" (click)="toggleLanguage()">
+              <app-icon name="type" [size]="13"></app-icon>
+              <span>{{ i18n.currentLang() === 'es' ? 'English' : 'Español' }}</span>
+            </button>
+          </div>
+        }
+      </div>
+    } @else {
+      <div class="user-card" (click)="$event.stopPropagation()">
+        <div class="avatar">
+          {{ userInitials() }}
         </div>
-      }
-    </div>
+        @if (!notesService.isSidebarCollapsed()) {
+          <div class="user-details">
+            <strong>{{ authService.currentUser()?.name || 'User' }}</strong>
+            <span>{{ authService.currentUser()?.email || '' }}</span>
+          </div>
+          <button
+            type="button"
+            (click)="toggleUserMenu($event)"
+            [title]="i18n.currentLang() === 'es' ? 'Opciones de cuenta' : 'Account options'"
+            class="user-more-btn"
+            [class.active]="showUserMenu()"
+            [attr.aria-label]="i18n.currentLang() === 'es' ? 'Opciones de cuenta' : 'Account options'"
+          >
+            <app-icon name="more" [size]="14"></app-icon>
+          </button>
+        }
+
+        @if (showUserMenu()) {
+          <div class="user-menu-popover" (click)="$event.stopPropagation()">
+            <div class="user-menu-header">
+              <span class="user-menu-name">{{ authService.currentUser()?.name || 'User' }}</span>
+              <span class="user-menu-email">{{ authService.currentUser()?.email || '' }}</span>
+            </div>
+            <div class="user-menu-divider"></div>
+            <button type="button" class="user-menu-item" (click)="toggleTheme()">
+              <app-icon [name]="theme.isDark() ? 'sun' : 'moon'" [size]="13"></app-icon>
+              <span>{{ theme.isDark() ? i18n.t('sidebar.theme_light') : i18n.t('sidebar.theme_dark') }}</span>
+            </button>
+            <button type="button" class="user-menu-item logout-item" [disabled]="loggingOut()" (click)="logout()">
+              <app-icon name="close" [size]="13"></app-icon>
+              <span>{{ i18n.t('nav.logout') }}</span>
+            </button>
+            @if (logoutFailed()) {
+              <p role="alert">{{ i18n.currentLang() === 'es' ? 'No se pudo cerrar la sesión. Inténtalo de nuevo.' : 'Sign-out failed. Please try again.' }}</p>
+            }
+          </div>
+        }
+      </div>
+    }
   </div>
 </aside>

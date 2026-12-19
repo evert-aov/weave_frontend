@@ -1,5 +1,6 @@
 import { snapshotDocxPages } from '../services/docx-live-snapshot';
 import { sanitizePagesForExport } from '../utils/document-review';
+import { LocalDocxSessionController } from './local-docx-session.controller';
 
 
 import type { PureDocEditorComponent } from '../pure-doc-editor.component';
@@ -29,7 +30,11 @@ type WordFilesControllerHost = Pick<PureDocEditorComponent,
   | 'pdfExportMessage'
   | 'pdfExporting'
   | 'statusMessage'
-  | 'viewMode'>;
+  | 'viewMode'
+  | 'localDocxMode'
+  | 'localDocxFile'
+  | 'hasUnsavedLocalChanges'
+  | 'localFiles'>;
 type WordFilesControllerHooks = Pick<WordEditorHooks,
   | 'cdr'
   | 'getLivePagesSnapshot'
@@ -46,6 +51,7 @@ export class WordFilesController {
   private static readonly EXPORT_SUCCESS_HIDE_MS = 4000;
   private static readonly EXPORT_ERROR_HIDE_MS = 6000;
   private exportMessageTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly localSession = new LocalDocxSessionController();
 
   constructor(private readonly editor: WordFilesControllerHost, private readonly hooks: WordFilesControllerHooks) {}
 
@@ -88,6 +94,43 @@ export class WordFilesController {
     this.showExportFeedback(message, true, WordFilesController.EXPORT_ERROR_HIDE_MS);
   }
 
+  private applyImportedFileResult(
+    file: File,
+    result: Awaited<ReturnType<WordFilesControllerHooks['wordCompat']['parseImportedFile']>>,
+  ): void {
+    this.editor.academic.close();
+    this.editor.bibliographicSources.set([]);
+    this.editor.docTitle.set(result.title);
+    this.hooks.renderDocumentPages(result.pages);
+    this.hooks.scheduleDocumentFlow();
+    this.editor.importedTocEntries.set(result.extractedTocHeadings || []);
+    this.editor.activePageIndex.set(0);
+
+    if (result.detectedLayout) {
+      this.editor.handleUpdateLayout(() => result.detectedLayout!);
+      const apa = result.detectedLayout.apa;
+      const template = apa
+        ? this.editor.styleTemplates().find(
+            t => t.academicStyle === 'apa7' && t.rules.P.fontFamily === apa.fontFamily && t.rules.P.fontSizePt === apa.fontSizePt,
+          )
+        : null;
+      if (template) this.editor.activeTemplateId.set(template.id);
+    }
+
+    if (result.docxProperties) {
+      this.editor.docxProperties.set(result.docxProperties);
+      this.editor.formats.update((prev) => ({
+        ...prev,
+        fontName: result.docxProperties!.defaultFontFamily,
+        fontSize: String(Math.round(result.docxProperties!.defaultFontSizePt)),
+      }));
+    } else {
+      this.editor.docxProperties.set(null);
+    }
+
+    this.editor.mainScrollRef?.nativeElement?.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   async handleFileImport(e: Event): Promise<void> {
     const input = e.target as HTMLInputElement;
     const file = input.files?.[0];
@@ -100,44 +143,92 @@ export class WordFilesController {
       this.hooks.redoStack = [];
 
       const result = await this.hooks.wordCompat.parseImportedFile(file);
-      this.editor.academic.close();
-      this.editor.bibliographicSources.set([]);
-      this.editor.docTitle.set(result.title);
-      this.hooks.renderDocumentPages(result.pages);
-      this.hooks.scheduleDocumentFlow();
-      this.editor.importedTocEntries.set(result.extractedTocHeadings || []);
-      this.editor.activePageIndex.set(0);
-
-      if (result.detectedLayout) {
-        this.editor.handleUpdateLayout(() => result.detectedLayout!);
-        const apa = result.detectedLayout.apa;
-        const template = apa ? this.editor.styleTemplates().find(t => t.academicStyle === 'apa7' && t.rules.P.fontFamily === apa.fontFamily && t.rules.P.fontSizePt === apa.fontSizePt) : null;
-        if (template) this.editor.activeTemplateId.set(template.id);
-      }
+      this.applyImportedFileResult(file, result);
 
       if (result.docxProperties) {
-        this.editor.docxProperties.set(result.docxProperties);
-        this.editor.formats.update((prev) => ({
-          ...prev,
-          fontName: result.docxProperties!.defaultFontFamily,
-          fontSize: String(Math.round(result.docxProperties!.defaultFontSizePt)),
-        }));
         const hc = result.docxProperties.headingCounts;
         const totalDetectedH = hc.h1 + hc.h2 + hc.h3 + hc.h4 + hc.h5 + hc.h6;
         this.hooks.showToast(
           `Importado: ${result.pages.length} páginas · ${totalDetectedH} encabezados · Tablas ajustadas al alto real de cada página`
         );
       } else {
-        this.editor.docxProperties.set(null);
         this.hooks.showToast(`Archivo "${file.name}" importado en ${result.pages.length} página(s)`);
       }
-
-      this.editor.mainScrollRef?.nativeElement?.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Error al importar el archivo';
       this.hooks.showToast(msg);
     } finally {
       input.value = '';
+    }
+  }
+
+  async openLocalDocxFile(): Promise<void> {
+    try {
+      const picked = await this.localSession.pickLocalFile();
+      if (!picked) return;
+      this.hooks.showToast(`Abriendo archivo local "${picked.file.name}"...`);
+      this.hooks.undoStack = [];
+      this.hooks.redoStack = [];
+      const result = await this.hooks.wordCompat.parseImportedFile(picked.file);
+      this.editor.localDocxFile.set(picked.localFile);
+      this.editor.localDocxMode.set(true);
+      this.editor.hasUnsavedLocalChanges.set(false);
+      this.applyImportedFileResult(picked.file, result);
+      this.hooks.showToast(`Modo local activo: "${picked.file.name}" (sin guardar en BD)`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'No se pudo abrir el archivo .docx local';
+      this.hooks.showToast(msg);
+    }
+  }
+
+  async saveLocalDocxFile(): Promise<void> {
+    const localFile = this.editor.localDocxFile();
+    if (!localFile || this.exportingWord) return;
+    this.exportingWord = true;
+    this.showExportFeedback(`Guardando "${localFile.fileName}"...`);
+    try {
+      const isCanvas = Boolean(this.editor.canvasEnabled() && this.editor.canvasEditor?.session);
+      const hideComments = Boolean(this.editor.hideCommentsOnExport?.());
+      const snapshot = snapshotDocxPages(
+        this.exportSnapshotPages(),
+        isCanvas || hideComments ? [] : this.hooks.liveBodies(),
+      );
+      const noteId = this.editor.note?._id;
+      const hasRegistryEntry = Boolean(noteId && this.editor.localFiles?.get(noteId));
+      let res: { mode: 'overwritten' | 'fallback' | 'cancelled'; lastModified: number };
+      if (localFile.filePath && typeof this.hooks.wordCompat.buildDocxBytes === 'function') {
+        const bytes = await this.hooks.wordCompat.buildDocxBytes(snapshot, this.editor.layoutConfig());
+        res = hasRegistryEntry && noteId && this.editor.localFiles
+          ? await this.editor.localFiles.writeLocalBytes(noteId, bytes)
+          : await this.localSession.writeLocalBytes(localFile, bytes);
+      } else {
+        const blob = await this.hooks.wordCompat.buildDocxBlob(snapshot, this.editor.layoutConfig());
+        res = hasRegistryEntry && noteId && this.editor.localFiles
+          ? await this.editor.localFiles.writeLocalBlob(noteId, blob)
+          : await this.localSession.writeLocalBlob(localFile, blob);
+      }
+      if (res.mode === 'cancelled') {
+        return;
+      }
+      const updatedEntry = noteId ? this.editor.localFiles?.get(noteId) : null;
+      if (updatedEntry) {
+        localFile.fileName = updatedEntry.fileName;
+        localFile.filePath = updatedEntry.filePath;
+        localFile.fileHandle = updatedEntry.fileHandle;
+      }
+      localFile.lastModified = res.lastModified;
+      localFile.dirty = false;
+      this.editor.localDocxFile.set({ ...localFile });
+      this.editor.hasUnsavedLocalChanges.set(false);
+      this.finishExportSuccess(
+        res.mode === 'overwritten'
+          ? `Guardado directamente en "${localFile.fileName}"`
+          : `Descargada copia "${localFile.fileName}"`,
+      );
+    } catch (error) {
+      this.finishExportError(error, 'No se pudo guardar el archivo .docx local.');
+    } finally {
+      this.exportingWord = false;
     }
   }
 

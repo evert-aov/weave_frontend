@@ -7,6 +7,7 @@ import {
   getElementsBounds,
 } from './canvas-model';
 import { BranchDirection, isConnectableShape } from './canvas-graph';
+import { drawCanvasShape } from './canvas-shapes';
 import { environment } from '../../../../environments/environment';
 
 export type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
@@ -91,6 +92,7 @@ export interface RenderViewport {
   width: number;
   height: number;
   dark: boolean;
+  backgroundColor?: string;
   paperMode: CanvasPaperMode;
   layoutMode: CanvasLayoutMode;
   notebookWidth: number;
@@ -169,15 +171,19 @@ export function drawElement(
 
   if (el.type === 'rectangle') {
     const b = getElementBounds(el);
-    const r = Math.min(el.roundness ?? 8, b.width / 2, b.height / 2);
-    ctx.beginPath();
-    if (r > 0 && typeof ctx.roundRect === 'function') {
-      ctx.roundRect(b.minX, b.minY, b.width, b.height, r);
+    if (el.shapeKind) {
+      drawCanvasShape(ctx, el.shapeKind, b.minX, b.minY, b.width, b.height, hasFill);
     } else {
-      ctx.rect(b.minX, b.minY, b.width, b.height);
+      const r = Math.min(el.roundness ?? 8, b.width / 2, b.height / 2);
+      ctx.beginPath();
+      if (r > 0 && typeof ctx.roundRect === 'function') {
+        ctx.roundRect(b.minX, b.minY, b.width, b.height, r);
+      } else {
+        ctx.rect(b.minX, b.minY, b.width, b.height);
+      }
+      if (hasFill) ctx.fill();
+      ctx.stroke();
     }
-    if (hasFill) ctx.fill();
-    ctx.stroke();
     if (!hideText && el.text) {
       drawCenteredLabel(ctx, el.text, b, stroke, el.fontSize || 16, el.fontFamily);
     }
@@ -395,13 +401,15 @@ export function renderCanvasScene(
   const ctx = canvas.getContext('2d');
   if (!ctx || vp.width <= 0 || vp.height <= 0) return;
 
-  const dpr = Math.min(2.5, window.devicePixelRatio || 1);
+  const dpr = Math.min(3, Math.max(2, window.devicePixelRatio || 1));
   const targetW = Math.round(vp.width * dpr);
   const targetH = Math.round(vp.height * dpr);
   if (canvas.width !== targetW || canvas.height !== targetH) {
     canvas.width = targetW;
     canvas.height = targetH;
   }
+  canvas.style.width = `${vp.width}px`;
+  canvas.style.height = `${vp.height}px`;
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
@@ -427,7 +435,7 @@ export function renderCanvasScene(
     ctx.shadowBlur = 22;
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = 4;
-    ctx.fillStyle = vp.dark ? '#181920' : '#ffffff';
+    ctx.fillStyle = vp.dark ? '#181920' : (vp.backgroundColor || '#ffffff');
     ctx.fillRect(topLeft.x, topLeft.y, sheetW, sheetH);
     ctx.restore();
 
@@ -452,7 +460,7 @@ export function renderCanvasScene(
       ctx.restore();
     }
   } else {
-    ctx.fillStyle = vp.dark ? '#14151a' : '#ffffff';
+    ctx.fillStyle = vp.dark ? '#14151a' : (vp.backgroundColor || '#ffffff');
     ctx.fillRect(0, 0, vp.width, vp.height);
 
     if (vp.paperMode !== 'blank') {
@@ -870,6 +878,7 @@ export function exportSceneToPngDataUrl(
   dark: boolean,
   padding = 32,
   notebook?: { width: number; baseHeight: number; paperMode: CanvasPaperMode },
+  backgroundColor = '#ffffff',
 ): string | null {
   const bounds = getElementsBounds(elements);
   if (!bounds && !notebook) return null;
@@ -884,7 +893,7 @@ export function exportSceneToPngDataUrl(
     const ctx = offscreen.getContext('2d');
     if (!ctx) return null;
     ctx.scale(scale, scale);
-    ctx.fillStyle = dark ? '#181920' : '#ffffff';
+    ctx.fillStyle = dark ? '#181920' : (backgroundColor || '#ffffff');
     ctx.fillRect(0, 0, w, h);
     if (notebook.paperMode !== 'blank') {
       drawPaperPatternInRegion(
@@ -927,7 +936,7 @@ export function exportSceneToPngDataUrl(
   if (!ctx) return null;
 
   ctx.scale(scale, scale);
-  ctx.fillStyle = dark ? '#14151a' : '#ffffff';
+  ctx.fillStyle = dark ? '#14151a' : (backgroundColor || '#ffffff');
   ctx.fillRect(0, 0, w, h);
   ctx.translate(-bounds.minX + padding, -bounds.minY + padding);
   for (const el of elements) {
@@ -938,4 +947,30 @@ export function exportSceneToPngDataUrl(
   } catch {
     return null;
   }
+}
+
+/** Paints a vector CanvasScene element list scaled to fit inside (targetWidth, targetHeight). */
+export function paintCanvasSceneFit(
+  ctx: CanvasRenderingContext2D,
+  elements: readonly CanvasElement[],
+  targetWidth: number,
+  targetHeight: number,
+  dark: boolean,
+  padding = 12,
+): void {
+  const bounds = getElementsBounds(elements);
+  if (!bounds || targetWidth <= 0 || targetHeight <= 0) return;
+  const contentW = Math.max(1, bounds.width + padding * 2);
+  const contentH = Math.max(1, bounds.height + padding * 2);
+  const scale = Math.min(targetWidth / contentW, targetHeight / contentH);
+  const offsetX = (targetWidth - contentW * scale) / 2;
+  const offsetY = (targetHeight - contentH * scale) / 2;
+  ctx.save();
+  ctx.translate(offsetX, offsetY);
+  ctx.scale(scale, scale);
+  ctx.translate(-bounds.minX + padding, -bounds.minY + padding);
+  for (const el of elements) {
+    drawElement(ctx, el, dark, false);
+  }
+  ctx.restore();
 }

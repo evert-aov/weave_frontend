@@ -42,6 +42,8 @@ import {
   ModelTocBuildOptions,
   rebuildModelObjectIndexInSnaps,
   rebuildModelTocInSnaps,
+  removeModelObjectIndexInSnaps,
+  removeModelTocInSnaps,
   refreshModelBibliographyInSnaps,
   refreshModelCitationsInSnaps,
   renumberModelNotesInSnaps,
@@ -89,6 +91,7 @@ export interface CanvasProofreadingResult {
 
 export interface CanvasTableContext {
   tableId: string;
+  objectId?: string;
   rowId: string;
   cellId: string;
   rowHasTopBorder?: boolean;
@@ -154,6 +157,8 @@ export interface CanvasHistoryMeta {
   layoutConfig?: unknown;
   templates?: readonly StyleTemplate[];
   bibliographicSources?: readonly BibliographicSource[];
+  floatingArtwork?: readonly unknown[];
+  drawings?: Record<string, unknown>;
 }
 
 interface Snapshot {
@@ -939,9 +944,11 @@ export class CanvasEditSession {
       rawVAlign === 'top' || rawVAlign === 'middle' || rawVAlign === 'bottom' ? rawVAlign : undefined;
     const background = cellStyleMap['background-color'] || undefined;
     const repeatHeader = tableNode ? tableNode.attributes['data-repeat-header'] !== 'false' : undefined;
+    const tableObjectId = tableNode ? (tableNode.attributes['data-word-object-id'] || tableNode.id) : undefined;
     const table = tableId && rowId && cellId
       ? {
           tableId,
+          ...(tableObjectId ? { objectId: tableObjectId } : {}),
           rowId,
           cellId,
           rowHasTopBorder,
@@ -5469,6 +5476,22 @@ export class CanvasEditSession {
     };
   }
 
+  /** Removes the Table of Contents from the Canvas model with undo/redo support. */
+  removeToc(currentMeta?: CanvasHistoryMeta): boolean {
+    const snaps = this.engine.snapshot();
+    if (!removeModelTocInSnaps(snaps, id => this.uid(id))) return false;
+    this.commitSnapsMutation(snaps, this.section, null, currentMeta);
+    return true;
+  }
+
+  /** Removes the Table Index or Figure Index from the Canvas model with undo/redo support. */
+  removeObjectIndex(kind: 'table' | 'figure', currentMeta?: CanvasHistoryMeta): boolean {
+    const snaps = this.engine.snapshot();
+    if (!removeModelObjectIndexInSnaps(snaps, kind, id => this.uid(id))) return false;
+    this.commitSnapsMutation(snaps, this.section, null, currentMeta);
+    return true;
+  }
+
   /** Resizes an existing `<img>` block in the document model by updating its style/width/height and reflowing. */
   resizeImage(nodeId: string, width: number, height: number): boolean {
     const sections = this.engine.getSections();
@@ -5476,18 +5499,23 @@ export class CanvasEditSession {
       let updated = false;
       const updateNodes = (nodes: readonly DocumentNode[]): readonly DocumentNode[] => {
         return nodes.map(n => {
-          if (n.id === nodeId && n.kind === 'element' && n.tag === 'img') {
+          if (n.id === nodeId && n.kind === 'element' && (n.tag === 'img' || Boolean(n.attributes['data-drawing-id']))) {
             updated = true;
             const styleMap = parseStyleMap(n.attributes['style'] || '');
             styleMap['width'] = `${Math.round(width)}px`;
             styleMap['height'] = `${Math.round(height)}px`;
             styleMap['max-width'] = '100%';
-            const nextAttrs = {
+            const nextAttrs: Record<string, string> = {
               ...n.attributes,
               style: serializeStyleMap(styleMap),
-              width: String(Math.round(width)),
-              height: String(Math.round(height)),
             };
+            if (n.attributes['data-drawing-id']) {
+              nextAttrs['data-width'] = String(Math.round(width));
+              nextAttrs['data-height'] = String(Math.round(height));
+            } else {
+              nextAttrs['width'] = String(Math.round(width));
+              nextAttrs['height'] = String(Math.round(height));
+            }
             return { ...n, attributes: nextAttrs };
           }
           if (n.kind === 'element' && getSubtreeIds(n).has(nodeId)) {
@@ -5510,7 +5538,7 @@ export class CanvasEditSession {
   alignImage(nodeId:string,align:'left'|'center'|'right'):boolean {
     for(const [index,section] of this.engine.getSections().entries()) {
       const node=findNodeById(section.model.state.roots,nodeId);
-      if(node?.kind!=='element'||node.tag!=='img')continue;
+      if(node?.kind!=='element'||(node.tag!=='img'&&!node.attributes['data-drawing-id']))continue;
       const style=parseStyleMap(node.attributes['style']||'');
       Object.assign(style,{'display':'block','text-align':align,'margin-left':align==='left'?'0':'auto','margin-right':align==='right'?'0':'auto'});
       this.section=index;
@@ -5520,12 +5548,67 @@ export class CanvasEditSession {
     return false;
   }
 
+  /** Sets text wrap / layering mode (`inline`, `square`, `tight`, `behind`, `infront`) on an image or drawing. */
+  setImageWrap(nodeId: string, wrap: 'inline' | 'square' | 'tight' | 'behind' | 'infront'): boolean {
+    for (const [index, section] of this.engine.getSections().entries()) {
+      const node = findNodeById(section.model.state.roots, nodeId);
+      if (node?.kind !== 'element' || (node.tag !== 'img' && !node.attributes['data-drawing-id'])) continue;
+      const style = parseStyleMap(node.attributes['style'] || '');
+      const attrs: Record<string, string> = { 'data-word-wrap': wrap };
+      if ((wrap === 'square' || wrap === 'tight') && !style['margin-left'] && !style['margin-right']) {
+        style['text-align'] = 'left';
+        style['margin-left'] = '0';
+        style['margin-right'] = 'auto';
+        attrs['style'] = serializeStyleMap(style);
+      }
+      this.section = index;
+      this.commit({ type: 'setAttributes', nodeId, attributes: attrs }, 'wrap-image');
+      this.typingAt = 0;
+      return true;
+    }
+    return false;
+  }
+
+  /** Returns current wrap, alignment, objectId, and APA/caption title for an image node. */
+  getImageProperties(nodeId: string): {
+    objectId: string;
+    title: string;
+    wrap: 'inline' | 'square' | 'tight' | 'behind' | 'infront';
+    align: 'left' | 'center' | 'right';
+  } | null {
+    for (const section of this.engine.getSections()) {
+      const node = findNodeById(section.model.state.roots, nodeId);
+      if (node?.kind !== 'element' || (node.tag !== 'img' && !node.attributes['data-drawing-id'])) continue;
+      const objectId = node.attributes['data-word-object-id'] || node.id;
+      const obj = this.getAcademicObjects().find(o => o.id === objectId);
+      const rawWrap = node.attributes['data-word-wrap'];
+      const wrap: 'inline' | 'square' | 'tight' | 'behind' | 'infront' =
+        rawWrap === 'square' || rawWrap === 'tight' || rawWrap === 'behind' || rawWrap === 'infront'
+          ? rawWrap
+          : 'inline';
+      const style = parseStyleMap(node.attributes['style'] || '');
+      let align: 'left' | 'center' | 'right' = 'left';
+      if (style['text-align'] === 'center' || (style['margin-left'] === 'auto' && style['margin-right'] === 'auto')) {
+        align = 'center';
+      } else if (style['text-align'] === 'right' || (style['margin-left'] === 'auto' && style['margin-right'] === '0')) {
+        align = 'right';
+      }
+      return {
+        objectId,
+        title: obj?.title || node.attributes['data-apa-title'] || '',
+        wrap,
+        align,
+      };
+    }
+    return null;
+  }
+
   /** Inserts or updates a connected `<figcaption>` for the image identified by `nodeId` in Canvas. */
   insertImageCaption(nodeId: string, captionText = 'Figura: Descripción de la imagen'): boolean {
     const sections = this.engine.getSections();
     for (let sIdx = 0; sIdx < sections.length; sIdx++) {
       const target = findNodeById(sections[sIdx].model.state.roots, nodeId);
-      if (target?.kind !== 'element' || target.tag !== 'img') continue;
+      if (target?.kind !== 'element' || (target.tag !== 'img' && !target.attributes['data-drawing-id'])) continue;
 
       const textId = this.uid('cap-t');
       const captionNode: DocumentNode = {
@@ -5606,9 +5689,10 @@ export class CanvasEditSession {
   imageForClipboard(nodeId:string): {src:string;width:number;height:number;alt:string}|null {
     for(const section of this.engine.getSections()) {
       const node=findNodeById(section.model.state.roots,nodeId);
-      if(node?.kind==='element'&&node.tag==='img') {
+      if(node?.kind==='element'&&(node.tag==='img'||Boolean(node.attributes['data-drawing-id']))) {
         const command=section.displayLists.flatMap(p=>p.commands).find(c=>c.kind==='image'&&c.nodeId===nodeId);
-        return {src:node.attributes['src'],width:command?.kind==='image'?command.width:160,height:command?.kind==='image'?command.height:120,alt:node.attributes['alt']||''};
+        const src = node.attributes['data-drawing-id'] ? `weave-drawing://${node.attributes['data-drawing-id']}` : node.attributes['src'];
+        return {src,width:command?.kind==='image'?command.width:160,height:command?.kind==='image'?command.height:120,alt:node.attributes['alt']||''};
       }
     }
     return null;
@@ -5619,7 +5703,10 @@ export class CanvasEditSession {
     let targetId=afterImageId||this.selection?.focus.nodeId;
     if(targetId){const index=sections.findIndex(s=>!!findNodeById(s.model.state.roots,targetId!));if(index>=0)this.section=index;}
     const roots=sections[this.section]?.model.state.roots;if(!roots)return false;
-    const node:DocumentNode={id:this.uid('image'),kind:'element',tag:'img',attributes:{src:image.src,alt:image.alt||'',width:String(image.width),height:String(image.height),style:`width:${image.width}px;height:${image.height}px;max-width:100%`},children:[]};
+    const isDrawing = image.src.startsWith('weave-drawing://');
+    const node:DocumentNode = isDrawing
+      ? {id:this.uid('drawing'),kind:'element',tag:'div',attributes:{class:'word-canvas-drawing','data-drawing-id':image.src.slice('weave-drawing://'.length),'data-width':String(Math.round(image.width)),'data-height':String(Math.round(image.height)),style:`width:${Math.round(image.width)}px;height:${Math.round(image.height)}px;max-width:100%;display:inline-block;`},children:[]}
+      : {id:this.uid('image'),kind:'element',tag:'img',attributes:{src:image.src,alt:image.alt||'',width:String(image.width),height:String(image.height),style:`width:${image.width}px;height:${image.height}px;max-width:100%`},children:[]};
     let index=targetId?roots.findIndex(root=>root.id===targetId||root.kind==='element'&&getSubtreeIds(root).has(targetId!)):-1;
     if(index<0)index=roots.length-1;
     const next=[...roots.slice(0,index+1),node,...roots.slice(index+1)];
@@ -5630,7 +5717,7 @@ export class CanvasEditSession {
     const hasRemainingImage = (node: DocumentNode): boolean =>
       node.kind === 'element' &&
       node.id !== nodeId &&
-      (node.tag === 'img' || node.children.some(hasRemainingImage));
+      (node.tag === 'img' || Boolean(node.attributes['data-drawing-id']) || node.children.some(hasRemainingImage));
 
     const sections = this.engine.getSections();
     for (let sIdx = 0; sIdx < sections.length; sIdx++) {

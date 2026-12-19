@@ -9,7 +9,19 @@
   }
   <app-sidebar></app-sidebar>
   <main class="workspace-main">
-    <app-document-tabs></app-document-tabs>
+    @if (showTabBar()) {
+      <app-document-tabs></app-document-tabs>
+    } @else if (notesService.isSidebarCollapsed()) {
+      <button
+        type="button"
+        class="dashboard-sidebar-toggle"
+        (click)="notesService.isSidebarCollapsed.set(false)"
+        [title]="i18n.t('nav.expand_navigation')"
+        [attr.aria-label]="i18n.t('nav.expand_navigation')"
+      >
+        <app-icon name="panel" [size]="16"></app-icon>
+      </button>
+    }
     @if (navigation.error()) {
       <div role="alert" class="document-navigation-error">
         <span>{{ navigation.error() }}</span>

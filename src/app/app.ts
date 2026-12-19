@@ -19,6 +19,13 @@ export class App {
   readonly i18n = inject(I18nService);
   readonly isNavigating = signal(true);
 
+  private isTauriRuntime(): boolean {
+    return (
+      typeof window !== 'undefined' &&
+      typeof (window as { __TAURI_INTERNALS__?: { invoke?: unknown } }).__TAURI_INTERNALS__?.invoke === 'function'
+    );
+  }
+
   constructor() {
     inject(Router).events.pipe(takeUntilDestroyed()).subscribe(event => {
       if (event instanceof NavigationStart) this.isNavigating.set(true);
@@ -30,6 +37,13 @@ export class App {
 
   @HostListener('window:keydown', ['$event'])
   preventBackspaceHistoryNavigation(event: KeyboardEvent): void {
+    if (this.isTauriRuntime()) {
+      const key = event.key.toLowerCase();
+      if (event.key === 'F5' || ((event.ctrlKey || event.metaKey) && key === 'r')) {
+        event.preventDefault();
+        return;
+      }
+    }
     if (event.key === 'Backspace') {
       const target = event.target as HTMLElement | null;
       if (!target) return;
@@ -42,5 +56,15 @@ export class App {
         event.preventDefault();
       }
     }
+  }
+
+  @HostListener('window:contextmenu', ['$event'])
+  preventTauriNativeContextMenu(event: MouseEvent): void {
+    if (!this.isTauriRuntime()) return;
+    const target = event.target as HTMLElement | null;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
+      return;
+    }
+    event.preventDefault();
   }
 }

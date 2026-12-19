@@ -1,0 +1,57 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Weave",
+  "version": "0.1.0",
+  "identifier": "com.weave.editor",
+  "build": {
+    "beforeDevCommand": "npm start",
+    "devUrl": "http://localhost:4200",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist/frontend/browser"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Weave",
+        "width": 1280,
+        "height": 840,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["appimage", "deb"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/icon.png"
+    ],
+    "fileAssociations": [
+      {
+        "ext": ["docx"],
+        "name": "Microsoft Word Document",
+        "description": "Documento Word (.docx)",
+        "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "role": "Editor"
+      },
+      {
+        "ext": ["xlsx"],
+        "name": "Microsoft Excel Workbook",
+        "description": "Libro de Excel (.xlsx)",
+        "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "role": "Editor"
+      },
+      {
+        "ext": ["pdf"],
+        "name": "PDF Document",
+        "description": "Documento PDF (.pdf)",
+        "mimeType": "application/pdf",
+        "role": "Editor"
+      }
+    ]
+  }
+}

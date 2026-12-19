@@ -531,5 +531,30 @@
       </div>
       <span class="group-label">{{ t('word.table.align_margin', 'Alineación y margen') }}</span>
     </section>
+
+    <!-- 8. TABLE NAME / CAPTION -->
+    <section class="table-group name-group" [attr.aria-label]="t('word.table.name_group', 'Nombre de tabla')">
+      <div class="control-row items-center gap-1">
+        <input
+          type="text"
+          class="control-input table-name-input"
+          [(ngModel)]="draftTableTitle"
+          (keydown.enter)="applyTableTitle()"
+          maxlength="500"
+          [placeholder]="t('word.table.name_placeholder', 'Nombre / título...')"
+          [attr.aria-label]="t('word.table.name_group', 'Nombre de tabla')"
+        />
+        <button
+          type="button"
+          class="table-name-apply-btn"
+          [disabled]="!draftTableTitle.trim()"
+          (click)="applyTableTitle()"
+          [title]="t('word.table.apply_name', 'Aplicar nombre')"
+        >
+          <svg lucideIcon="check" [size]="12"></svg>
+        </button>
+      </div>
+      <span class="group-label">{{ t('word.table.name_group', 'Nombre de tabla') }}</span>
+    </section>
   }
 </div>
