@@ -8,7 +8,7 @@
     ></button>
   }
   <app-sidebar></app-sidebar>
-  <main class="workspace-main">
+  <main class="workspace-main" [class.has-tabs]="showTabBar()">
     @if (showTabBar()) {
       <app-document-tabs></app-document-tabs>
     } @else if (notesService.isSidebarCollapsed()) {
@@ -29,20 +29,32 @@
       </div>
     }
     <div class="workspace-content">
-      <div
-        class="editor-pane"
-        [style.flex]="splitView.isOpen() ? ('0 0 ' + splitView.splitPercent() + '%') : null"
-        appDocumentReferences
-        [attr.data-document-id]="notesService.currentNote()?._id"
-      >
-        @defer (on immediate) {
-          <app-document-editor></app-document-editor>
-        } @placeholder {
-          <app-lazy-load-state></app-lazy-load-state>
-        } @error {
-          <app-lazy-load-state [failed]="true"></app-lazy-load-state>
-        }
-      </div>
+      @if (layout.sidebarViewMode() === 'admin' && authService.isAdmin()) {
+        <div class="editor-pane">
+          @defer (on immediate) {
+            <app-admin-dashboard></app-admin-dashboard>
+          } @placeholder {
+            <app-lazy-load-state></app-lazy-load-state>
+          } @error {
+            <app-lazy-load-state [failed]="true"></app-lazy-load-state>
+          }
+        </div>
+      } @else {
+        <div
+          class="editor-pane"
+          [style.flex]="splitView.isOpen() ? ('0 0 ' + splitView.splitPercent() + '%') : null"
+          appDocumentReferences
+          [attr.data-document-id]="notesService.currentNote()?._id"
+        >
+          @defer (on immediate) {
+            <app-document-editor></app-document-editor>
+          } @placeholder {
+            <app-lazy-load-state></app-lazy-load-state>
+          } @error {
+            <app-lazy-load-state [failed]="true"></app-lazy-load-state>
+          }
+        </div>
+      }
       @if (splitView.isOpen()) {
         <div class="split-divider" (mousedown)="startSplitResize($event)" role="separator" aria-orientation="vertical"></div>
         <div class="split-pane-container">
@@ -87,6 +99,15 @@
 }
 @if (references.request()) { <app-document-reference-picker /> }
 @if (dialogs.request(); as request) { <app-dialog [request]="request" /> }
+@if (actions.createModalRequest(); as createReq) {
+  @defer (on immediate) {
+    <app-new-document-modal
+      [request]="createReq"
+      (close)="actions.createModalRequest.set(null)"
+      (confirm)="actions.confirmCreateModal($event)"
+    />
+  }
+}
 @if (aiService.dbNotePickerOpen()) {
   <app-ai-db-note-modal (select)="aiService.requestAttachDbNote($event)" (close)="aiService.closeDbNotePicker()" />
 }

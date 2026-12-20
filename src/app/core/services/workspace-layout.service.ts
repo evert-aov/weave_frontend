@@ -16,7 +16,7 @@ export class WorkspaceLayoutService {
   readonly bibliographyOpen = signal<boolean>(false);
   readonly shareModalOpen = signal<boolean>(false);
   readonly commentsDrawerOpen = signal<boolean>(false);
-  readonly sidebarViewMode = signal<'dashboard' | 'recent' | 'local' | 'all' | 'favorites' | 'trash'>('all');
+  readonly sidebarViewMode = signal<'dashboard' | 'recent' | 'local' | 'all' | 'favorites' | 'trash' | 'admin'>('all');
   readonly dashboardTab = signal<'all' | 'local' | 'favorites'>('all');
 
   setNavigationWidth(width: number): void {

@@ -1,0 +1,139 @@
+<div class="admin-panel">
+  <header class="admin-header">
+    <div>
+      <span class="admin-eyebrow">{{ isEs() ? 'ADMINISTRACIÓN' : 'ADMINISTRATION' }}</span>
+      <h1 class="admin-title font-display">{{ isEs() ? 'Panel de usuarios' : 'Admin Dashboard' }}</h1>
+      <p class="admin-subtitle">
+        {{
+          isEs()
+            ? 'Gestiona las cuentas registradas, roles de acceso y sesiones activas de la plataforma.'
+            : 'Manage registered accounts, access roles, and active platform sessions.'
+        }}
+      </p>
+    </div>
+    <button type="button" class="admin-refresh-btn" [disabled]="loading()" (click)="loadDashboard()">
+      <app-icon name="refresh" [size]="14" />
+      <span>{{ isEs() ? 'Actualizar' : 'Refresh' }}</span>
+    </button>
+  </header>
+
+  @if (error()) {
+    <div class="admin-error" role="alert">{{ error() }}</div>
+  }
+
+  <section class="admin-stats" [attr.aria-label]="isEs() ? 'Resumen' : 'Summary'">
+    <div class="stat-card">
+      <span class="stat-label">{{ isEs() ? 'Total de usuarios' : 'Total users' }}</span>
+      <strong class="stat-value font-mono">{{ dashboard()?.stats?.totalUsers ?? '—' }}</strong>
+    </div>
+    <div class="stat-card">
+      <span class="stat-label">{{ isEs() ? 'Administradores' : 'Administrators' }}</span>
+      <strong class="stat-value font-mono accent">{{ dashboard()?.stats?.adminCount ?? '—' }}</strong>
+    </div>
+    <div class="stat-card">
+      <span class="stat-label">{{ isEs() ? 'Usuarios estándar' : 'Standard users' }}</span>
+      <strong class="stat-value font-mono">{{ dashboard()?.stats?.standardUsers ?? '—' }}</strong>
+    </div>
+    <div class="stat-card">
+      <span class="stat-label">{{ isEs() ? 'Sesiones activas' : 'Active sessions' }}</span>
+      <strong class="stat-value font-mono">{{ dashboard()?.stats?.activeSessions ?? '—' }}</strong>
+    </div>
+  </section>
+
+  <section class="admin-users-section">
+    <div class="users-toolbar">
+      <div class="users-search-wrap">
+        <app-icon name="search" [size]="14" class="users-search-icon" />
+        <input
+          type="text"
+          class="users-search-input"
+          [placeholder]="isEs() ? 'Buscar por nombre o correo...' : 'Search by name or email...'"
+          [ngModel]="searchQuery()"
+          (ngModelChange)="searchQuery.set($event)"
+        />
+      </div>
+
+      <div class="role-tabs" role="tablist">
+        <button type="button" [class.active]="roleFilter() === 'all'" (click)="roleFilter.set('all')">
+          {{ isEs() ? 'Todos' : 'All' }}
+        </button>
+        <button type="button" [class.active]="roleFilter() === 'admin'" (click)="roleFilter.set('admin')">
+          Admin
+        </button>
+        <button type="button" [class.active]="roleFilter() === 'user'" (click)="roleFilter.set('user')">
+          {{ isEs() ? 'Usuarios' : 'Users' }}
+        </button>
+      </div>
+    </div>
+
+    <div class="users-table-wrap">
+      <table class="users-table">
+        <thead>
+          <tr>
+            <th>{{ isEs() ? 'Usuario' : 'User' }}</th>
+            <th>{{ isEs() ? 'Correo' : 'Email' }}</th>
+            <th>{{ isEs() ? 'Rol' : 'Role' }}</th>
+            <th>{{ isEs() ? 'Registro' : 'Joined' }}</th>
+            <th class="col-actions">{{ isEs() ? 'Acción' : 'Action' }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (loading() && !dashboard()) {
+            @for (n of [1, 2, 3]; track n) {
+              <tr class="skeleton-row">
+                <td colspan="5"><span class="skeleton-bar"></span></td>
+              </tr>
+            }
+          } @else {
+            @for (user of filteredUsers(); track user.id) {
+              <tr>
+                <td>
+                  <div class="user-cell">
+                    @if (user.avatar) {
+                      <img [src]="user.avatar" [alt]="user.name" class="user-avatar" />
+                    } @else {
+                      <span class="user-avatar fallback">{{ initials(user.name) }}</span>
+                    }
+                    <div class="user-meta">
+                      <strong>{{ user.name }}</strong>
+                      @if (user.id === currentUserId()) {
+                        <span class="you-pill">{{ isEs() ? 'Tú' : 'You' }}</span>
+                      }
+                    </div>
+                  </div>
+                </td>
+                <td class="muted-cell">{{ user.email }}</td>
+                <td>
+                  <span class="role-badge" [class.admin]="user.role === 'admin'">
+                    {{ user.role === 'admin' ? 'Admin' : (isEs() ? 'Usuario' : 'User') }}
+                  </span>
+                </td>
+                <td class="muted-cell">{{ formatDate(user.createdAt) }}</td>
+                <td class="col-actions">
+                  <button
+                    type="button"
+                    class="role-action-btn"
+                    [disabled]="user.id === currentUserId() || updatingUserId() === user.id"
+                    (click)="toggleRole(user)"
+                  >
+                    @if (user.role === 'admin') {
+                      {{ isEs() ? 'Pasar a Usuario' : 'Set as User' }}
+                    } @else {
+                      {{ isEs() ? 'Hacer Admin' : 'Make Admin' }}
+                    }
+                  </button>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="5" class="empty-cell">
+                  {{ isEs() ? 'No se encontraron usuarios con ese filtro.' : 'No users found matching this filter.' }}
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>

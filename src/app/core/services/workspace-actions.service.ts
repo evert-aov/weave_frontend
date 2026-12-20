@@ -1,9 +1,13 @@
-import { Injectable, NgZone, inject } from '@angular/core';
+import { Injectable, NgZone, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { DialogRequest } from '../models/dialog.model';
 import { DocType, Note, NoteSummary } from '../models/note.model';
 import { Space } from '../models/space.model';
+import type {
+  CreateDocumentModalRequest,
+  CreateDocumentSelection,
+} from '../../shared/components/new-document-modal/new-document-modal.component';
 import { DialogService } from './dialog.service';
 import { I18nService } from './i18n.service';
 import { LocalFileRegistryService } from './local-file-registry.service';
@@ -21,17 +25,18 @@ export class WorkspaceActionsService {
   private readonly router = inject(Router);
   private readonly ngZone = inject(NgZone);
   private tauriListenerInitialized = false;
+  readonly createModalRequest = signal<CreateDocumentModalRequest | null>(null);
   private text(es: string, en: string): string { return this.i18n.currentLang() === 'es' ? es : en; }
 
   createDocument(space?: Space, onCreated?: (note: Note) => void): void {
     const path = this.resolvePath(space);
-    this.dialogs.open(this.documentTypes(path, onCreated, false));
+    this.createModalRequest.set({ spacePath: path, local: false, onCreated });
   }
 
-  /** Flujo de creación para invitados: los documentos viven en memoria sin llamar a la API. */
+  /** Flujo de creación para invitados: los documentos viven en local sin llamar a la API. */
   createLocalDocumentFlow(space?: Space, onCreated?: (note: Note) => void): void {
     const path = this.resolvePath(space);
-    this.dialogs.open(this.documentTypes(path, onCreated, true));
+    this.createModalRequest.set({ spacePath: path, local: true, onCreated });
   }
 
   /** Crea directamente un tipo de documento concreto (tarjetas del dashboard y tipos del sidebar). */
@@ -42,7 +47,44 @@ export class WorkspaceActionsService {
     onCreated?: (note: Note) => void,
   ): void {
     const path = this.resolvePath(space);
-    this.dialogs.open(this.documentName(type, path, onCreated, local));
+    this.createModalRequest.set({ spacePath: path, local, initialType: type, onCreated });
+  }
+
+  async confirmCreateModal(selection: CreateDocumentSelection): Promise<void> {
+    const req = this.createModalRequest();
+    this.createModalRequest.set(null);
+    if (!req) return;
+
+    if (selection.id === 'import_file') {
+      await this.handleOfficeFileFlow(req.spacePath, req.local, req.onCreated);
+      return;
+    }
+    if (selection.id === 'open_local') {
+      await this.handleOfficeFileFlow(req.spacePath, true, req.onCreated);
+      return;
+    }
+
+    const docType = selection.id as DocType;
+    if (req.local) {
+      const note = this.createLocalDocument(docType, selection.name, req.spacePath, selection.templateId);
+      req.onCreated?.(note);
+      return;
+    }
+
+    const created = await firstValueFrom(this.notes.createNote(selection.name, req.spacePath, docType));
+    if (docType === 'doc' && selection.templateId) {
+      const docData = {
+        v: 2 as const,
+        docTitle: selection.name,
+        activeTemplateId: selection.templateId,
+        pages: [{ id: 'page-1', html: '<p><br></p>' }],
+        viewMode: 'print' as const,
+      };
+      this.notes.updateDocData(docData, created._id);
+      req.onCreated?.({ ...created, docData });
+      return;
+    }
+    req.onCreated?.(created);
   }
 
   /** Importa un .docx / .xlsx / .pdf al espacio de trabajo o lo abre en local si no hay sesión. */
@@ -463,8 +505,18 @@ export class WorkspaceActionsService {
     };
   }
 
-  private createLocalDocument(type: DocType, name: string, path: string): Note {
-    const note = this.notes.createLocalNote({ title: name, space: path, docType: type });
+  private createLocalDocument(type: DocType, name: string, path: string, templateId?: string): Note {
+    const docData =
+      type === 'doc' && templateId
+        ? {
+            v: 2 as const,
+            docTitle: name,
+            activeTemplateId: templateId,
+            pages: [{ id: 'page-1', html: '<p><br></p>' }],
+            viewMode: 'print' as const,
+          }
+        : undefined;
+    const note = this.notes.createLocalNote({ title: name, space: path, docType: type, docData });
     const extension =
       type === 'doc'
         ? 'docx'

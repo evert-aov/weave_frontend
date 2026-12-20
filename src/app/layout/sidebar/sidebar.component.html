@@ -127,6 +127,19 @@
         }
       }
     </button>
+    @if (isAdmin()) {
+      <button
+        type="button"
+        [class.active]="layout.sidebarViewMode() === 'admin'"
+        (click)="showAdminDashboard(notesService.isSidebarCollapsed())"
+        [title]="i18n.currentLang() === 'es' ? 'Panel Admin' : 'Admin Dashboard'"
+      >
+        <app-icon name="sliders" [size]="15"></app-icon>
+        @if (!notesService.isSidebarCollapsed()) {
+          <span>{{ i18n.currentLang() === 'es' ? 'Administración' : 'Admin' }}</span>
+        }
+      </button>
+    }
     @if (!notesService.isSidebarCollapsed() && isAuthenticated()) {
       <div class="nav-divider" role="separator"></div>
       <button

@@ -1,0 +1,301 @@
+<div class="ndm-backdrop" (click)="close.emit()">
+  <div
+    class="ndm-dialog"
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-label]="isEs() ? 'Nuevo documento' : 'New Document'"
+    (click)="$event.stopPropagation()"
+  >
+    <!-- Header -->
+    <header class="ndm-header">
+      <div class="ndm-header-left">
+        <span class="ndm-brand-icon">
+          <app-icon name="plus" [size]="20" />
+        </span>
+        <div class="ndm-header-copy">
+          <h2>{{ isEs() ? 'Nuevo documento' : 'New Document' }}</h2>
+          <p>
+            {{
+              isEs()
+                ? 'Explora los tipos de documento, elige una plantilla de estilo y asigna un nombre.'
+                : 'Explore document types, pick a starter style template, and see a preview before creating.'
+            }}
+          </p>
+        </div>
+      </div>
+      <button type="button" class="ndm-close-btn" (click)="close.emit()" [attr.aria-label]="isEs() ? 'Cerrar' : 'Close'">
+        <app-icon name="close" [size]="18" />
+      </button>
+    </header>
+
+    <!-- Body: 2 Columns -->
+    <div class="ndm-body">
+      <!-- Left Sidebar -->
+      <aside class="ndm-sidebar">
+        <div class="ndm-search-wrap">
+          <app-icon name="search" [size]="14" class="ndm-search-icon" />
+          <input
+            type="text"
+            class="ndm-search-input"
+            [placeholder]="isEs() ? 'Buscar tipos de documento...' : 'Search document types...'"
+            [ngModel]="searchQuery()"
+            (ngModelChange)="searchQuery.set($event)"
+          />
+        </div>
+
+        <nav class="ndm-cat-list">
+          @for (cat of filteredCategories(); track cat.id) {
+            <div class="ndm-cat-group">
+              <button type="button" class="ndm-cat-header" (click)="toggleCategory(cat.id)">
+                <span class="ndm-cat-chevron" [class.collapsed]="collapsedCategories()[cat.id]">
+                  <app-icon name="chevron" [size]="12" />
+                </span>
+                <app-icon [name]="cat.icon" [size]="14" class="ndm-cat-icon" />
+                <span class="ndm-cat-label">{{ isEs() ? cat.labelEs : cat.labelEn }}</span>
+                <span class="ndm-cat-count">{{ cat.items.length }}</span>
+              </button>
+
+              @if (!collapsedCategories()[cat.id]) {
+                <div class="ndm-cat-items">
+                  @for (item of cat.items; track item.id) {
+                    <button
+                      type="button"
+                      class="ndm-nav-item"
+                      [class.active]="selectedId() === item.id"
+                      (click)="selectEntry(item.id)"
+                    >
+                      <app-icon [name]="item.icon" [size]="14" />
+                      <span>{{ isEs() ? item.labelEs : item.labelEn }}</span>
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </nav>
+      </aside>
+
+      <!-- Right Detail Pane -->
+      <section class="ndm-detail">
+        <div class="ndm-detail-head">
+          <span class="ndm-detail-icon">
+            <app-icon [name]="selectedEntry().icon" [size]="20" />
+          </span>
+          <div class="ndm-detail-copy">
+            <span class="ndm-eyebrow">{{ isEs() ? selectedCategory().labelEs : selectedCategory().labelEn }}</span>
+            <h3>{{ isEs() ? selectedEntry().labelEs : selectedEntry().labelEn }}</h3>
+          </div>
+        </div>
+
+        <div class="ndm-purpose">
+          <span class="ndm-purpose-label">{{ isEs() ? 'PARA QUÉ SIRVE' : 'WHAT IT IS FOR' }}</span>
+          <p>{{ isEs() ? selectedEntry().descEs : selectedEntry().descEn }}</p>
+        </div>
+
+        <!-- 2-Column Feature / Template Cards -->
+        <div class="ndm-cards-grid">
+          <!-- Left Card: Word Templates OR Main Features -->
+          <div class="ndm-card">
+            @if (selectedId() === 'doc') {
+              <div class="ndm-card-head">
+                <app-icon name="palette" [size]="16" class="ndm-card-icon" />
+                <div>
+                  <strong>{{ isEs() ? 'Plantillas de diseño' : 'Design templates' }}</strong>
+                  <span>{{ isEs() ? 'Estilos listos para aplicar al crear tu documento.' : 'Ready-made styles applied to your new document.' }}</span>
+                </div>
+              </div>
+              <div class="ndm-template-list">
+                @for (tpl of wordTemplates; track tpl.id) {
+                  <button
+                    type="button"
+                    class="ndm-tpl-btn"
+                    [class.active]="selectedTemplateId() === tpl.id"
+                    (click)="selectedTemplateId.set(tpl.id)"
+                  >
+                    <span
+                      class="ndm-tpl-swatch"
+                      [style.backgroundColor]="resolveTemplateColor(tpl.rules['H1']?.color, '#2563eb')"
+                    ></span>
+                    <span class="ndm-tpl-copy">
+                      <strong>{{ tpl.name }}</strong>
+                      <small>{{ tpl.rules['P']?.fontFamily || 'Calibri' }} · {{ tpl.rules['P']?.fontSizePt || 11 }}pt</small>
+                    </span>
+                    @if (selectedTemplateId() === tpl.id) {
+                      <app-icon name="check" [size]="14" class="ndm-tpl-check" />
+                    }
+                  </button>
+                }
+              </div>
+            } @else {
+              <div class="ndm-card-head">
+                <app-icon name="grid" [size]="16" class="ndm-card-icon" />
+                <div>
+                  <strong>{{ isEs() ? 'Elementos principales' : 'Main features' }}</strong>
+                  <span>{{ isEs() ? 'Herramientas incluidas en este tipo de archivo.' : 'Tools available for this document type.' }}</span>
+                </div>
+              </div>
+              <div class="ndm-chips">
+                @for (chip of (isEs() ? selectedEntry().chipsEs : selectedEntry().chipsEn); track chip) {
+                  <span class="ndm-chip">{{ chip }}</span>
+                }
+              </div>
+            }
+          </div>
+
+          <!-- Right Card: Live Preview -->
+          <div class="ndm-card">
+            <div class="ndm-card-head ndm-card-head-between">
+              <div class="ndm-card-head-inline">
+                <app-icon name="sparkles" [size]="16" class="ndm-preview-icon" />
+                <div>
+                  <strong>{{ isEs() ? 'Vista previa' : 'Template preview' }}</strong>
+                  <span>
+                    {{
+                      selectedWordTemplate()?.name
+                        || (isEs() ? selectedEntry().labelEs : selectedEntry().labelEn)
+                    }}
+                  </span>
+                </div>
+              </div>
+              <span class="ndm-preview-badge">PREVIEW</span>
+            </div>
+
+            <div class="ndm-preview-stage">
+              @if (selectedWordTemplate(); as tpl) {
+                <div class="ndm-word-sheet">
+                  <div
+                    class="ndm-word-h1"
+                    [style.fontFamily]="tpl.rules['H1']?.fontFamily || 'Calibri'"
+                    [style.color]="resolveTemplateColor(tpl.rules['H1']?.color, '#1e3a8a')"
+                  >
+                    {{ docName().trim() || (isEs() ? 'Título principal' : 'Document Title') }}
+                  </div>
+                  <div
+                    class="ndm-word-rule"
+                    [style.backgroundColor]="resolveTemplateColor(tpl.rules['H1']?.color, '#2563eb')"
+                  ></div>
+                  <div
+                    class="ndm-word-h2"
+                    [style.fontFamily]="tpl.rules['H2']?.fontFamily || 'Calibri'"
+                    [style.color]="resolveTemplateColor(tpl.rules['H2']?.color, '#334155')"
+                  >
+                    {{ isEs() ? '1. Introducción' : '1. Introduction' }}
+                  </div>
+                  <div class="ndm-word-lines">
+                    <span></span>
+                    <span></span>
+                    <span class="short"></span>
+                  </div>
+                  <div
+                    class="ndm-word-h2"
+                    [style.fontFamily]="tpl.rules['H2']?.fontFamily || 'Calibri'"
+                    [style.color]="resolveTemplateColor(tpl.rules['H2']?.color, '#334155')"
+                  >
+                    {{ isEs() ? '2. Desarrollo' : '2. Overview' }}
+                  </div>
+                  <div class="ndm-word-lines">
+                    <span></span>
+                    <span class="med"></span>
+                  </div>
+                </div>
+              } @else if (selectedId() === 'sheet') {
+                <div class="ndm-mock-sheet">
+                  <div class="mock-grid-row header"><span>A</span><span>B</span><span>C</span></div>
+                  <div class="mock-grid-row"><span></span><span></span><span></span></div>
+                  <div class="mock-grid-row"><span></span><span></span><span></span></div>
+                  <div class="mock-grid-row"><span></span><span></span><span></span></div>
+                </div>
+              } @else if (selectedId() === 'canvas') {
+                <svg class="ndm-mock-svg" viewBox="0 0 220 96" aria-hidden="true">
+                  <rect x="14" y="24" width="54" height="48" rx="4" />
+                  <rect x="84" y="16" width="52" height="64" rx="4" />
+                  <rect x="152" y="24" width="54" height="48" rx="4" />
+                  <line x1="68" y1="48" x2="84" y2="48" />
+                  <line x1="136" y1="48" x2="152" y2="48" />
+                  <circle cx="80" cy="48" r="2.5" />
+                  <circle cx="140" cy="48" r="2.5" />
+                </svg>
+              } @else {
+                <div class="ndm-mock-doc">
+                  <span class="bar title"></span>
+                  <span class="bar"></span>
+                  <span class="bar"></span>
+                  <span class="bar med"></span>
+                  <span class="bar short"></span>
+                </div>
+              }
+            </div>
+
+            <p class="ndm-preview-caption">
+              {{
+                selectedWordTemplate()?.description
+                  || (isEs() ? selectedEntry().previewCaptionEs : selectedEntry().previewCaptionEn)
+              }}
+            </p>
+          </div>
+        </div>
+
+        <!-- Destination Directory Banner -->
+        <div class="ndm-destination">
+          <div class="ndm-destination-row">
+            <app-icon name="folder" [size]="15" class="ndm-dest-icon" />
+            <strong>{{ isEs() ? 'Directorio destino:' : 'Destination Directory:' }}</strong>
+            <span class="ndm-dest-pill">
+              {{ request.local ? (isEs() ? 'Local (sin BD)' : 'Local (no DB)') : request.spacePath }}
+            </span>
+          </div>
+          <p>
+            {{
+              request.local
+                ? (isEs()
+                    ? 'Se creará localmente; al guardar con Ctrl+S podrás elegir dónde almacenarlo.'
+                    : 'Created locally; pressing Ctrl+S lets you choose where to save it on disk.')
+                : (isEs()
+                    ? 'El documento se guardará y organizará dentro del espacio seleccionado.'
+                    : 'The document will be stored and organized inside the selected workspace folder.')
+            }}
+          </p>
+        </div>
+      </section>
+    </div>
+
+    <!-- Footer -->
+    <footer class="ndm-footer">
+      @if (!isFileAction()) {
+        <div class="ndm-name-field">
+          <label for="ndm-name-input">{{ isEs() ? 'NOMBRE DEL DOCUMENTO' : 'DOCUMENT NAME' }}</label>
+          <input
+            #nameInput
+            id="ndm-name-input"
+            type="text"
+            [placeholder]="isEs() ? 'ej. Informe del proyecto, Apuntes APA...' : 'e.g. Project Proposal, APA Notes...'"
+            [ngModel]="docName()"
+            (ngModelChange)="docName.set($event)"
+            (keydown.enter)="submit()"
+          />
+        </div>
+      } @else {
+        <div class="ndm-name-field">
+          <span class="ndm-file-hint">
+            {{ isEs() ? 'Se abrirá el selector de archivos de tu sistema.' : 'Your system file picker will open next.' }}
+          </span>
+        </div>
+      }
+
+      <div class="ndm-footer-actions">
+        <button type="button" class="ndm-btn-cancel" (click)="close.emit()">
+          {{ isEs() ? 'Cancelar' : 'Cancel' }}
+        </button>
+        <button type="button" class="ndm-btn-submit" [disabled]="!canSubmit()" (click)="submit()">
+          @if (selectedId() === 'open_local') {
+            {{ isEs() ? 'Abrir archivo' : 'Open File' }}
+          } @else if (selectedId() === 'import_file') {
+            {{ isEs() ? 'Importar archivo' : 'Import File' }}
+          } @else {
+            {{ isEs() ? 'Crear documento' : 'Create Document' }}
+          }
+        </button>
+      </div>
+    </footer>
+  </div>
+</div>

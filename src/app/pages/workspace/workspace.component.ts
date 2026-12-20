@@ -19,6 +19,9 @@ import { DocumentNavigationService } from '../../core/services/document-navigati
 import { isDocumentId } from '../../core/utils/document-link';
 import { DialogService } from '../../core/services/dialog.service';
 import { AppDialogComponent } from '../../shared/components/app-dialog/app-dialog.component';
+import { NewDocumentModalComponent } from '../../shared/components/new-document-modal/new-document-modal.component';
+import { AdminDashboardComponent } from '../admin-dashboard/admin-dashboard.component';
+import { AuthService } from '../../core/services/auth.service';
 import { AiDbNoteModalComponent } from '../../layout/ai-db-note-modal/ai-db-note-modal.component';
 import { AiEditDiffModalComponent } from '../../shared/components/ai-edit-diff-modal/ai-edit-diff-modal.component';
 import { BibliographyModalComponent } from '../../shared/components/bibliography-modal/bibliography-modal.component';
@@ -53,6 +56,8 @@ import { IconComponent } from '../../shared/components/icon/icon.component';
     DocumentReferencesDirective,
     DocumentReferencePickerComponent,
     AppDialogComponent,
+    NewDocumentModalComponent,
+    AdminDashboardComponent,
     AiDbNoteModalComponent,
     AiEditDiffModalComponent,
     BibliographyModalComponent,
@@ -72,7 +77,8 @@ export class WorkspaceComponent implements OnDestroy {
   readonly dialogs = inject(DialogService);
   readonly splitView = inject(SplitViewService);
   readonly layout = inject(WorkspaceLayoutService);
-  private readonly actions = inject(WorkspaceActionsService);
+  readonly actions = inject(WorkspaceActionsService);
+  readonly authService = inject(AuthService);
   private readonly themeService = inject(ThemeService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);

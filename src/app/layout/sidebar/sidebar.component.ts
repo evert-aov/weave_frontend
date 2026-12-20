@@ -76,6 +76,12 @@ export class SidebarComponent implements OnInit {
     return Boolean(auth.currentUser?.());
   }
 
+  isAdmin(): boolean {
+    const auth = this.authService as AuthService & { isAdmin?: () => boolean };
+    if (typeof auth.isAdmin === 'function') return auth.isAdmin();
+    return (this.authService.currentUser?.()?.role || 'user') === 'admin';
+  }
+
   readonly favoritesCount = computed<number>(
     () => this.notesService.notesList().filter((n) => Boolean(n.isFavorite)).length,
   );
@@ -354,6 +360,13 @@ export class SidebarComponent implements OnInit {
     if (this.isAuthenticated()) {
       this.notesService.loadTrash().subscribe({ error: () => {} });
     }
+    if (expand) this.notesService.isSidebarCollapsed.set(false);
+  }
+
+  showAdminDashboard(expand = false): void {
+    if (!this.isAdmin()) return;
+    this.layout.sidebarViewMode.set('admin');
+    this.notesService.currentNote.set(null);
     if (expand) this.notesService.isSidebarCollapsed.set(false);
   }
 
