@@ -1,5 +1,5 @@
 // Keep large uploads and long-running AI requests on their existing direct connection.
-const backend = 'https://weavebackend-production-9161f381.up.railway.app';
+const backend = 'https://weave-backend-dc2s.onrender.com';
 
 export const environment = {
   production: true,
