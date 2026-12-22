@@ -222,10 +222,12 @@
           </button>
 
           @if (notesService.currentNote(); as activeDoc) {
-            <button type="button" class="settings-item" (click)="openVersionHistory()">
-              <app-icon name="history" [size]="14"></app-icon>
-              <span>{{ i18n.t('versions.title') }}</span>
-            </button>
+            @if (layout.versionHistoryEnabled) {
+              <button type="button" class="settings-item" (click)="openVersionHistory()">
+                <app-icon name="history" [size]="14"></app-icon>
+                <span>{{ i18n.t('versions.title') }}</span>
+              </button>
+            }
 
             <button type="button" class="settings-item" (click)="openBacklinksNotice()">
               <app-icon name="link" [size]="14"></app-icon>

@@ -155,6 +155,7 @@ export class ExcelCanvasGridComponent implements AfterViewInit, AfterViewChecked
   private dragAutoScrollTimer: ReturnType<typeof setInterval> | null = null;
   private clipboardAnimTimer: ReturnType<typeof setInterval> | null = null;
   private clipboardPhase = 0;
+  private backgroundImgCache: { url: string; img: HTMLImageElement; ready: boolean } | null = null;
   private lastDragClientPos: { clientX: number; clientY: number } | null = null;
   private lastRenderSignature: unknown[] | null = null;
   paintCount = 0;
@@ -501,6 +502,7 @@ export class ExcelCanvasGridComponent implements AfterViewInit, AfterViewChecked
       activeEditor?.value ?? '',
       activeEditor?.selectionStart ?? 0,
       activeEditor?.selectionEnd ?? 0,
+      this.resolveBackgroundImage(sheet.pageLayout?.backgroundUrl) ? sheet.pageLayout?.backgroundUrl ?? '' : '',
     ];
 
     if (!force && this.lastRenderSignature && this.lastFrame() && this.signaturesEqual(this.lastRenderSignature, signature)) {
@@ -552,6 +554,7 @@ export class ExcelCanvasGridComponent implements AfterViewInit, AfterViewChecked
       columnFilters: this.host.columnFilters,
       printArea: sheet.pageLayout?.printArea,
       pageLayout: sheet.pageLayout,
+      backgroundImage: this.resolveBackgroundImage(sheet.pageLayout?.backgroundUrl),
       clipboardRange,
       clipboardPhase: this.clipboardPhase,
       activeResize,
@@ -586,6 +589,28 @@ export class ExcelCanvasGridComponent implements AfterViewInit, AfterViewChecked
     }
 
     return frame;
+  }
+
+  private resolveBackgroundImage(url?: string | null): HTMLImageElement | null {
+    if (!url || typeof Image === 'undefined') return null;
+    if (this.backgroundImgCache && this.backgroundImgCache.url === url) {
+      return this.backgroundImgCache.ready ? this.backgroundImgCache.img : null;
+    }
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    const entry = { url, img, ready: false };
+    this.backgroundImgCache = entry;
+    img.onload = () => {
+      if (this.disposed || this.backgroundImgCache !== entry) return;
+      entry.ready = true;
+      this.scheduleRender();
+    };
+    img.onerror = () => {
+      if (this.disposed || this.backgroundImgCache !== entry) return;
+      this.backgroundImgCache = null;
+    };
+    img.src = url;
+    return img.complete && img.naturalWidth > 0 ? img : null;
   }
 
   private signaturesEqual(a: unknown[], b: unknown[]): boolean {

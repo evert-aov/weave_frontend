@@ -54,90 +54,19 @@
   }
 }
 
-.control-row {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  min-height: 48px;
-}
-
 .stacked-rows {
-  display: flex;
-  flex-direction: column;
   align-items: flex-start;
-  justify-content: center;
   gap: 1px;
 }
 
-.btn-vertical {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  padding: 4px 6px;
-  min-width: 48px;
-  min-height: 48px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-  transition: all 0.15s;
-
-  &:hover {
-    background: #eff6ff;
-    border-color: #bfdbfe;
-  }
-
-  .btn-label {
-    font-size: 10.5px;
-    color: #475569;
-    text-align: center;
-    line-height: 1.1;
-    white-space: nowrap;
-  }
-}
-
 .btn-compact {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 6px;
   height: 20px;
-  border: 1px solid transparent;
-  border-radius: 3px;
-  background: transparent;
-  color: #334155;
-  cursor: pointer;
-  font-size: 11px;
-  white-space: nowrap;
-
-  &:hover {
-    background: #eff6ff;
-    border-color: #bfdbfe;
-  }
-}
-
-.group-label {
-  font-size: 10px;
-  color: #64748b;
-  text-align: center;
-  margin-top: auto;
-  padding-top: 2px;
-  min-height: 16px;
 }
 
 /* Icon accents */
-.icon-blue { color: #2563eb; }
 .icon-indigo { color: #4f46e5; }
 .icon-cyan { color: #0284c7; }
 .icon-teal { color: #0d9488; }
-.icon-green { color: #16a34a; }
-.icon-purple { color: #7c3aed; }
-.icon-amber { color: #d97706; }
-.icon-slate { color: #64748b; }
 
 /* ==================== SHAPES DROPDOWN (Image 1) ==================== */
 .shapes-dropdown-menu {

@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "katex/dist/katex.min.css";
+@import "./app/shared/components/ribbon/ribbon.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 

@@ -101,12 +101,21 @@ export class ImageStoreService {
     });
   }
 
+  private isLocalNote(noteId?: string): boolean {
+    const resolved = noteId ?? this.notesService.currentNote?.()?._id;
+    return Boolean(this.notesService.isLocalNoteId?.(resolved));
+  }
+
   /**
    * Sube una imagen base64 / dataUrl al backend y devuelve la URL del servidor,
    * evitando subidas duplicadas concurrentes mediante un caché en memoria.
+   * Para documentos locales (`local-*`) nunca hace peticiones al backend.
    */
   async uploadAndPersist(dataUrl: string, noteId?: string): Promise<string> {
-    const resolvedNoteId = noteId ?? this.notesService.currentNote()?._id;
+    const resolvedNoteId = noteId ?? this.notesService.currentNote?.()?._id;
+    if (this.isLocalNote(resolvedNoteId)) {
+      return dataUrl;
+    }
     const id = this.hash(dataUrl);
     const cacheKey = resolvedNoteId ? `${resolvedNoteId}:${id}` : id;
     if (this.memCache.has(cacheKey)) {
@@ -167,6 +176,7 @@ export class ImageStoreService {
 
   async externalizeImageSrc(rawSrc: string): Promise<string> {
     if (!rawSrc) return rawSrc;
+    if (this.isLocalNote()) return rawSrc;
     if (rawSrc.startsWith('data:') || rawSrc.startsWith('blob:')) {
       try {
         const dataUrl = rawSrc.startsWith('blob:') ? await this.blobUrlToDataUrl(rawSrc) : rawSrc;
@@ -190,6 +200,9 @@ export class ImageStoreService {
       const legacyId = rawSrc.slice(SCHEME.length);
       const localDataUrl = await this.get(legacyId);
       if (localDataUrl && localDataUrl.startsWith('data:image')) {
+        if (this.isLocalNote()) {
+          return localDataUrl;
+        }
         try {
           const serverUrl = await this.uploadAndPersist(localDataUrl);
           return this.toDisplayUrl(serverUrl);
@@ -214,6 +227,7 @@ export class ImageStoreService {
    */
   async externalizeImages(html: string): Promise<string> {
     if (!html || !html.includes('<img')) return html;
+    if (this.isLocalNote()) return html;
 
     let result = html;
 
@@ -275,6 +289,10 @@ export class ImageStoreService {
 
         const localDataUrl = await this.get(legacyId);
         if (localDataUrl && localDataUrl.startsWith('data:image')) {
+          if (this.isLocalNote()) {
+            result = result.split(fullMatch).join(`${prefix}${quote}${localDataUrl}${quote}`);
+            continue;
+          }
           try {
             // Migrar al backend físico
             const serverUrl = await this.uploadAndPersist(localDataUrl);

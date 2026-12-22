@@ -22,186 +22,14 @@ import {stripCommentMarkersFromNodes} from '../../utils/document-review';
 import {DocumentCanvasEngine} from '../../engine/document-engine';
 import {WordFloatingArtworkComponent} from '../word-floating-artwork/word-floating-artwork.component';
 
-@Component({selector:'app-word-canvas-editor',standalone:true,changeDetection:ChangeDetectionStrategy.OnPush,imports:[CanvasPageSurfaceDirective,WordFloatingArtworkComponent],
- template:`<div class="canvas-document-space" [style.height.px]="totalHeight()" [style.width.px]="spaceWidth()">
- @for (slot of visiblePages(); track slot.page.id) {
-  <canvas class="word-page-sheet canvas-document-page" [class.canvas-continuous-sheet]="viewMode() === 'web' || viewMode() === 'draft' || continuous()" [class.canvas-embedded-sheet]="embedded()" [attr.data-canvas-page]="slot.page.id" [attr.data-canvas-index]="slot.index"
-   [style.top.px]="slot.top" [style.left.px]="slot.left" [wordCanvasSurface]="slot.page" [canvasZoom]="scale()"
-   (pointerdown)="pointerDown($event,slot.page)" (pointermove)="pointerMove($event,slot.page)" (pointerup)="pointerUp()"
-   (contextmenu)="onCanvasContextMenu($event,slot.page)"
-   (dragover)="onCanvasDragOver($event)" (drop)="onCanvasDrop($event,slot.index)"
-   aria-hidden="true"></canvas>
-  @if (!embedded() && pages().length > 1 && !readOnly()) {
-   <div class="canvas-page-badge"
-        [style.top.px]="slot.top + 8"
-        [style.left.px]="slot.left + (slot.page.width * scale()) - 108">
-    <span class="page-badge-text">{{ slot.badge }}</span>
-    <button type="button" class="page-badge-del" (click)="deletePage.emit(slot.index)" [title]="'Eliminar página ' + (slot.index + 1)">
-     <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>
-     </svg>
-    </button>
-   </div>
-  }
- }
- @if (selectedImage(); as img) {
-  <div class="canvas-image-selection-box"
-       [style.top.px]="pageTopFor(img.pageIndex) + img.y * scale()"
-       [style.left.px]="pageLeftFor(img.pageIndex) + img.x * scale()"
-       [style.width.px]="img.width * scale()"
-       [style.height.px]="img.height * scale()">
-   @if (!readOnly()) {
-    <div class="canvas-img-toolbar" role="toolbar" [attr.aria-label]="t('word.image.toolbar_label', 'Opciones de imagen')">
-     <button type="button" class="canvas-img-tool-btn" (pointerdown)="$event.stopPropagation()" (click)="alignSelectedImage('left')" [title]="t('word.image.align_left', 'Alinear a la izquierda')" [attr.aria-label]="t('word.image.align_left', 'Alinear a la izquierda')">
-      <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="21" y1="6" x2="3" y2="6"/><line x1="15" y1="12" x2="3" y2="12"/><line x1="17" y1="18" x2="3" y2="18"/></svg>
-     </button>
-     <button type="button" class="canvas-img-tool-btn" (pointerdown)="$event.stopPropagation()" (click)="alignSelectedImage('center')" [title]="t('word.image.align_center', 'Centrar imagen')" [attr.aria-label]="t('word.image.align_center', 'Centrar imagen')">
-      <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="21" y1="6" x2="3" y2="6"/><line x1="17" y1="12" x2="7" y2="12"/><line x1="19" y1="18" x2="5" y2="18"/></svg>
-     </button>
-     <button type="button" class="canvas-img-tool-btn" (pointerdown)="$event.stopPropagation()" (click)="alignSelectedImage('right')" [title]="t('word.image.align_right', 'Alinear a la derecha')" [attr.aria-label]="t('word.image.align_right', 'Alinear a la derecha')">
-      <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="21" y1="6" x2="3" y2="6"/><line x1="21" y1="12" x2="9" y2="12"/><line x1="21" y1="18" x2="7" y2="18"/></svg>
-     </button>
-     <span class="canvas-img-tool-sep" aria-hidden="true"></span>
-     <div class="canvas-img-wrap-anchor">
-      <button type="button" class="canvas-img-tool-btn canvas-img-wrap-trigger" [class.active]="wrapMenuOpen()" (pointerdown)="$event.stopPropagation()" (click)="toggleWrapMenu()" [title]="t('word.image.wrap_trigger', 'Ajuste y posición con el texto')" [attr.aria-label]="t('word.image.wrap_trigger', 'Ajuste y posición con el texto')">
-       <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <line x1="3" y1="5" x2="21" y2="5"/><rect x="3" y="9" width="8" height="7" rx="1"/><line x1="14" y1="12" x2="21" y2="12"/><line x1="14" y1="16" x2="21" y2="16"/><line x1="3" y1="20" x2="21" y2="20"/>
-       </svg>
-       <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
-      </button>
-      @if (wrapMenuOpen()) {
-       <div class="canvas-img-wrap-menu" role="menu" [attr.aria-label]="t('word.image.wrap_menu', 'Opciones de ajuste de texto')" (pointerdown)="$event.stopPropagation()">
-        <button type="button" class="canvas-img-wrap-item" (click)="setSelectedImageWrap('inline')">
-         <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="5" x2="21" y2="5"/><rect x="3" y="9" width="7" height="7" rx="1"/><line x1="13" y1="16" x2="21" y2="16"/><line x1="3" y1="20" x2="21" y2="20"/></svg>
-         <span>{{ t('word.image.wrap_inline', 'Alineado con el texto') }}</span>
-        </button>
-        <button type="button" class="canvas-img-wrap-item" (click)="setSelectedImageWrap('square')">
-         <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="5" x2="21" y2="5"/><rect x="3" y="9" width="8" height="7" rx="1"/><line x1="14" y1="10" x2="21" y2="10"/><line x1="14" y1="13" x2="21" y2="13"/><line x1="14" y1="16" x2="21" y2="16"/><line x1="3" y1="20" x2="21" y2="20"/></svg>
-         <span>{{ t('word.image.wrap_square', 'Ajustar') }}</span>
-        </button>
-        <button type="button" class="canvas-img-wrap-item" (click)="setSelectedImageWrap('tight')">
-         <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="5" x2="21" y2="5"/><polygon points="7,9 11,13 7,17 3,13"/><line x1="13" y1="10" x2="21" y2="10"/><line x1="14" y1="13" x2="21" y2="13"/><line x1="13" y1="16" x2="21" y2="16"/><line x1="3" y1="20" x2="21" y2="20"/></svg>
-         <span>{{ t('word.image.wrap_tight', 'Intercalar') }}</span>
-        </button>
-        <button type="button" class="canvas-img-wrap-item" (click)="setSelectedImageWrap('behind')">
-         <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="7" width="12" height="10" rx="1" stroke-dasharray="2 2"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="3" y1="14" x2="21" y2="14"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
-         <span>{{ t('word.image.wrap_behind', 'Detrás del texto') }}</span>
-        </button>
-        <button type="button" class="canvas-img-wrap-item" (click)="setSelectedImageWrap('infront')">
-         <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="6" y2="6"/><line x1="18" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="6" y2="18"/><line x1="18" y1="18" x2="21" y2="18"/><rect x="7" y="6" width="10" height="12" rx="1" fill="rgba(37,99,235,0.14)"/></svg>
-         <span>{{ t('word.image.wrap_infront', 'Delante del texto') }}</span>
-        </button>
-       </div>
-      }
-     </div>
-     <span class="canvas-img-tool-sep" aria-hidden="true"></span>
-     @if (img.assetId.startsWith('weave-drawing://')) {
-      <button type="button" class="canvas-img-tool-btn canvas-img-tool-accent" (pointerdown)="$event.stopPropagation()" (click)="editSelectedDrawing()" [title]="t('word.image.edit_drawing_title', 'Editar dibujo en lienzo')">{{ t('word.image.edit_drawing', 'Editar') }}</button>
-     }
-     <button type="button" class="canvas-img-tool-btn canvas-img-tool-accent" (pointerdown)="$event.stopPropagation()" (click)="addCaptionToSelectedImage()" [title]="t('word.image.add_caption_title', 'Agregar pie de figura')">{{ t('word.image.add_caption', '+ Pie') }}</button>
-    </div>
-    <button type="button" class="canvas-img-del-btn" (click)="deleteSelectedImage()" [title]="t('word.image.delete', 'Eliminar imagen')">
-     <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-      <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-     </svg>
-    </button>
-    <div class="canvas-img-handle handle-nw" (pointerdown)="startImageResize($event, img, 'nw')" [title]="t('word.image.resize_corner', 'Cambiar tamaño')"></div>
-    <div class="canvas-img-handle handle-n" (pointerdown)="startImageResize($event, img, 'n')" [title]="t('word.image.resize_height', 'Cambiar alto')"></div>
-    <div class="canvas-img-handle handle-ne" (pointerdown)="startImageResize($event, img, 'ne')" [title]="t('word.image.resize_corner', 'Cambiar tamaño')"></div>
-    <div class="canvas-img-handle handle-e" (pointerdown)="startImageResize($event, img, 'e')" [title]="t('word.image.resize_width', 'Cambiar ancho')"></div>
-    <div class="canvas-img-resize-handle canvas-img-handle handle-se" (pointerdown)="startImageResize($event, img, 'se')" [title]="t('word.image.resize_drag', 'Arrastrar para cambiar tamaño')"></div>
-    <div class="canvas-img-handle handle-s" (pointerdown)="startImageResize($event, img, 's')" [title]="t('word.image.resize_height', 'Cambiar alto')"></div>
-    <div class="canvas-img-handle handle-sw" (pointerdown)="startImageResize($event, img, 'sw')" [title]="t('word.image.resize_corner', 'Cambiar tamaño')"></div>
-    <div class="canvas-img-handle handle-w" (pointerdown)="startImageResize($event, img, 'w')" [title]="t('word.image.resize_width', 'Cambiar ancho')"></div>
-   }
-  </div>
- }
- @for (art of visibleArtwork(); track art.id) {
-  <app-word-floating-artwork
-    [artwork]="art"
-    [selected]="selectedArtworkId() === art.id"
-    [zoom]="scale()"
-    [readOnly]="readOnly()"
-    [darkMode]="darkSheet()"
-    [style.top.px]="pageTopFor(art.pageIndex) + art.y * scale()"
-    [style.left.px]="pageLeftFor(art.pageIndex) + art.x * scale()"
-    [style.width.px]="art.width * scale()"
-    [style.height.px]="art.height * scale()"
-    (select)="onSelectArtwork(art)"
-    (beginChange)="beginArtworkChange.emit()"
-    (geometryChange)="updateArtwork.emit({ id: art.id, geometry: $event })"
-    (endChange)="endArtworkChange.emit()"
-    (remove)="removeArtwork.emit(art.id)"
-    (edit)="editArtwork.emit(art)"
-  />
- }
- @if (tableResizeGuide(); as guide) {
-  <div class="canvas-table-resize-guide"
-       [class.canvas-table-resize-guide-col]="guide.type === 'col'"
-       [class.canvas-table-resize-guide-row]="guide.type === 'row'"
-       [style.top.px]="guide.top"
-       [style.left.px]="guide.left"
-       [style.width.px]="guide.width"
-       [style.height.px]="guide.height"></div>
- }
- @if (editingRegion(); as region) {
-  <div #regionContainer class="canvas-region-editor canvas-region-toolbar-only"
-       [style.top.px]="regionToolbarTopPx(region)"
-       [style.left.px]="pageLeftFor(region.pageIndex) + effectiveGeometry().left * scale()">
-   <div class="canvas-region-bar">
-    <span class="canvas-region-label">{{ region.zone === 'header' ? 'Encabezado' : 'Pie de página' }}</span>
-    <div class="canvas-region-tools" role="toolbar" aria-label="Formato de encabezado y pie">
-     <button type="button" class="canvas-region-btn" [class.canvas-region-btn-active]="region.activeStyle.bold" title="Negrita" (mousedown)="$event.preventDefault()" (click)="formatRegion('bold')"><strong>B</strong></button>
-     <button type="button" class="canvas-region-btn" [class.canvas-region-btn-active]="region.activeStyle.italic" title="Cursiva" (mousedown)="$event.preventDefault()" (click)="formatRegion('italic')"><em>I</em></button>
-     <button type="button" class="canvas-region-btn" [class.canvas-region-btn-active]="region.activeStyle.underline" title="Subrayado" (mousedown)="$event.preventDefault()" (click)="formatRegion('underline')"><u>U</u></button>
-     <span class="canvas-region-sep" aria-hidden="true"></span>
-     <button type="button" class="canvas-region-btn" title="Alinear a la izquierda" (mousedown)="$event.preventDefault()" (click)="formatRegion('justifyLeft')">Izq</button>
-     <button type="button" class="canvas-region-btn" title="Centrar" (mousedown)="$event.preventDefault()" (click)="formatRegion('justifyCenter')">Cen</button>
-     <button type="button" class="canvas-region-btn" title="Alinear a la derecha" (mousedown)="$event.preventDefault()" (click)="formatRegion('justifyRight')">Der</button>
-     <span class="canvas-region-sep" aria-hidden="true"></span>
-     <button type="button" class="canvas-region-btn" title="Insertar número de página actual" (mousedown)="$event.preventDefault()" (click)="insertRegionField('page')"># Pág</button>
-     <button type="button" class="canvas-region-btn" title="Insertar total de páginas" (mousedown)="$event.preventDefault()" (click)="insertRegionField('totalPages')">Total</button>
-     <button type="button" class="canvas-region-btn" [class.canvas-region-btn-active]="isRegionFirstPageDifferent(region.pageIndex)" title="Primera página diferente en esta sección" (mousedown)="$event.preventDefault()" (click)="toggleRegionDifferentFirstPage(region.pageIndex)">1ª dif.</button>
-     <input type="color" class="canvas-region-color" title="Color de texto" aria-label="Color de texto"
-            [value]="region.activeStyle.color" (mousedown)="$event.stopPropagation()" (input)="applyRegionColor($any($event.target).value)" />
-     <button type="button" class="canvas-region-btn canvas-region-done" title="Aplicar" (mousedown)="$event.preventDefault()" (click)="commitRegionEdit()">OK</button>
-     <button type="button" class="canvas-region-btn" title="Cancelar" (mousedown)="$event.preventDefault()" (click)="cancelRegionEdit()">Esc</button>
-    </div>
-   </div>
-  </div>
- }
- <div class="canvas-a11y-tree" role="document" [attr.aria-label]="inputLabel()" [attr.aria-readonly]="readOnly()">
-  @for (blk of accessibleBlocks(); track blk.id) {
-   @if (blk.level) {
-    <div role="heading" [attr.aria-level]="blk.level" [id]="'canvas-a11y-' + blk.id">{{ blk.text }}</div>
-   } @else if (blk.checked !== undefined) {
-    <div role="checkbox" [attr.aria-checked]="blk.checked" [id]="'canvas-a11y-' + blk.id">{{ blk.text }}</div>
-   } @else if (blk.tag === 'li') {
-    <div role="listitem" [id]="'canvas-a11y-' + blk.id">{{ blk.text }}</div>
-   } @else if (blk.tag === 'table') {
-    <div role="table" [attr.aria-label]="blk.text" [id]="'canvas-a11y-' + blk.id">
-     @for (row of blk.rows || []; track $index) {
-      <div role="row">
-       @for (cell of row.cells; track cell.id) {
-        <div [attr.role]="cell.isHeader ? 'columnheader' : 'cell'" [id]="'canvas-a11y-' + cell.id">{{ cell.text }}</div>
-       }
-      </div>
-     }
-    </div>
-   } @else {
-    <p [id]="'canvas-a11y-' + blk.id">{{ blk.text }}</p>
-   }
-  }
- </div>
- <div class="canvas-a11y-tree" aria-live="polite" aria-atomic="true">{{ a11yAnnouncement() }}</div>
- <textarea #proxy class="canvas-input-proxy" [attr.aria-label]="inputLabel()" [attr.aria-multiline]="true" [attr.aria-readonly]="readOnly()" [attr.aria-activedescendant]="activeA11yBlockId()" [attr.lang]="writing.language() || language()" [attr.autocorrect]="writing.enabled() ? 'on' : 'off'" spellcheck="false"
-  [readOnly]="readOnly()" [style.top.px]="proxyTop()" [style.left.px]="proxyLeft()"
-  (focus)="onProxyFocus()"
-  (beforeinput)="beforeInput($event)" (input)="proxyInput()" (keydown)="keyDown($event)"
-  (compositionstart)="composing=true" (compositionend)="compositionEnd($event)"
-  (copy)="copy($event,false)" (cut)="copy($event,true)" (paste)="paste($event)"></textarea>
- </div>`,
- styles:[`:host{display:block;flex-shrink:0;position:relative}.canvas-document-space{position:relative}.canvas-document-page{position:absolute;left:0;background:white;box-shadow:0 3px 10px #0002;touch-action:pan-y;cursor:text}.canvas-continuous-sheet{box-shadow:none;border-bottom:1px dashed #cbd5e1}.canvas-embedded-sheet{background:transparent;box-shadow:none;border-bottom:none}.canvas-a11y-tree{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.canvas-input-proxy{position:absolute;width:2px;height:20px;opacity:.01;border:0;padding:0;resize:none;overflow:hidden;z-index:2}.canvas-page-badge{position:absolute;z-index:3;display:inline-flex;align-items:center;gap:4px;padding:2px 6px;background:rgba(255,255,255,0.9);backdrop-filter:blur(4px);border:1px solid #cbd5e1;border-radius:4px;box-shadow:0 1px 3px rgba(0,0,0,0.08);opacity:0;transition:opacity .15s ease}.canvas-document-space:hover .canvas-page-badge,.canvas-page-badge:hover{opacity:1}.page-badge-text{font-size:10px;font-family:monospace;color:#64748b;user-select:none}.page-badge-del{display:inline-flex;align-items:center;justify-content:center;padding:2px;border:none;background:transparent;color:#94a3b8;border-radius:3px;cursor:pointer;transition:color .15s,background-color .15s}.page-badge-del:hover{color:#dc2626;background-color:#fee2e2}.canvas-image-selection-box{position:absolute;z-index:10;border:2px solid #2563eb;box-sizing:border-box;pointer-events:none}.canvas-img-toolbar{position:absolute;top:-30px;left:-2px;display:inline-flex;align-items:center;gap:2px;padding:2px 4px;background:rgba(255,255,255,0.97);border:1px solid #93c5fd;border-radius:6px;box-shadow:0 2px 6px rgba(15,23,42,0.14);pointer-events:auto;white-space:nowrap}.canvas-img-tool-btn{border:1px solid #cbd5e1;background:#fff;color:#334155;font-size:10px;line-height:1;height:22px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;gap:3px;border-radius:4px;cursor:pointer}.canvas-img-tool-btn:hover,.canvas-img-tool-btn.active{background:#eff6ff;border-color:#93c5fd;color:#1d4ed8}.canvas-img-tool-accent{color:#1d4ed8;border-color:#bfdbfe;background:#eff6ff}.canvas-img-tool-sep{width:1px;height:14px;background:#cbd5e1;margin:0 2px}.canvas-img-wrap-anchor{position:relative;display:inline-flex}.canvas-img-wrap-menu{position:absolute;top:calc(100% + 4px);left:0;z-index:30;min-width:176px;padding:4px;background:#fff;border:1px solid #cbd5e1;border-radius:8px;box-shadow:0 10px 25px -5px rgba(15,23,42,0.18);display:flex;flex-direction:column;gap:2px}.canvas-img-wrap-item{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;border:none;border-radius:5px;background:transparent;color:#1e293b;font-size:11.5px;font-weight:500;text-align:left;cursor:pointer}.canvas-img-wrap-item:hover{background:#eff6ff;color:#1d4ed8}.canvas-img-del-btn{position:absolute;top:-12px;right:-12px;width:22px;height:22px;background:#fff;border:1px solid #93c5fd;color:#1e40af;border-radius:4px;display:flex;align-items:center;justify-content:center;cursor:pointer;pointer-events:auto;box-shadow:0 1px 3px rgba(0,0,0,0.15);transition:background-color .15s,color .15s}.canvas-img-del-btn:hover{background:#fee2e2;color:#dc2626;border-color:#fca5a5}.canvas-img-handle,.canvas-img-resize-handle{position:absolute;width:10px;height:10px;background:#fff;border:2px solid #2563eb;border-radius:2px;pointer-events:auto;touch-action:none;box-shadow:0 1px 2px rgba(0,0,0,0.2)}.handle-nw{top:-6px;left:-6px;cursor:nwse-resize}.handle-n{top:-6px;left:50%;transform:translateX(-50%);cursor:ns-resize}.handle-ne{top:-6px;right:-6px;cursor:nesw-resize}.handle-e{top:50%;right:-6px;transform:translateY(-50%);cursor:ew-resize}.handle-se,.canvas-img-resize-handle{bottom:-6px;right:-6px;cursor:nwse-resize}.handle-s{bottom:-6px;left:50%;transform:translateX(-50%);cursor:ns-resize}.handle-sw{bottom:-6px;left:-6px;cursor:nesw-resize}.handle-w{top:50%;left:-6px;transform:translateY(-50%);cursor:ew-resize}.canvas-table-resize-guide{position:absolute;z-index:25;pointer-events:none;background:#2563eb}.canvas-table-resize-guide-col{box-shadow:0 0 4px rgba(37,99,235,0.6)}.canvas-table-resize-guide-row{box-shadow:0 0 4px rgba(37,99,235,0.6)}.canvas-region-editor{position:absolute;z-index:20;display:flex;flex-direction:column;gap:4px;background:rgba(255,255,255,0.97);border:1px solid #bfdbfe;border-radius:6px;padding:3px 6px;box-shadow:0 2px 8px rgba(15,23,42,0.14)}.canvas-region-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}.canvas-region-label{font-size:9px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;color:#2563eb}.canvas-region-tools{display:inline-flex;align-items:center;gap:2px}.canvas-region-btn{min-width:22px;height:20px;padding:0 5px;border:1px solid #cbd5e1;border-radius:3px;background:#fff;color:#334155;font-size:10px;line-height:1;cursor:pointer}.canvas-region-btn:hover{background:#eff6ff;border-color:#93c5fd;color:#1d4ed8}.canvas-region-btn-active{background:#dbeafe;border-color:#3b82f6;color:#1d4ed8}.canvas-region-done{background:#2563eb;border-color:#2563eb;color:#fff;font-weight:600}.canvas-region-done:hover{background:#1d4ed8;color:#fff}.canvas-region-sep{width:1px;height:14px;background:#e2e8f0;margin:0 2px}.canvas-region-color{width:20px;height:20px;padding:0;border:1px solid #cbd5e1;border-radius:3px;background:#fff;cursor:pointer}`]})
+@Component({
+  selector: 'app-word-canvas-editor',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [CanvasPageSurfaceDirective, WordFloatingArtworkComponent],
+  templateUrl: './word-canvas-editor.component.html',
+  styleUrl: './word-canvas-editor.component.css',
+})
 export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
  readonly pages=input.required<DocumentPage[]>();
  readonly geometry=input.required<PageGeometry>();
@@ -278,8 +106,7 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
  private readonly i18n=inject(I18nService,{optional:true});
  private cdr=inject(ChangeDetectorRef);
  t(key:string,fallback:string):string {
-  const translated=this.i18n?.t?.(key);
-  return translated&&translated!==key?translated:fallback;
+  return this.i18n?.tf?this.i18n.tf(key,fallback):fallback;
  }
  private viewport?:HTMLElement;private observer?:ResizeObserver;
  private published?:DocumentPage[];private frame:number|null=null;private selectionEmitFrame:number|null=null;private publishTimer:ReturnType<typeof setTimeout>|null=null;private config='';

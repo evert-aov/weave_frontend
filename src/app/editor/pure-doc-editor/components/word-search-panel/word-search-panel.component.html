@@ -1,0 +1,14 @@
+<section class="word-search-panel" [class.dark-mode]="darkMode()" [attr.aria-label]="t('word.search.panel_label')" (keydown.escape)="action.emit('close')" (mousedown)="keepSelection($event)">
+  <label>{{ t('word.search.find_label') }} <input #queryInput [attr.aria-label]="t('word.search.input_placeholder')" type="search" maxlength="1000" [value]="query()" (input)="change.emit({ query: $any($event.target).value })" (keydown.enter)="action.emit($any($event).shiftKey ? 'previous' : 'next'); $event.preventDefault()" /></label>
+  <button type="button" [title]="t('word.search.prev')" [attr.aria-label]="t('word.search.prev')" (click)="action.emit('previous')"><svg lucideIcon="chevron-up" [size]="16"></svg></button>
+  <button type="button" [title]="t('word.search.next')" [attr.aria-label]="t('word.search.next')" (click)="action.emit('next')"><svg lucideIcon="chevron-down" [size]="16"></svg></button>
+  <label><input type="checkbox" [checked]="matchCase()" (change)="change.emit({ matchCase: $any($event.target).checked })" />{{ t('word.search.case') }}</label>
+  <label><input type="checkbox" [checked]="wholeWord()" (change)="change.emit({ wholeWord: $any($event.target).checked })" />{{ t('word.search.whole') }}</label>
+  @if (mode() === 'replace') {
+    <label>{{ t('word.search.replace_label') }} <input [attr.aria-label]="t('word.search.replace_label')" [value]="replacement()" (input)="change.emit({ replacement: $any($event.target).value })" (keydown.enter)="action.emit('replace'); $event.preventDefault()" /></label>
+    <button type="button" (click)="action.emit('replace')">{{ t('word.search.replace_btn') }}</button>
+    <button type="button" (click)="action.emit('all')">{{ t('word.search.all_btn') }}</button>
+  }
+  <span role="status">{{ status() }}</span>
+  <button type="button" [title]="t('word.search.close')" [attr.aria-label]="t('word.search.close')" (click)="action.emit('close')"><svg lucideIcon="x" [size]="16"></svg></button>
+</section>

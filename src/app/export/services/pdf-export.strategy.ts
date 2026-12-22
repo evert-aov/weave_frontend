@@ -2,6 +2,8 @@ import { renderFormula } from '../../shared/latex/render-formula';
 import { Injectable, inject } from '@angular/core';
 import { DialogService } from '../../core/services/dialog.service';
 import { NotesService } from '../../core/services/notes.service';
+import { escapeHtml, sanitizeFilename } from '../../core/utils/text-escape';
+import { createSyntheticSheetBlock, renderSheetBlockToHtml } from '../utils/sheet-html-export';
 import { NativePdfDocument } from '../../shared/pdf/native-pdf-writer';
 import { createNativeHtmlRasterizer } from '../../shared/pdf/native-html-rasterizer';
 import { Note } from '../../core/models/note.model';
@@ -23,7 +25,7 @@ export class PdfExportStrategy implements ExportStrategy {
   readonly icon = 'file';
 
   async export(note: Note, options: ExportOptions = {}): Promise<void> {
-    const filename = options.filename || this.sanitizeFilename(note.title || 'documento');
+    const filename = options.filename || sanitizeFilename(note.title || 'documento');
     const previousWidthMode = this.notesService?.documentWidthMode();
     const switchedToNotebook = previousWidthMode === 'full';
 
@@ -221,6 +223,21 @@ export class PdfExportStrategy implements ExportStrategy {
 
     const contentHtml = await this.buildNoteHtmlContentAsync(note, options);
 
+    const pageRuleCss = `
+      @page {
+        size: ${options.pageSize || 'A4'} ${options.orientation || 'portrait'};
+        margin: 16mm 18mm 20mm 18mm;
+        @top-left-corner { content: ""; }
+        @top-left { content: ""; }
+        @top-center { content: ""; }
+        @top-right { content: ""; }
+        @top-right-corner { content: ""; }
+        @bottom-left-corner { content: ""; }
+        @bottom-left { content: ""; }
+        @bottom-center { content: ""; }
+        @bottom-right { content: ""; }
+        @bottom-right-corner { content: ""; }
+      }`;
     printWindow.document.write(`
       <!DOCTYPE html>
       <html lang="es">
@@ -232,20 +249,7 @@ export class PdfExportStrategy implements ExportStrategy {
           <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
           <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,600;0,9..40,700;1,9..40,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
           <style>
-            @page {
-              size: ${options.pageSize || 'A4'} ${options.orientation || 'portrait'};
-              margin: 16mm 18mm 20mm 18mm;
-              @top-left-corner { content: ""; }
-              @top-left { content: ""; }
-              @top-center { content: ""; }
-              @top-right { content: ""; }
-              @top-right-corner { content: ""; }
-              @bottom-left-corner { content: ""; }
-              @bottom-left { content: ""; }
-              @bottom-center { content: ""; }
-              @bottom-right { content: ""; }
-              @bottom-right-corner { content: ""; }
-            }
+            ${pageRuleCss}
             body {
               font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
               color: #111827;
@@ -260,20 +264,7 @@ export class PdfExportStrategy implements ExportStrategy {
               margin: 0 auto;
             }
             @media print {
-              @page {
-                size: ${options.pageSize || 'A4'} ${options.orientation || 'portrait'};
-                margin: 16mm 18mm 20mm 18mm;
-                @top-left-corner { content: ""; }
-                @top-left { content: ""; }
-                @top-center { content: ""; }
-                @top-right { content: ""; }
-                @top-right-corner { content: ""; }
-                @bottom-left-corner { content: ""; }
-                @bottom-left { content: ""; }
-                @bottom-center { content: ""; }
-                @bottom-right { content: ""; }
-                @bottom-right-corner { content: ""; }
-              }
+              ${pageRuleCss}
               body {
                 padding: 0;
                 margin: 0;
@@ -316,33 +307,35 @@ export class PdfExportStrategy implements ExportStrategy {
   /**
    * Genera el HTML semántico del documento con todos sus bloques transformados para impresión.
    */
-  private buildNoteHtmlContent(note: Note, options: ExportOptions): string {
+  private buildDocumentHeaderHtml(note: Note, options: ExportOptions): string {
     const includeTitle = options.includeTitle !== false;
     const includeMeta = options.includeMetadata !== false;
     const includeTags = options.includeTags !== false;
 
-    let html = '';
-
-    // Encabezado del documento
-    html += '<header class="pdf-doc-header page-break-avoid">';
+    let html = '<header class="pdf-doc-header page-break-avoid">';
     if (includeMeta && note.space) {
-      html += `<div class="pdf-space-badge">${this.escapeHtml(note.space)}</div>`;
+      html += `<div class="pdf-space-badge">${escapeHtml(note.space)}</div>`;
     }
     if (includeTitle) {
-      html += `<h1 class="pdf-doc-title">${this.escapeHtml(note.title || 'Untitled Note')}</h1>`;
+      html += `<h1 class="pdf-doc-title">${escapeHtml(note.title || 'Untitled Note')}</h1>`;
     }
     if (note.lead) {
-      html += `<p class="pdf-doc-lead">${this.escapeHtml(note.lead)}</p>`;
+      html += `<p class="pdf-doc-lead">${escapeHtml(note.lead)}</p>`;
     }
     if (includeTags && note.tags && note.tags.length > 0) {
       html += '<div class="pdf-tags-row">';
       note.tags.forEach((tag) => {
-        html += `<span class="pdf-tag-chip">#${this.escapeHtml(tag)}</span>`;
+        html += `<span class="pdf-tag-chip">#${escapeHtml(tag)}</span>`;
       });
       html += '</div>';
     }
     html += '<hr class="pdf-header-divider" />';
     html += '</header>';
+    return html;
+  }
+
+  private buildNoteHtmlContent(note: Note, options: ExportOptions): string {
+    let html = this.buildDocumentHeaderHtml(note, options);
 
     // Cuerpo con bloques
     html += '<main class="pdf-blocks-container">';
@@ -384,30 +377,7 @@ export class PdfExportStrategy implements ExportStrategy {
       return this.buildNoteHtmlContent(note, options);
     }
 
-    const includeTitle = options.includeTitle !== false;
-    const includeMeta = options.includeMetadata !== false;
-    const includeTags = options.includeTags !== false;
-
-    let html = '';
-    html += '<header class="pdf-doc-header page-break-avoid">';
-    if (includeMeta && note.space) {
-      html += `<div class="pdf-space-badge">${this.escapeHtml(note.space)}</div>`;
-    }
-    if (includeTitle) {
-      html += `<h1 class="pdf-doc-title">${this.escapeHtml(note.title || 'Untitled Note')}</h1>`;
-    }
-    if (note.lead) {
-      html += `<p class="pdf-doc-lead">${this.escapeHtml(note.lead)}</p>`;
-    }
-    if (includeTags && note.tags && note.tags.length > 0) {
-      html += '<div class="pdf-tags-row">';
-      note.tags.forEach((tag) => {
-        html += `<span class="pdf-tag-chip">#${this.escapeHtml(tag)}</span>`;
-      });
-      html += '</div>';
-    }
-    html += '<hr class="pdf-header-divider" />';
-    html += '</header>';
+    let html = this.buildDocumentHeaderHtml(note, options);
 
     html += '<main class="pdf-blocks-container">';
     if (note.blocks && note.blocks.length > 0) {
@@ -447,13 +417,13 @@ export class PdfExportStrategy implements ExportStrategy {
 
   private wrapCanvasSheetHtml(dataUrl: string, sheetName: string, showSheetTitle: boolean): string {
     const titleHtml = showSheetTitle
-      ? `<div style="font-size:12px;font-weight:600;color:#334155;margin-bottom:6px;">${this.escapeHtml(sheetName)}</div>`
+      ? `<div style="font-size:12px;font-weight:600;color:#334155;margin-bottom:6px;">${escapeHtml(sheetName)}</div>`
       : '';
     return `
       <div class="pdf-block pdf-sheet-wrapper pdf-canvas-block page-break-avoid">
         ${titleHtml}
         <div class="pdf-canvas-card" style="background:#ffffff;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;padding:6px;">
-          <img src="${dataUrl}" alt="${this.escapeHtml(sheetName)}" class="pdf-canvas-img" style="width:100%;height:auto;display:block;" />
+          <img src="${dataUrl}" alt="${escapeHtml(sheetName)}" class="pdf-canvas-img" style="width:100%;height:auto;display:block;" />
         </div>
       </div>
     `;
@@ -513,13 +483,13 @@ export class PdfExportStrategy implements ExportStrategy {
       case 'latex': {
         const rawFormula = content['formula'] || '';
         if (content['mode'] === 'document' || isLatexDocument(rawFormula)) {
-          return `<div class="block"><p>LaTeX avanzado — código fuente. Descarga el PDF desde la vista previa del bloque.</p><pre><code>${this.escapeHtml(rawFormula)}</code></pre></div>`;
+          return `<div class="block"><p>LaTeX avanzado — código fuente. Descarga el PDF desde la vista previa del bloque.</p><pre><code>${escapeHtml(rawFormula)}</code></pre></div>`;
         }
         let renderedMath = '';
         try {
           renderedMath = renderFormula(rawFormula, content);
         } catch {
-          renderedMath = `<code>${this.escapeHtml(rawFormula)}</code>`;
+          renderedMath = `<code>${escapeHtml(rawFormula)}</code>`;
         }
         return `
           <div class="pdf-block pdf-latex-block page-break-avoid">
@@ -534,9 +504,9 @@ export class PdfExportStrategy implements ExportStrategy {
         return `
           <div class="pdf-block pdf-code-block page-break-avoid">
             <div class="pdf-code-header">
-              <span class="pdf-code-lang">${this.escapeHtml(lang)}</span>
+              <span class="pdf-code-lang">${escapeHtml(lang)}</span>
             </div>
-            <pre class="pdf-code-pre"><code>${this.escapeHtml(code)}</code></pre>
+            <pre class="pdf-code-pre"><code>${escapeHtml(code)}</code></pre>
           </div>
         `;
       }
@@ -551,8 +521,8 @@ export class PdfExportStrategy implements ExportStrategy {
         if (!url) return '';
         return `
           <figure class="pdf-block pdf-image-block page-break-avoid">
-            <img src="${this.escapeHtml(url)}" alt="${this.escapeHtml(caption)}" class="pdf-image" />
-            ${caption ? `<figcaption class="pdf-image-caption">${this.escapeHtml(caption)}</figcaption>` : ''}
+            <img src="${escapeHtml(url)}" alt="${escapeHtml(caption)}" class="pdf-image" />
+            ${caption ? `<figcaption class="pdf-image-caption">${escapeHtml(caption)}</figcaption>` : ''}
           </figure>
         `;
       }
@@ -579,7 +549,7 @@ export class PdfExportStrategy implements ExportStrategy {
         return `
           <div class="pdf-block pdf-mermaid-block page-break-avoid">
             <div class="pdf-mermaid-header">Diagrama Mermaid</div>
-            <pre class="pdf-code-pre"><code>${this.escapeHtml(chart)}</code></pre>
+            <pre class="pdf-code-pre"><code>${escapeHtml(chart)}</code></pre>
           </div>
         `;
       }
@@ -651,288 +621,12 @@ export class PdfExportStrategy implements ExportStrategy {
    * preservando celdas combinadas (rowspan y colspan) y texto enriquecido con saltos de línea.
    */
   private renderSheetToHtmlTable(block: Block): string {
-    const workbookData = block.content?.['workbookData'];
-    if (!workbookData?.sheets) return '';
-
-    const sheet = Object.values(workbookData.sheets)[0] as any;
-    if (!sheet) return '';
-
-    const cellData = sheet.cellData || {};
-    const stylesDict = workbookData.styles || {};
-    const mergeData: Array<{
-      startRow: number;
-      endRow: number;
-      startColumn: number;
-      endColumn: number;
-    }> = sheet.mergeData || [];
-
-    // Helper para extraer el texto limpio de una celda de Univer (soporta .v, .p rich text, .m)
-    const getCellValue = (cell: any): string => {
-      if (!cell) return '';
-      if (cell.v !== undefined && cell.v !== null && cell.v !== '') {
-        return String(cell.v);
-      }
-      if (cell.p?.body?.dataStream) {
-        return String(cell.p.body.dataStream).replace(/\r?\n$/, '');
-      }
-      if (cell.m !== undefined && cell.m !== null && cell.m !== '') {
-        return String(cell.m);
-      }
-      return '';
-    };
-
-    // Helper para extraer estilos CSS de los metadatos de Univer
-    const getCellInlineStyle = (cell: any, isNumeric: boolean): string => {
-      if (!cell) return isNumeric ? 'text-align: right;' : '';
-
-      let styleObj: any = null;
-      if (typeof cell.s === 'string') {
-        styleObj = stylesDict[cell.s];
-      } else if (typeof cell.s === 'object' && cell.s !== null) {
-        styleObj = cell.s;
-      }
-
-      const cssProps: string[] = [];
-
-      // Alineación horizontal
-      if (styleObj?.ht !== undefined) {
-        if (styleObj.ht === 1) cssProps.push('text-align: left');
-        else if (styleObj.ht === 2) cssProps.push('text-align: center');
-        else if (styleObj.ht === 3) cssProps.push('text-align: right');
-        else if (styleObj.ht === 4) cssProps.push('text-align: justify');
-      } else if (isNumeric) {
-        cssProps.push('text-align: right');
-      }
-
-      // Alineación vertical
-      const vt = styleObj?.vt ?? styleObj?.va;
-      if (vt !== undefined) {
-        if (vt === 1) cssProps.push('vertical-align: top');
-        else if (vt === 2) cssProps.push('vertical-align: middle');
-        else if (vt === 3) cssProps.push('vertical-align: bottom');
-      }
-
-      // Color de fondo
-      if (styleObj?.bg) {
-        const bgVal = typeof styleObj.bg === 'string' ? styleObj.bg : styleObj.bg?.rgb;
-        if (bgVal) {
-          cssProps.push(`background-color: ${bgVal}`);
-        }
-      }
-
-      // Color de texto
-      if (styleObj?.cl) {
-        const clVal = typeof styleObj.cl === 'string' ? styleObj.cl : styleObj.cl?.rgb;
-        if (clVal) {
-          cssProps.push(`color: ${clVal}`);
-        }
-      }
-
-      // Negrita
-      if (styleObj?.bl === 1 || styleObj?.bl === true) {
-        cssProps.push('font-weight: 700');
-      }
-
-      // Cursiva
-      if (styleObj?.it === 1 || styleObj?.it === true) {
-        cssProps.push('font-style: italic');
-      }
-
-      // Subrayado / Tachado
-      const textDecorations: string[] = [];
-      if (styleObj?.ul === 1 || styleObj?.ul === true || styleObj?.ul?.s === 1) {
-        textDecorations.push('underline');
-      }
-      if (styleObj?.st === 1 || styleObj?.st === true || styleObj?.st?.s === 1) {
-        textDecorations.push('line-through');
-      }
-      if (textDecorations.length > 0) {
-        cssProps.push(`text-decoration: ${textDecorations.join(' ')}`);
-      }
-
-      // Tipografía
-      if (styleObj?.ff) {
-        cssProps.push(`font-family: ${styleObj.ff}`);
-      }
-
-      // Tamaño de fuente
-      if (styleObj?.fs) {
-        cssProps.push(`font-size: ${styleObj.fs}pt`);
-      }
-
-      // Padding configurado en la hoja de cálculo (si no está configurado, 0 por defecto)
-      if (styleObj?.pd) {
-        const t = styleObj.pd.t ?? 0;
-        const r = styleObj.pd.r ?? 0;
-        const b = styleObj.pd.b ?? 0;
-        const l = styleObj.pd.l ?? 0;
-        cssProps.push(`padding: ${t}px ${r}px ${b}px ${l}px`);
-      }
-
-      // Bordes personalizados si están definidos
-      if (styleObj?.bd) {
-        const getBorderCss = (b: any) => {
-          if (!b) return null;
-          const color = typeof b.cl === 'string' ? b.cl : b.cl?.rgb || '#d1d5db';
-          return `1px solid ${color}`;
-        };
-        if (styleObj.bd.t) cssProps.push(`border-top: ${getBorderCss(styleObj.bd.t)}`);
-        if (styleObj.bd.r) cssProps.push(`border-right: ${getBorderCss(styleObj.bd.r)}`);
-        if (styleObj.bd.b) cssProps.push(`border-bottom: ${getBorderCss(styleObj.bd.b)}`);
-        if (styleObj.bd.l) cssProps.push(`border-left: ${getBorderCss(styleObj.bd.l)}`);
-      }
-
-      return cssProps.length > 0 ? cssProps.join('; ') + ';' : '';
-    };
-
-    // Identificar qué celdas están ocupadas con datos reales (sin arrastrar columnas vacías)
-    const rowKeys = Object.keys(cellData).map(Number);
-    let maxRow = -1;
-    let maxCol = -1;
-
-    // Buscar filas y columnas con contenido real
-    rowKeys.forEach((r) => {
-      const row = cellData[r] || {};
-      const colKeys = Object.keys(row).map(Number);
-      colKeys.forEach((c) => {
-        const val = getCellValue(row[c]);
-        if (val.trim().length > 0) {
-          if (r > maxRow) maxRow = r;
-          if (c > maxCol) maxCol = c;
-        }
-      });
+    return renderSheetBlockToHtml(block, {
+      wrapperClass: 'pdf-block pdf-sheet-wrapper page-break-avoid',
+      tableClass: 'pdf-sheet-table',
+      tableStyle: 'table-layout: fixed; width: 100%; border-collapse: collapse;',
+      cellClass: 'pdf-sheet-td',
     });
-
-    // Incluir celdas combinadas únicamente si contienen contenido real
-    mergeData.forEach((m) => {
-      let mergeHasContent = false;
-      for (let r = m.startRow; r <= m.endRow; r++) {
-        for (let c = m.startColumn; c <= m.endColumn; c++) {
-          if (getCellValue(cellData[r]?.[c]).trim().length > 0) {
-            mergeHasContent = true;
-            break;
-          }
-        }
-        if (mergeHasContent) break;
-      }
-
-      if (mergeHasContent) {
-        if (m.endRow > maxRow) maxRow = m.endRow;
-        if (m.endColumn > maxCol) maxCol = m.endColumn;
-      }
-    });
-
-    if (maxRow < 0) {
-      return '';
-    }
-
-    if (maxCol < 0) maxCol = 0;
-
-    // Mapeo de celdas combinadas:
-    // mergeRoots: clave "r,c" => { rowSpan, colSpan }
-    // coveredCells: Set de "r,c" que se omiten en el HTML porque están cubiertas por una combinación previa
-    const mergeRoots = new Map<string, { rowSpan: number; colSpan: number }>();
-    const coveredCells = new Set<string>();
-
-    mergeData.forEach((m) => {
-      const rowSpan = m.endRow - m.startRow + 1;
-      const colSpan = m.endColumn - m.startColumn + 1;
-
-      mergeRoots.set(`${m.startRow},${m.startColumn}`, { rowSpan, colSpan });
-
-      for (let r = m.startRow; r <= m.endRow; r++) {
-        for (let c = m.startColumn; c <= m.endColumn; c++) {
-          if (r !== m.startRow || c !== m.startColumn) {
-            coveredCells.add(`${r},${c}`);
-          }
-        }
-      }
-    });
-
-    // Extraer anchos de columnas desde los metadatos de Univer para respetar proporciones exactas
-    const columnData = sheet.columnData || {};
-    const defaultColWidth = sheet.defaultColumnWidth || 80;
-    const colWidths: number[] = [];
-    for (let c = 0; c <= maxCol; c++) {
-      const colItem = columnData[c];
-      if (colItem?.hd === 1) {
-        colWidths.push(0);
-      } else if (colItem?.w != null) {
-        colWidths.push(Number(colItem.w));
-      } else {
-        colWidths.push(defaultColWidth);
-      }
-    }
-    const totalColsWidth = colWidths.reduce((sum, w) => sum + w, 0);
-
-    let tableHtml = '<div class="pdf-block pdf-sheet-wrapper page-break-avoid">';
-    tableHtml += '<table class="pdf-sheet-table" style="table-layout: fixed; width: 100%; border-collapse: collapse;">';
-
-    if (totalColsWidth > 0) {
-      tableHtml += '<colgroup>';
-      for (let c = 0; c <= maxCol; c++) {
-        const pct = ((colWidths[c] / totalColsWidth) * 100).toFixed(2);
-        tableHtml += `<col style="width: ${pct}%;" />`;
-      }
-      tableHtml += '</colgroup>';
-    }
-
-    tableHtml += '<tbody>';
-
-    for (let r = 0; r <= maxRow; r++) {
-      const row = cellData[r] || {};
-      tableHtml += '<tr>';
-
-      for (let c = 0; c <= maxCol; c++) {
-        const key = `${r},${c}`;
-
-        // Si la celda está cubierta por una combinación previa, omitirla para no desplazar columnas
-        if (coveredCells.has(key)) {
-          continue;
-        }
-
-        const cell = row[c];
-        const rawVal = getCellValue(cell);
-        const isNumeric = rawVal !== '' && !isNaN(Number(rawVal)) && !rawVal.includes('\n');
-
-        // Formatear saltos de línea para celdas de texto enriquecido / párrafos
-        const formattedVal = this.escapeHtml(rawVal).replace(/\r?\n/g, '<br/>');
-
-        const mergeInfo = mergeRoots.get(key);
-        let spanAttrs = '';
-        if (mergeInfo) {
-          if (mergeInfo.rowSpan > 1) spanAttrs += ` rowspan="${mergeInfo.rowSpan}"`;
-          if (mergeInfo.colSpan > 1) spanAttrs += ` colspan="${mergeInfo.colSpan}"`;
-        }
-
-        const inlineStyle = getCellInlineStyle(cell, isNumeric);
-        const styleAttr = inlineStyle ? ` style="${inlineStyle}"` : '';
-
-        tableHtml += `<td class="pdf-sheet-td"${styleAttr}${spanAttrs}>${formattedVal}</td>`;
-      }
-      tableHtml += '</tr>';
-    }
-    tableHtml += '</tbody></table>';
-    tableHtml += '</div>';
-
-    return tableHtml;
-  }
-
-  private sanitizeFilename(name: string): string {
-    return name
-      .toLowerCase()
-      .replace(/[^a-z0-9_-]/g, '_')
-      .replace(/_+/g, '_')
-      .replace(/^_|_$/g, '');
-  }
-
-  private escapeHtml(str: string): string {
-    return str
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#039;');
   }
 
   private getPdfStyles(): string {
@@ -1258,13 +952,7 @@ export class PdfExportStrategy implements ExportStrategy {
     if (!docData) return '';
 
     if (docType === 'sheet') {
-      const syntheticBlock: Block = {
-        id: `pure-sheet-${note._id}`,
-        type: 'sheet',
-        order: 0,
-        content: { workbookData: docData },
-      };
-      return this.renderSheetToHtmlTable(syntheticBlock);
+      return this.renderSheetToHtmlTable(createSyntheticSheetBlock(note));
     }
 
     if (docType === 'canvas') {
@@ -1303,10 +991,10 @@ export class PdfExportStrategy implements ExportStrategy {
         htmlContent = text
           .split('\n')
           .filter((t) => t.trim().length > 0)
-          .map((p) => `<p>${this.escapeHtml(p)}</p>`)
+          .map((p) => `<p>${escapeHtml(p)}</p>`)
           .join('');
       } else if (typeof docData === 'string') {
-        htmlContent = `<p>${this.escapeHtml(docData)}</p>`;
+        htmlContent = `<p>${escapeHtml(docData)}</p>`;
       }
       return `
         <div class="pdf-block pdf-text-block">
@@ -1331,12 +1019,12 @@ export class PdfExportStrategy implements ExportStrategy {
     return contentArray
       .map((node) => {
         if (node.type === 'paragraph') {
-          const text = (node.content || []).map((c: any) => this.escapeHtml(c.text || '')).join('');
+          const text = (node.content || []).map((c: any) => escapeHtml(c.text || '')).join('');
           return `<p>${text || '&nbsp;'}</p>`;
         }
         if (node.type && typeof node.type === 'string' && node.type.startsWith('heading')) {
           const level = node.attrs?.level || 1;
-          const text = (node.content || []).map((c: any) => this.escapeHtml(c.text || '')).join('');
+          const text = (node.content || []).map((c: any) => escapeHtml(c.text || '')).join('');
           return `<h${level}>${text}</h${level}>`;
         }
         return '';

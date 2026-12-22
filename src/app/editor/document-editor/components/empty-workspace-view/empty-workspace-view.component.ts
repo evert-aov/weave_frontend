@@ -17,6 +17,7 @@ import { WorkspaceLayoutService } from '../../../../core/services/workspace-layo
 import { WorkspaceActionsService } from '../../../../core/services/workspace-actions.service';
 import { LocalFileRegistryService } from '../../../../core/services/local-file-registry.service';
 import type { DocType, NoteSummary } from '../../../../core/models/note.model';
+import { getNoteIcon as resolveNoteIcon } from '../../../../core/utils/doc-type.utils';
 
 export type DashboardTab = 'all' | 'local' | 'favorites';
 
@@ -310,22 +311,7 @@ export class EmptyWorkspaceViewComponent implements OnInit {
   }
 
   getNoteIcon(docType?: string): IconName {
-    switch (docType) {
-      case 'latex':
-        return 'sigma';
-      case 'sheet':
-        return 'sheet';
-      case 'doc':
-        return 'file-text';
-      case 'canvas':
-        return 'canvas';
-      case 'slide':
-        return 'presentation';
-      case 'pdf':
-        return 'file-text';
-      default:
-        return 'file-text';
-    }
+    return resolveNoteIcon(docType);
   }
 
   getFormatLabel(docType?: string): string {

@@ -1,5 +1,19 @@
 import * as katex from 'katex';
+import { escapeHtml } from '../../core/utils/text-escape';
 import { formatMultiLineLatex, normalizeLatexAlignment, splitLatexRows } from '../utils/latex';
+
+/** Shared inline snippet renderer with HTML-escape fallback on parse errors. */
+export function renderInlineFormula(source: string): string {
+  try {
+    return katex.renderToString(source, {
+      throwOnError: false,
+      displayMode: false,
+      output: 'html',
+    });
+  } catch {
+    return escapeHtml(source);
+  }
+}
 
 /** Shared by the editor and HTML/PDF exports, with untrusted TeX disabled. */
 export function renderFormula(source: string, content: Record<string, unknown>): string {

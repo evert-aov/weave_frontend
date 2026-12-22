@@ -1,3 +1,5 @@
+import { escapeHtml } from '../../core/utils/text-escape';
+
 export type CodeLanguage =
   | 'python'
   | 'typescript'
@@ -23,10 +25,6 @@ export type TokenKind =
   | 'tag'
   | 'attr'
   | 'delimiter';
-
-function escapeHtml(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
 
 function wrapToken(kind: TokenKind, text: string): string {
   const esc = escapeHtml(text);

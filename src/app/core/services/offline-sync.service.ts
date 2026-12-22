@@ -1,5 +1,6 @@
 import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import type { Note } from '../models/note.model';
+import { buildNoteSyncPayload } from '../utils/note-payload';
 
 export interface PendingOfflineSave {
   noteId: string;
@@ -53,18 +54,7 @@ export class OfflineSyncService {
     const entry: PendingOfflineSave = {
       noteId: note._id,
       title: note.title || 'Untitled',
-      payload: {
-        title: note.title,
-        lead: note.lead,
-        space: note.space,
-        docType: note.docType,
-        docUrl: note.docUrl,
-        docData: note.docData,
-        tags: note.tags,
-        isFavorite: Boolean(note.isFavorite),
-        status: note.status ?? 'draft',
-        blocks: note.blocks,
-      },
+      payload: buildNoteSyncPayload(note),
       updatedAt: Date.now(),
     };
 

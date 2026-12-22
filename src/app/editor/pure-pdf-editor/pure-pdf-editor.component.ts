@@ -20,10 +20,15 @@ import { FormsModule } from '@angular/forms';
 import { Note } from '../../core/models/note.model';
 import { NotesService } from '../../core/services/notes.service';
 import { LocalFileRegistryService } from '../../core/services/local-file-registry.service';
+import { downloadBytes as triggerDownloadBytes } from '../../core/utils/download';
+import { HistoryStack } from '../../core/utils/history-stack';
+import { pickFile as openFilePicker } from '../../core/utils/file-picker';
 import { AiService } from '../../core/services/ai.service';
 import { I18nService } from '../../core/services/i18n.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { IconComponent } from '../../shared/components/icon/icon.component';
+import { RibbonShellComponent, RibbonTabItem } from '../../shared/components/ribbon';
+import { ZoomControlComponent } from '../../shared/components/zoom-control/zoom-control.component';
 import {
   PdfAccessibilityIssue,
   PdfAnnotationItem,
@@ -45,7 +50,7 @@ import {
 } from './models/pdf-document.model';
 import { PdfCanvasEngine } from './engine/pdf-canvas.engine';
 import { PdfSessionCacheService } from './services/pdf-session-cache.service';
-import { FONT_FAMILIES } from '../pure-doc-editor/constants/word-document.constants';
+import { FONT_FAMILIES } from '../../shared/constants/fonts.constants';
 import {
   PdfManipulationService,
   base64ToUint8,
@@ -55,7 +60,7 @@ import {
 @Component({
   selector: 'app-pure-pdf-editor',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent],
+  imports: [CommonModule, FormsModule, IconComponent, RibbonShellComponent, ZoomControlComponent],
   templateUrl: './pure-pdf-editor.component.html',
   styleUrl: './pure-pdf-editor.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -93,8 +98,7 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
   private thumbsScrollTimer: ReturnType<typeof setTimeout> | null = null;
   private isZoomAdjusting = false;
   private renderEpoch = 0;
-  private undoStack: PdfDocumentState[] = [];
-  private redoStack: PdfDocumentState[] = [];
+  private readonly history = new HistoryStack<PdfDocumentState>(40);
   private readonly mountedScrollCanvases = new Map<number, HTMLCanvasElement>();
   private readonly renderedCanvasKeys = new WeakMap<HTMLCanvasElement, string>();
   readonly Math = Math;
@@ -102,6 +106,17 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
   readonly fontSizes = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48];
 
   readonly activeTab = signal<PdfRibbonTab>('home');
+  readonly pdfRibbonTabs = computed<RibbonTabItem<PdfRibbonTab>[]>(() => [
+    { id: 'file', label: this.t('pdf.tab.file') },
+    { id: 'home', label: this.t('pdf.tab.home') },
+    { id: 'edit', label: this.t('pdf.tab.edit') },
+    { id: 'pages', label: this.t('pdf.tab.pages') },
+    { id: 'review', label: this.t('pdf.tab.review') },
+    { id: 'forms', label: this.t('pdf.tab.forms') },
+    { id: 'convert', label: this.t('pdf.tab.convert') },
+    { id: 'security', label: this.t('pdf.tab.security') },
+    { id: 'ai', label: this.t('pdf.tab.ai') },
+  ]);
   readonly activeTool = signal<PdfToolMode>('select');
   readonly viewMode = signal<PdfViewMode>('scroll');
   readonly ribbonCollapsed = signal<boolean>(false);
@@ -186,7 +201,7 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
   }
 
   private txt(es: string, en: string): string {
-    return this.i18n.currentLang() === 'es' ? es : en;
+    return this.i18n.pick(es, en);
   }
 
   ngAfterViewInit(): void {
@@ -281,33 +296,31 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
       : (JSON.parse(JSON.stringify(source)) as PdfDocumentState);
   }
 
+  private syncHistorySignals(): void {
+    this.canUndo.set(this.history.canUndo);
+    this.canRedo.set(this.history.canRedo);
+  }
+
   private pushUndoSnapshot(): void {
-    this.undoStack.push(this.cloneState(this.state()));
-    if (this.undoStack.length > 40) this.undoStack.shift();
-    this.redoStack = [];
-    this.canUndo.set(this.undoStack.length > 0);
-    this.canRedo.set(false);
+    this.history.push(this.cloneState(this.state()));
+    this.syncHistorySignals();
   }
 
   undo(): void {
-    const prev = this.undoStack.pop();
+    const prev = this.history.undo(this.cloneState(this.state()));
     if (!prev) return;
-    this.redoStack.push(this.cloneState(this.state()));
     this.state.set(prev);
-    this.canUndo.set(this.undoStack.length > 0);
-    this.canRedo.set(this.redoStack.length > 0);
+    this.syncHistorySignals();
     this.syncEditingBlockWithState();
     this.markDirty();
     void this.renderCurrentPage(true);
   }
 
   redo(): void {
-    const next = this.redoStack.pop();
+    const next = this.history.redo(this.cloneState(this.state()));
     if (!next) return;
-    this.undoStack.push(this.cloneState(this.state()));
     this.state.set(next);
-    this.canUndo.set(this.undoStack.length > 0);
-    this.canRedo.set(this.redoStack.length > 0);
+    this.syncHistorySignals();
     this.syncEditingBlockWithState();
     this.markDirty();
     void this.renderCurrentPage(true);
@@ -326,8 +339,8 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
   private persistSessionDraft(noteId: string): void {
     this.sessionCache.set(noteId, {
       state: this.cloneState(this.state()),
-      undoStack: this.undoStack.map((s) => this.cloneState(s)),
-      redoStack: this.redoStack.map((s) => this.cloneState(s)),
+      undoStack: this.history.exportUndo().map((s) => this.cloneState(s)),
+      redoStack: this.history.exportRedo().map((s) => this.cloneState(s)),
       activePageIndex: this.activePageIndex(),
       zoom: this.zoom(),
       viewMode: this.viewMode(),
@@ -407,10 +420,11 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
             pages: docData.pages?.length ? docData.pages : loaded.pages,
             textBlocks: docData.textBlocks?.length ? docData.textBlocks : loaded.textBlocks,
           };
-      this.undoStack = cachedDraft ? cachedDraft.undoStack.map((s) => this.cloneState(s)) : [];
-      this.redoStack = cachedDraft ? cachedDraft.redoStack.map((s) => this.cloneState(s)) : [];
-      this.canUndo.set(this.undoStack.length > 0);
-      this.canRedo.set(this.redoStack.length > 0);
+      this.history.restore(
+        cachedDraft ? cachedDraft.undoStack.map((s) => this.cloneState(s)) : [],
+        cachedDraft ? cachedDraft.redoStack.map((s) => this.cloneState(s)) : [],
+      );
+      this.syncHistorySignals();
       this.hasUnsavedChanges.set(Boolean(cachedDraft?.dirty));
       this.state.set(merged);
       const targetPage = cachedDraft ? Math.min(cachedDraft.activePageIndex, Math.max(0, merged.pages.length - 1)) : 0;
@@ -875,6 +889,10 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
   changeZoom(delta: number): void {
     const nextZoom = Math.max(0.4, Math.min(2.5, Number((this.zoom() + delta).toFixed(2))));
     this.applyZoomPreservingPage(nextZoom);
+  }
+
+  setZoom(nextZoom: number): void {
+    this.applyZoomPreservingPage(Math.max(0.4, Math.min(2.5, nextZoom)));
   }
 
   // --- Interacción directa sobre el Canvas ---
@@ -1795,27 +1813,10 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
   }
 
   private pickFile(accept: string): Promise<File | null> {
-    return new Promise((resolve) => {
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept = accept;
-      input.onchange = () => {
-        resolve(input.files?.[0] ?? null);
-        input.remove();
-      };
-      input.click();
-    });
+    return openFilePicker(accept);
   }
 
   private downloadBytes(bytes: Uint8Array, fileName: string, mime: string): void {
-    const blob = new Blob([bytes as unknown as BlobPart], { type: mime });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = fileName;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    triggerDownloadBytes(bytes, fileName, mime);
   }
 }

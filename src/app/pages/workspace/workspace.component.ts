@@ -23,6 +23,7 @@ import { NewDocumentModalComponent } from '../../shared/components/new-document-
 import { AdminDashboardComponent } from '../admin-dashboard/admin-dashboard.component';
 import { AuthService } from '../../core/services/auth.service';
 import { AiDbNoteModalComponent } from '../../layout/ai-db-note-modal/ai-db-note-modal.component';
+import { downloadJson } from '../../core/utils/download';
 import { AiEditDiffModalComponent } from '../../shared/components/ai-edit-diff-modal/ai-edit-diff-modal.component';
 import { BibliographyModalComponent } from '../../shared/components/bibliography-modal/bibliography-modal.component';
 import { ShareDocumentModalComponent } from '../../shared/components/share-document-modal/share-document-modal.component';
@@ -143,7 +144,7 @@ export class WorkspaceComponent implements OnDestroy {
         this.layout.knowledgeGraphOpen.set(true);
         break;
       case 'open-versions':
-        if (this.notesService.currentNote()) this.layout.versionHistoryOpen.set(true);
+        if (this.layout.versionHistoryEnabled && this.notesService.currentNote()) this.layout.versionHistoryOpen.set(true);
         break;
       case 'open-bibliography':
         this.layout.bibliographyOpen.set(true);
@@ -171,15 +172,7 @@ export class WorkspaceComponent implements OnDestroy {
         break;
       case 'export-backup':
         this.notesService.exportBackup(this.notesService.activeSpace()).subscribe((payload) => {
-          const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
-          const url = URL.createObjectURL(blob);
-          const link = document.createElement('a');
-          link.href = url;
-          link.download = `weave-backup-${new Date().toISOString().slice(0, 10)}.weave.json`;
-          document.body.appendChild(link);
-          link.click();
-          document.body.removeChild(link);
-          URL.revokeObjectURL(url);
+          downloadJson(payload, `weave-backup-${new Date().toISOString().slice(0, 10)}.weave.json`);
         });
         break;
     }

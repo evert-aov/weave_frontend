@@ -5,11 +5,12 @@ import { lucideLayoutGrid, lucideList, lucideGitCommit, lucideRefreshCw, lucideN
 import { SMARTART_ITEMS } from '../../constants/word-insert.constants';
 import { SmartArtCategory, SmartArtItem } from '../../models/word-insert.model';
 import { I18nService } from '../../../../core/services/i18n.service';
+import { ModalShellComponent } from '../../../../shared/components/modal/modal-shell.component';
 
 @Component({
   selector: 'app-word-smartart-modal',
   standalone: true,
-  imports: [CommonModule, LucideDynamicIcon],
+  imports: [CommonModule, LucideDynamicIcon, ModalShellComponent],
   providers: [
     provideLucideIcons({ lucideLayoutGrid,
       lucideList,
@@ -52,7 +53,7 @@ export class WordSmartArtModalComponent {
   ];
 
   t(key: string, fallback?: string): string {
-    return this.i18n?.t ? this.i18n.t(key) : fallback || key;
+    return this.i18n?.tf ? this.i18n.tf(key, fallback) : fallback || key;
   }
 
   get filteredItems(): SmartArtItem[] {

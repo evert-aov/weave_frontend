@@ -3,70 +3,52 @@ import { Component, EventEmitter, Input, Output, inject, HostListener } from '@a
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
-  PageLayoutConfig, PageMarginsId, PageOrientation, PageSizeId, PageThemeId, } from '../../models/excel.model';
+  createDefaultPageLayoutConfig,
+  EmbeddedChart,
+  PageLayoutConfig,
+  PageMarginsId,
+  PageOrientation,
+  PageSizeId,
+} from '../../models/excel.model';
+import { EXCEL_THEME_PRESETS, type ExcelThemePreset } from '../../constants/excel-themes.constants';
 import { ThemeService } from '../../../../core/services/theme.service';
-import { lucidePalette, lucideType, lucideSparkles, lucideLayout, lucideFileText, lucideMaximize2, lucidePrinter, lucideScissors, lucideImage, lucideTable, lucideChevronDown, lucideChevronUp, lucideLayers, lucideMousePointer, lucideAlignLeft, lucideGroup, lucideRotateCw, lucideArrowUpRight } from '@ng-icons/lucide';
+import { lucideLayout, lucideFileText, lucideMaximize2, lucidePrinter, lucideScissors, lucideImage, lucideChevronDown, lucideChevronUp, lucideLayers, lucideMousePointer, lucideGroup, lucideRotateCw, lucideArrowUpRight, lucideTrash2 } from '@ng-icons/lucide';
 
-export interface ThemePreset {
-  id: PageThemeId;
-  name: string;
-  headerBg: string;
-  accent: string;
-  fontFamily: string;
-}
-
-export const THEME_PRESETS: ThemePreset[] = [
-  { id: 'office', name: 'Office (Predeterminado)', headerBg: '#1f4e78', accent: '#107c41', fontFamily: 'Aptos Narrow' },
-  { id: 'facet', name: 'Facet (Esmeralda)', headerBg: '#1b5e20', accent: '#2e7d32', fontFamily: 'Calibri' },
-  { id: 'integral', name: 'Integral (Azul Marino)', headerBg: '#0f172a', accent: '#0284c7', fontFamily: 'Arial' },
-  { id: 'ion', name: 'Ion (Púrpura Moderno)', headerBg: '#4c1d95', accent: '#7c3aed', fontFamily: 'Calibri' },
-  { id: 'organic', name: 'Organic (Tierra)', headerBg: '#78350f', accent: '#d97706', fontFamily: 'Aptos Narrow' },
-  { id: 'retrospect', name: 'Retrospect (Coral)', headerBg: '#9a3412', accent: '#ea580c', fontFamily: 'Consolas' },
-];
+export type ThemePreset = ExcelThemePreset;
+export const THEME_PRESETS: readonly ThemePreset[] = EXCEL_THEME_PRESETS;
 
 @Component({
   selector: 'app-excel-page-layout-toolbar',
   standalone: true,
   imports: [CommonModule, FormsModule, LucideDynamicIcon],
   providers: [
-    provideLucideIcons({ lucidePalette,
-      lucideType,
-      lucideSparkles,
+    provideLucideIcons({
       lucideLayout,
       lucideFileText,
       lucideMaximize2,
       lucidePrinter,
       lucideScissors,
       lucideImage,
-      lucideTable,
       lucideChevronDown,
       lucideChevronUp,
       lucideLayers,
       lucideMousePointer,
-      lucideAlignLeft,
       lucideGroup,
       lucideRotateCw,
-      lucideArrowUpRight }),
+      lucideArrowUpRight,
+      lucideTrash2 }),
   ],
   templateUrl: './excel-page-layout-toolbar.component.html',
   styleUrls: ['./excel-page-layout-toolbar.component.css'],
 })
 export class ExcelPageLayoutToolbarComponent {
-  @Input() config: PageLayoutConfig = {
-    theme: 'office',
-    margins: 'normal',
-    orientation: 'portrait',
-    size: 'letter',
-    widthPages: 'Automatic',
-    heightPages: 'Automatic',
-    scale: 100,
-    gridlinesPrint: true,
-    headingsPrint: true,
-  };
+  @Input() config: PageLayoutConfig = createDefaultPageLayoutConfig();
   @Input() showGridlines = true;
   @Input() showHeadings = true;
   @Input() zoom = 100;
   @Input() hasSelectedChart = false;
+  @Input() selectedChart: EmbeddedChart | null = null;
+  @Input() charts: EmbeddedChart[] = [];
 
   @Output() updateConfig = new EventEmitter<Partial<PageLayoutConfig>>();
   @Output() toggleGridlines = new EventEmitter<boolean>();
@@ -76,12 +58,18 @@ export class ExcelPageLayoutToolbarComponent {
   @Output() clearPrintArea = new EventEmitter<void>();
   @Output() bringChartForward = new EventEmitter<void>();
   @Output() sendChartBackward = new EventEmitter<void>();
+  @Output() rotateChart = new EventEmitter<void>();
+  @Output() groupChart = new EventEmitter<void>();
+  @Output() selectChartById = new EventEmitter<string>();
+  @Output() deleteChartById = new EventEmitter<string>();
 
   readonly themeService = inject(ThemeService);
   readonly themePresets = THEME_PRESETS;
   readonly Math = Math;
 
-  openMenu: 'none' | 'themes' | 'margins' | 'orientation' | 'size' | 'printArea' | 'background' = 'none';
+  openMenu: 'none' | 'themes' | 'margins' | 'orientation' | 'size' | 'printArea' | 'background' | 'selectionPane' = 'none';
+  menuTop = 0;
+  menuLeft = 0;
 
   readonly marginsOptions: { id: PageMarginsId; label: string; desc: string }[] = [
     { id: 'normal', label: 'Normal', desc: 'Sup/Inf: 1.91 cm · Izq/Der: 1.78 cm' },
@@ -100,6 +88,19 @@ export class ExcelPageLayoutToolbarComponent {
     { id: 'legal', label: 'Legal (Oficio)', dim: '21.59 cm x 35.56 cm' },
   ];
 
+  readonly scaleAxisOptions: Array<{
+    key: 'widthPages' | 'heightPages';
+    icon: string;
+    label: string;
+  }> = [
+    { key: 'widthPages', icon: '↔', label: 'Width:' },
+    { key: 'heightPages', icon: '↕', label: 'Height:' },
+  ];
+
+  onScaleAxisChange(key: 'widthPages' | 'heightPages', value: string): void {
+    this.updateConfig.emit(key === 'widthPages' ? { widthPages: value } : { heightPages: value });
+  }
+
   readonly backgroundOptions: { label: string; url: string | null }[] = [
     { label: 'Sin fondo (Blanco limpio)', url: null },
     { label: 'Cuadrícula Técnica Suave', url: 'https://picsum.photos/id/106/1200/800' },
@@ -107,13 +108,28 @@ export class ExcelPageLayoutToolbarComponent {
     { label: 'Paisaje Minimalista', url: 'https://picsum.photos/id/1015/1200/800' },
   ];
 
-  toggleMenu(menu: 'themes' | 'margins' | 'orientation' | 'size' | 'printArea' | 'background', event?: MouseEvent): void {
-    if (event) event.stopPropagation();
+  toggleMenu(menu: 'themes' | 'margins' | 'orientation' | 'size' | 'printArea' | 'background' | 'selectionPane', event?: MouseEvent): void {
+    if (event) {
+      event.stopPropagation();
+      const target = event.currentTarget as HTMLElement | null;
+      if (target) {
+        const rect = target.getBoundingClientRect();
+        const menuWidth = 224;
+        const maxLeft = typeof window !== 'undefined' ? window.innerWidth - menuWidth - 8 : rect.left;
+        this.menuTop = Math.round(rect.bottom + 4);
+        this.menuLeft = Math.round(Math.max(8, Math.min(rect.left, maxLeft)));
+      }
+    }
     this.openMenu = this.openMenu === menu ? 'none' : menu;
   }
 
   closeMenus(): void {
     this.openMenu = 'none';
+  }
+
+  @HostListener('window:resize')
+  onWindowResize(): void {
+    this.closeMenus();
   }
 
   @HostListener('document:mousedown', ['$event'])
@@ -122,9 +138,5 @@ export class ExcelPageLayoutToolbarComponent {
     if (!target.closest('.layout-dropdown-menu') && !target.closest('.layout-dropdown-trigger')) {
       this.closeMenus();
     }
-  }
-
-  printTitles(): void {
-    window.print();
   }
 }

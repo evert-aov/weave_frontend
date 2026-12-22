@@ -3,6 +3,7 @@ import { NavigationCancel, NavigationEnd, NavigationError, NavigationStart, Rout
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ThemeService } from './core/services/theme.service';
 import { I18nService } from './core/services/i18n.service';
+import { isTauriRuntime } from './core/utils/tauri';
 
 /**
  * Componente raíz de la aplicación Weave.
@@ -19,13 +20,6 @@ export class App {
   readonly i18n = inject(I18nService);
   readonly isNavigating = signal(true);
 
-  private isTauriRuntime(): boolean {
-    return (
-      typeof window !== 'undefined' &&
-      typeof (window as { __TAURI_INTERNALS__?: { invoke?: unknown } }).__TAURI_INTERNALS__?.invoke === 'function'
-    );
-  }
-
   constructor() {
     inject(Router).events.pipe(takeUntilDestroyed()).subscribe(event => {
       if (event instanceof NavigationStart) this.isNavigating.set(true);
@@ -37,7 +31,7 @@ export class App {
 
   @HostListener('window:keydown', ['$event'])
   preventBackspaceHistoryNavigation(event: KeyboardEvent): void {
-    if (this.isTauriRuntime()) {
+    if (isTauriRuntime()) {
       const key = event.key.toLowerCase();
       if (event.key === 'F5' || ((event.ctrlKey || event.metaKey) && key === 'r')) {
         event.preventDefault();
@@ -60,7 +54,7 @@ export class App {
 
   @HostListener('window:contextmenu', ['$event'])
   preventTauriNativeContextMenu(event: MouseEvent): void {
-    if (!this.isTauriRuntime()) return;
+    if (!isTauriRuntime()) return;
     const target = event.target as HTMLElement | null;
     if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
       return;

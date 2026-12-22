@@ -18,6 +18,7 @@ import {
 } from '../../editor/pure-sheet-editor/services/formula-engine.service';
 import {
   LiveEmbedChartData,
+  buildLiveSheetEmbedPatch,
   colToLetters,
   extractLiveStyledSheetSlice,
   normalizeSheetsFromDocData,
@@ -306,22 +307,14 @@ export class LiveEmbedBlockComponent implements OnInit {
             : slice.recommendedHeightPx;
 
         this.heightPx.set(nextHeight);
-        this.applyContentPatch({
-          sourceNoteId: targetId,
-          sourceTitle: sheetNote.title || this.sourceTitle(),
-          sheetName: slice.sheetName,
-          range: slice.rangeA1,
-          chartId: slice.chartId,
-          previewSheets: slice.sheets,
-          previewActiveSheetId: slice.activeSheetId,
-          previewChart: slice.selectedChart,
-          previewChartGrid: slice.chartGrid,
-          headers: slice.headers,
-          rows: slice.rows,
-          chartData: slice.chartData,
-          heightPx: nextHeight,
-          lastSyncedAt: new Date().toISOString(),
-        });
+        this.applyContentPatch(
+          buildLiveSheetEmbedPatch({
+            sourceNoteId: targetId,
+            sourceTitle: sheetNote.title || this.sourceTitle(),
+            slice,
+            heightPx: nextHeight,
+          }),
+        );
         this.isSyncing.set(false);
       },
       error: () => {

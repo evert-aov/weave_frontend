@@ -569,8 +569,10 @@ export function hitTestChartPlot(
   const isTreemap = isTreemapChartCategory(state.category);
   const isCombo = ['combo', 'stock', 'boxWhisker'].includes(state.category) || state.subType === 'pareto';
 
-  if (isColumn || isCombo) {
-    for (const group of state.barGroups) {
+  const hitBarGroups = (
+    groups: ReadonlyArray<{ label: string; bars: ReadonlyArray<{ key: string; val: number; x: number; y: number; width: number; height: number }> }>,
+  ): ChartHitItem | null => {
+    for (const group of groups) {
       for (let bIdx = 0; bIdx < group.bars.length; bIdx++) {
         const bar = group.bars[bIdx];
         const bx = geom.x(bar.x);
@@ -590,29 +592,17 @@ export function hitTestChartPlot(
         }
       }
     }
+    return null;
+  };
+
+  if (isColumn || isCombo) {
+    const hit = hitBarGroups(state.barGroups);
+    if (hit) return hit;
   }
 
   if (isBar || isFunnel) {
-    for (const group of state.horizontalBarGroups) {
-      for (let bIdx = 0; bIdx < group.bars.length; bIdx++) {
-        const bar = group.bars[bIdx];
-        const bx = geom.x(bar.x);
-        const by = geom.y(bar.y);
-        const bw = Math.max(2, geom.w(bar.width));
-        const bh = Math.max(2, geom.h(bar.height));
-        if (px >= bx && px <= bx + bw && py >= by && py <= by + bh) {
-          return {
-            kind: 'point',
-            label: group.label,
-            series: bar.key,
-            val: bar.val,
-            color: state.getColor(bIdx),
-            x: bx + bw / 2,
-            y: by,
-          };
-        }
-      }
-    }
+    const hit = hitBarGroups(state.horizontalBarGroups);
+    if (hit) return hit;
   }
 
   if (isPie) {

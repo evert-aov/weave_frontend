@@ -1,4 +1,5 @@
 import { zlibSync } from 'fflate';
+import { downloadBlob } from '../../core/utils/download';
 
 export type NativePdfFontStyle = 'normal' | 'bold' | 'italic' | 'bolditalic';
 
@@ -846,14 +847,7 @@ export class NativePdfDocument {
 
   save(filename: string): void {
     const blob = this.output('blob');
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBlob(blob, filename.endsWith('.pdf') ? filename : `${filename}.pdf`);
   }
 
   private buildPdfBytes(): Uint8Array {

@@ -1,35 +1,23 @@
-<div class="insert-ribbon" [class.dark-mode]="darkMode" (mousedown)="keepSelection($event)" (scroll)="openMenu.set(null)" (keydown.escape)="openMenu.set(null)">
+<div class="insert-ribbon" [class.dark-mode]="darkMode" (mousedown)="keepSelection($event)"
+  (scroll)="openMenu.set(null)" (keydown.escape)="openMenu.set(null)">
   <!-- 1. PAGES GROUP (sin Cover page) -->
   <section class="insert-group" [attr.aria-label]="t('word.group.pages', 'Páginas')">
     <div class="control-row">
-      <button
-        type="button"
-        class="btn-vertical"
-        (click)="addNewPage.emit()"
-        [title]="t('word.insert.new_page_tooltip', 'Añadir una hoja nueva en blanco')"
-      >
+      <button type="button" class="btn-vertical" (click)="addNewPage.emit()"
+        [title]="t('word.insert.new_page_tooltip', 'Añadir una hoja nueva en blanco')">
         <svg lucideIcon="file-plus-2" [size]="20" class="icon-blue"></svg>
         <span class="btn-label">{{ t('word.insert.blank_page', 'Página en blanco') }}</span>
       </button>
 
-      <button
-        type="button"
-        class="btn-vertical"
-        (click)="insertPageBreak.emit()"
-        [title]="t('word.insert.page_break_tooltip', 'Dividir en el cursor y enviar el resto a una página nueva')"
-      >
+      <button type="button" class="btn-vertical" (click)="insertPageBreak.emit()"
+        [title]="t('word.insert.page_break_tooltip', 'Dividir en el cursor y enviar el resto a una página nueva')">
         <svg lucideIcon="scissors" [size]="20" class="icon-indigo"></svg>
         <span class="btn-label">{{ t('word.insert.page_break', 'Salto de página') }}</span>
       </button>
 
-      <button
-        type="button"
-        class="btn-vertical"
-        [disabled]="totalPages <= 1"
-        [class.opacity-40]="totalPages <= 1"
+      <button type="button" class="btn-vertical" [disabled]="totalPages <= 1" [class.opacity-40]="totalPages <= 1"
         (click)="deletePage.emit()"
-        [title]="t('word.insert.delete_page_tooltip', 'Eliminar la página actual del documento')"
-      >
+        [title]="t('word.insert.delete_page_tooltip', 'Eliminar la página actual del documento')">
         <svg lucideIcon="trash-2" [size]="20" class="text-red-500"></svg>
         <span class="btn-label text-red-600">{{ t('word.insert.delete_page', 'Eliminar página') }}</span>
       </button>
@@ -40,12 +28,8 @@
   <!-- 2. TABLES GROUP -->
   <section class="insert-group" [attr.aria-label]="t('word.group.tables', 'Tablas')">
     <div class="control-row relative">
-      <button
-        type="button"
-        class="btn-vertical"
-        (click)="toggleMenu('tablePicker', $event)"
-        [title]="t('word.insert.table', 'Tabla')"
-      >
+      <button type="button" class="btn-vertical" (click)="toggleMenu('tablePicker', $event)"
+        [title]="t('word.insert.table', 'Tabla')">
         <svg lucideIcon="table" [size]="20" class="icon-blue"></svg>
         <span class="btn-label flex items-center gap-0.5">
           {{ t('word.insert.table', 'Tabla') }}
@@ -54,13 +38,10 @@
       </button>
 
       @if (openMenu() === 'tablePicker') {
-        <div class="fixed z-[1000]" [style.top.px]="menuPos().top" [style.left.px]="menuPos().left">
-          <app-word-table-picker
-            [darkMode]="darkMode"
-            (selectTable)="insertTable.emit($event); openMenu.set(null)"
-            (close)="openMenu.set(null)"
-          ></app-word-table-picker>
-        </div>
+      <div class="fixed z-[1000]" [style.top.px]="menuPos().top" [style.left.px]="menuPos().left">
+        <app-word-table-picker [darkMode]="darkMode" (selectTable)="insertTable.emit($event); openMenu.set(null)"
+          (close)="openMenu.set(null)"></app-word-table-picker>
+      </div>
       }
     </div>
     <span class="group-label">{{ t('word.group.tables', 'Tablas') }}</span>
@@ -70,46 +51,30 @@
   <section class="insert-group illustrations-group" [attr.aria-label]="t('word.group.illustrations', 'Ilustraciones')">
     <div class="control-row">
       <!-- Pictures -->
-      <button
-        type="button"
-        class="btn-vertical"
-        (click)="insertImage.emit()"
-        [title]="t('word.insert.image', 'Imágenes')"
-      >
+      <button type="button" class="btn-vertical" (click)="insertImage.emit()"
+        [title]="t('word.insert.image', 'Imágenes')">
         <svg lucideIcon="image" [size]="20" class="icon-cyan"></svg>
         <span class="btn-label">{{ t('word.insert.image', 'Imágenes') }}</span>
       </button>
 
       <!-- Dibujo / Formas en Lienzo (estilo Google Docs) -->
-      <button
-        type="button"
-        class="btn-vertical"
-        (click)="onNewCanvas()"
-        [title]="t('word.insert.shapes', 'Dibujo / Formas en lienzo')"
-      >
+      <button type="button" class="btn-vertical" (click)="onNewCanvas()"
+        [title]="t('word.insert.shapes', 'Dibujo / Formas en lienzo')">
         <svg lucideIcon="shapes" [size]="20" class="icon-blue"></svg>
         <span class="btn-label">{{ t('word.insert.drawing', 'Dibujo') }}</span>
       </button>
 
       <!-- Icons (Lucide Icons Library) -->
-      <button
-        type="button"
-        class="btn-vertical"
-        (click)="openIconsModal.emit()"
-        [title]="t('word.insert.icons', 'Iconos')"
-      >
+      <button type="button" class="btn-vertical" (click)="openIconsModal.emit()"
+        [title]="t('word.insert.icons', 'Iconos')">
         <svg lucideIcon="smile" [size]="20" class="icon-teal"></svg>
         <span class="btn-label">{{ t('word.insert.icons', 'Iconos') }}</span>
       </button>
 
 
       <!-- SmartArt (Image 2) -->
-      <button
-        type="button"
-        class="btn-vertical"
-        (click)="openSmartArtModal.emit()"
-        [title]="t('word.insert.smartart', 'SmartArt')"
-      >
+      <button type="button" class="btn-vertical" (click)="openSmartArtModal.emit()"
+        [title]="t('word.insert.smartart', 'SmartArt')">
         <div class="smartart-icon-wrap">
           <svg lucideIcon="shapes" [size]="20" class="icon-green"></svg>
         </div>
@@ -117,23 +82,15 @@
       </button>
 
       <!-- Chart -->
-      <button
-        type="button"
-        class="btn-vertical"
-        (click)="insertChartTable.emit()"
-        [title]="t('word.insert.chart', 'Gráfico')"
-      >
+      <button type="button" class="btn-vertical" (click)="insertChartTable.emit()"
+        [title]="t('word.insert.chart', 'Gráfico')">
         <svg lucideIcon="bar-chart-3" [size]="20" class="icon-blue"></svg>
         <span class="btn-label">{{ t('word.insert.chart', 'Gráfico') }}</span>
       </button>
 
       <!-- Screenshot -->
-      <button
-        type="button"
-        class="btn-vertical"
-        (click)="insertScreenshot.emit()"
-        [title]="t('word.insert.screenshot', 'Captura')"
-      >
+      <button type="button" class="btn-vertical" (click)="insertScreenshot.emit()"
+        [title]="t('word.insert.screenshot', 'Captura')">
         <svg lucideIcon="camera" [size]="20" class="icon-slate"></svg>
         <span class="btn-label">{{ t('word.insert.screenshot', 'Captura') }}</span>
       </button>
@@ -144,12 +101,7 @@
   <!-- 4. LINKS GROUP (sin bookmark, sin crossreference) -->
   <section class="insert-group" [attr.aria-label]="t('word.group.links', 'Vínculos')">
     <div class="control-row">
-      <button
-        type="button"
-        class="btn-vertical"
-        (click)="insertLink.emit()"
-        [title]="t('word.insert.link', 'Vínculo')"
-      >
+      <button type="button" class="btn-vertical" (click)="insertLink.emit()" [title]="t('word.insert.link', 'Vínculo')">
         <svg lucideIcon="link" [size]="20" class="icon-blue"></svg>
         <span class="btn-label">{{ t('word.insert.link', 'Vínculo') }}</span>
       </button>
@@ -160,12 +112,8 @@
   <!-- 5. COMMENTS GROUP -->
   <section class="insert-group" [attr.aria-label]="t('word.group.comments', 'Comentarios')">
     <div class="control-row">
-      <button
-        type="button"
-        class="btn-vertical"
-        (click)="insertComment.emit()"
-        [title]="t('word.insert.comment', 'Comentario')"
-      >
+      <button type="button" class="btn-vertical" (click)="insertComment.emit()"
+        [title]="t('word.insert.comment', 'Comentario')">
         <svg lucideIcon="message-square" [size]="20" class="icon-amber"></svg>
         <span class="btn-label">{{ t('word.insert.comment', 'Comentario') }}</span>
       </button>
@@ -176,32 +124,20 @@
   <!-- 6. HEADER & FOOTER GROUP -->
   <section class="insert-group" [attr.aria-label]="t('word.group.header_footer', 'Encabezado y pie')">
     <div class="control-row stacked-rows">
-      <button
-        type="button"
-        class="btn-compact"
-        (click)="focusHeaderArea.emit()"
-        [title]="t('word.insert.header', 'Encabezado')"
-      >
+      <button type="button" class="btn-compact" (click)="focusHeaderArea.emit()"
+        [title]="t('word.insert.header', 'Encabezado')">
         <svg lucideIcon="panel-top" [size]="14" class="icon-blue"></svg>
         <span>{{ t('word.insert.header', 'Encabezado') }}</span>
       </button>
 
-      <button
-        type="button"
-        class="btn-compact"
-        (click)="focusFooterArea.emit()"
-        [title]="t('word.insert.footer', 'Pie de página')"
-      >
+      <button type="button" class="btn-compact" (click)="focusFooterArea.emit()"
+        [title]="t('word.insert.footer', 'Pie de página')">
         <svg lucideIcon="panel-bottom" [size]="14" class="icon-indigo"></svg>
         <span>{{ t('word.insert.footer', 'Pie de página') }}</span>
       </button>
 
-      <button
-        type="button"
-        class="btn-compact"
-        (click)="insertPageNumber.emit()"
-        [title]="t('word.insert.page_number', 'Número de página')"
-      >
+      <button type="button" class="btn-compact" (click)="insertPageNumber.emit()"
+        [title]="t('word.insert.page_number', 'Número de página')">
         <svg lucideIcon="hash" [size]="14" class="icon-slate"></svg>
         <span>{{ t('word.insert.page_number', 'Número de pág.') }}</span>
       </button>
@@ -212,24 +148,16 @@
   <!-- 7. TEXT GROUP (sin quick parts, sin objects) -->
   <section class="insert-group text-group" [attr.aria-label]="t('word.group.text', 'Texto')">
     <div class="control-row">
-      <button
-        type="button"
-        class="btn-vertical"
-        (click)="insertTextBox.emit()"
-        [title]="t('word.insert.text_box', 'Cuadro de texto')"
-      >
+      <button type="button" class="btn-vertical" (click)="insertTextBox.emit()"
+        [title]="t('word.insert.text_box', 'Cuadro de texto')">
         <svg lucideIcon="type" [size]="20" class="icon-blue"></svg>
         <span class="btn-label">{{ t('word.insert.text_box', 'Cuadro de texto') }}</span>
       </button>
 
       <!-- Code Block dropdown -->
       <div class="relative">
-        <button
-          type="button"
-          class="btn-vertical"
-          (click)="toggleMenu('code', $event)"
-          [title]="t('word.insert.code_block', 'Insertar bloque de código o diagrama ASCII (atajo: ``` + Enter)')"
-        >
+        <button type="button" class="btn-vertical" (click)="toggleMenu('code', $event)"
+          [title]="t('word.insert.code_block', 'Insertar bloque de código o diagrama ASCII (atajo: ``` + Enter)')">
           <svg lucideIcon="code" [size]="20" class="icon-indigo"></svg>
           <span class="btn-label flex items-center gap-0.5">
             {{ t('word.insert.code', 'Código') }}
@@ -238,40 +166,26 @@
         </button>
 
         @if (openMenu() === 'code') {
-          <div class="code-dropdown-menu" role="menu" [style.top.px]="menuPos().top" [style.left.px]="menuPos().left">
-            <div class="wordart-title">{{ t('word.insert.code_language', 'Bloque de código') }}</div>
-            @for (lang of codeLanguages; track lang) {
-              <button
-                type="button"
-                class="code-lang-item"
-                role="menuitem"
-                (click)="selectCodeLanguage(lang)"
-              >
-                <span class="font-mono">{{ lang }}</span>
-              </button>
-            }
-          </div>
+        <div class="code-dropdown-menu" role="menu" [style.top.px]="menuPos().top" [style.left.px]="menuPos().left">
+          <div class="wordart-title">{{ t('word.insert.code_language', 'Bloque de código') }}</div>
+          @for (lang of codeLanguages; track lang) {
+          <button type="button" class="code-lang-item" role="menuitem" (click)="selectCodeLanguage(lang)">
+            <span class="font-mono">{{ lang }}</span>
+          </button>
+          }
+        </div>
         }
       </div>
 
-      <button
-        type="button"
-        class="btn-vertical"
-        (click)="insertNote.emit()"
-        [title]="t('word.insert.note', 'Nota')"
-      >
+      <button type="button" class="btn-vertical" (click)="insertNote.emit()" [title]="t('word.insert.note', 'Nota')">
         <svg lucideIcon="sticky-note" [size]="20" class="icon-blue"></svg>
         <span class="btn-label">{{ t('word.insert.note', 'Nota') }}</span>
       </button>
 
       <!-- WordArt dropdown -->
       <div class="relative">
-        <button
-          type="button"
-          class="btn-vertical"
-          (click)="toggleMenu('wordart', $event)"
-          [title]="t('word.insert.wordart', 'WordArt')"
-        >
+        <button type="button" class="btn-vertical" (click)="toggleMenu('wordart', $event)"
+          [title]="t('word.insert.wordart', 'WordArt')">
           <svg lucideIcon="sparkles" [size]="20" class="icon-purple"></svg>
           <span class="btn-label flex items-center gap-0.5">
             {{ t('word.insert.wordart', 'WordArt') }}
@@ -280,51 +194,34 @@
         </button>
 
         @if (openMenu() === 'wordart') {
-          <div class="wordart-dropdown-menu" [style.top.px]="menuPos().top" [style.left.px]="menuPos().left">
-            <div class="wordart-title">{{ t('word.insert.wordart', 'Estilos WordArt') }}</div>
-            <div class="wordart-grid">
-              @for (preset of wordArtPresets; track preset.id) {
-                <button
-                  type="button"
-                  class="wordart-preset-btn"
-                  [style]="preset.cssStyle"
-                  (click)="selectWordArt(preset)"
-                >
-                  A
-                </button>
-              }
-            </div>
+        <div class="wordart-dropdown-menu" [style.top.px]="menuPos().top" [style.left.px]="menuPos().left">
+          <div class="wordart-title">{{ t('word.insert.wordart', 'Estilos WordArt') }}</div>
+          <div class="wordart-grid">
+            @for (preset of wordArtPresets; track preset.id) {
+            <button type="button" class="wordart-preset-btn" [style]="preset.cssStyle" (click)="selectWordArt(preset)">
+              A
+            </button>
+            }
           </div>
+        </div>
         }
       </div>
 
       <div class="control-row stacked-rows">
-        <button
-          type="button"
-          class="btn-compact"
-          (click)="insertDropCap.emit()"
-          [title]="t('word.insert.drop_cap', 'Letra capital')"
-        >
+        <button type="button" class="btn-compact" (click)="insertDropCap.emit()"
+          [title]="t('word.insert.drop_cap', 'Letra capital')">
           <span class="font-serif font-bold text-sm text-blue-700">A=</span>
           <span>{{ t('word.insert.drop_cap', 'Letra capital') }}</span>
         </button>
 
-        <button
-          type="button"
-          class="btn-compact"
-          (click)="insertSignatureLine.emit()"
-          [title]="t('word.insert.signature_line', 'Línea de firma')"
-        >
+        <button type="button" class="btn-compact" (click)="insertSignatureLine.emit()"
+          [title]="t('word.insert.signature_line', 'Línea de firma')">
           <svg lucideIcon="pen-tool" [size]="13" class="icon-blue"></svg>
           <span>{{ t('word.insert.signature_line', 'Línea de firma') }}</span>
         </button>
 
-        <button
-          type="button"
-          class="btn-compact"
-          (click)="insertDateTime.emit()"
-          [title]="t('word.insert.date_time', 'Fecha y hora')"
-        >
+        <button type="button" class="btn-compact" (click)="insertDateTime.emit()"
+          [title]="t('word.insert.date_time', 'Fecha y hora')">
           <svg lucideIcon="calendar" [size]="13" class="icon-slate"></svg>
           <span>{{ t('word.insert.date_time', 'Fecha y hora') }}</span>
         </button>
@@ -336,23 +233,15 @@
   <!-- 8. SYMBOLS GROUP -->
   <section class="insert-group symbols-group" [attr.aria-label]="t('word.group.symbols', 'Símbolos')">
     <div class="control-row">
-      <button
-        type="button"
-        class="btn-vertical"
-        (click)="openLatexModal.emit()"
-        [title]="t('word.insert.latex_tooltip', 'Insertar Fórmula Matemática / Científica en LaTeX')"
-      >
+      <button type="button" class="btn-vertical" (click)="openLatexModal.emit()"
+        [title]="t('word.insert.latex_tooltip', 'Insertar Fórmula Matemática / Científica en LaTeX')">
         <span class="font-serif font-bold text-xl text-blue-700 leading-none">π</span>
         <span class="btn-label">{{ t('word.insert.equation', 'Ecuación') }}</span>
       </button>
 
       <div class="relative">
-        <button
-          type="button"
-          class="btn-vertical"
-          (click)="toggleMenu('symbols', $event)"
-          [title]="t('word.insert.symbol', 'Símbolo')"
-        >
+        <button type="button" class="btn-vertical" (click)="toggleMenu('symbols', $event)"
+          [title]="t('word.insert.symbol', 'Símbolo')">
           <span class="font-serif font-bold text-xl text-slate-800 leading-none">Ω</span>
           <span class="btn-label flex items-center gap-0.5">
             {{ t('word.insert.symbol', 'Símbolo') }}
@@ -361,15 +250,15 @@
         </button>
 
         @if (openMenu() === 'symbols') {
-          <div class="symbols-dropdown-menu" [style.top.px]="menuPos().top" [style.left.px]="menuPos().left">
-            <div class="symbols-grid">
-              @for (sym of symbols; track sym) {
-                <button type="button" class="symbol-tile" (click)="selectSymbol(sym)">
-                  {{ sym }}
-                </button>
-              }
-            </div>
+        <div class="symbols-dropdown-menu" [style.top.px]="menuPos().top" [style.left.px]="menuPos().left">
+          <div class="symbols-grid">
+            @for (sym of symbols; track sym) {
+            <button type="button" class="symbol-tile" (click)="selectSymbol(sym)">
+              {{ sym }}
+            </button>
+            }
           </div>
+        </div>
         }
       </div>
     </div>

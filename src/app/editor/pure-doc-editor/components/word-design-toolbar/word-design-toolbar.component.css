@@ -43,58 +43,7 @@
   min-width: 0;
 }
 
-.control-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  height: 48px;
-  min-height: 48px;
-  max-height: 48px;
-}
-
-.btn-vertical {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  padding: 4px 6px;
-  min-width: 50px;
-  height: 48px;
-  min-height: 48px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-  transition: all 0.15s;
-
-  &:hover {
-    background: #eff6ff;
-    border-color: #bfdbfe;
-  }
-
-  .btn-label {
-    font-size: 10.5px;
-    color: #475569;
-    text-align: center;
-    line-height: 1.1;
-    white-space: nowrap;
-  }
-}
-
-.group-label {
-  font-size: 10px;
-  color: #64748b;
-  text-align: center;
-  margin-top: auto;
-  padding-top: 2px;
-  height: 16px;
-  min-height: 16px;
-  line-height: 16px;
-  user-select: none;
-}
+/* Duplicated ribbon base rules moved to shared ribbon.css */
 
 /* ==================== DOCUMENT STYLES GALLERY (Matching Image 0) ==================== */
 .doc-styles-gallery {

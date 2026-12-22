@@ -6,6 +6,7 @@ import { ChartAppearance, ChartDataConfig, ChartCategory, ChartSubType, Selectio
 import { ExcelChartRendererComponent } from '../excel-chart-renderer/excel-chart-renderer.component';
 import { ThemeService } from '../../../../core/services/theme.service';
 import { I18nService } from '../../../../core/services/i18n.service';
+import { ModalShellComponent } from '../../../../shared/components/modal/modal-shell.component';
 
 export interface ChartCategoryDef {
   id: ChartCategory;
@@ -215,7 +216,7 @@ export const CHART_CATEGORIES_DEF: ChartCategoryDef[] = [
 @Component({
   selector: 'app-excel-chart-modal',
   standalone: true,
-  imports: [CommonModule, LucideDynamicIcon, ExcelChartRendererComponent],
+  imports: [CommonModule, LucideDynamicIcon, ExcelChartRendererComponent, ModalShellComponent],
   providers: [
     provideLucideIcons({ lucideBarChart2,
       lucideTrendingUp,

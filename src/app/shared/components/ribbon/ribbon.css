@@ -1,0 +1,270 @@
+/* Base compartida de diseño para todos los cuadros de herramientas (Word, Excel, PDF y futuros editores). */
+:root {
+  --ribbon-panel: var(--bg);
+  --ribbon-surface: var(--panel);
+  --ribbon-border: var(--border);
+  --ribbon-border-strong: var(--border-strong);
+  --ribbon-text: var(--text);
+  --ribbon-muted: var(--muted);
+  --ribbon-hover: var(--soft);
+  --ribbon-active-bg: var(--accent-soft);
+  --ribbon-active-border: color-mix(in srgb, var(--accent) 45%, var(--border));
+  --ribbon-active-text: var(--accent);
+  --ribbon-radius: 14px;
+  --ribbon-btn-radius: 7px;
+  --ribbon-group-pad: 10px;
+  --ribbon-shadow: 0 1px 2px rgb(0 0 0 / 4%);
+}
+
+body.dark,
+.app.dark {
+  --ribbon-shadow: none;
+}
+
+.weave-ribbon-pill,
+.ribbon-pill-container {
+  border: 1px solid var(--ribbon-border);
+  border-radius: var(--ribbon-radius);
+  background: var(--ribbon-panel);
+  color: var(--ribbon-text);
+  box-shadow: var(--ribbon-shadow);
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.weave-ribbon-group,
+.ribbon-group {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  position: relative;
+  gap: 2px;
+  padding: 0 var(--ribbon-group-pad);
+  border-right: 1px solid var(--ribbon-border);
+  min-width: 0;
+  height: 100%;
+  flex-shrink: 0;
+}
+
+.weave-ribbon-group:first-child,
+.ribbon-group:first-child {
+  padding-left: 0;
+}
+
+.weave-ribbon-group:last-child,
+.ribbon-group:last-child {
+  border-right: none;
+}
+
+.weave-group-label,
+.group-label {
+  font-size: 10px;
+  color: var(--ribbon-muted);
+  text-align: center;
+  margin-top: auto;
+  padding-top: 2px;
+  min-height: 16px;
+  height: 16px;
+  line-height: 16px;
+  white-space: nowrap;
+  letter-spacing: -0.01em;
+}
+
+.weave-control-row,
+.control-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 48px;
+  height: 48px;
+}
+
+.weave-stacked-rows,
+.stacked-rows {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  height: 48px;
+}
+
+.weave-row-controls,
+.row-controls {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.weave-btn-vertical,
+.btn-vertical {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 6px;
+  min-width: 48px;
+  min-height: 48px;
+  height: 48px;
+  border: 1px solid transparent;
+  border-radius: var(--ribbon-btn-radius);
+  background: transparent;
+  color: var(--ribbon-text);
+  cursor: pointer;
+  font: inherit;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.btn-label {
+  font-size: 10.5px;
+  color: var(--ribbon-muted);
+  text-align: center;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.weave-btn-compact,
+.btn-compact {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  height: 22px;
+  border: 1px solid transparent;
+  border-radius: var(--ribbon-btn-radius);
+  background: transparent;
+  color: var(--ribbon-text);
+  cursor: pointer;
+  font-size: 11px;
+  white-space: nowrap;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.weave-btn-fmt,
+.btn-fmt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border: 1px solid transparent;
+  border-radius: var(--ribbon-btn-radius);
+  background: transparent;
+  color: var(--ribbon-text);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.weave-btn-vertical:hover:not(:disabled),
+.weave-btn-compact:hover:not(:disabled),
+.weave-btn-fmt:hover:not(:disabled),
+.btn-vertical:hover:not(:disabled),
+.btn-compact:hover:not(:disabled),
+.btn-fmt:hover:not(:disabled) {
+  background: var(--ribbon-hover);
+  border-color: var(--ribbon-border);
+}
+
+.weave-btn-vertical.active,
+.weave-btn-compact.active,
+.weave-btn-fmt.active,
+.btn-vertical.active,
+.btn-compact.active,
+.btn-fmt.active {
+  background: var(--ribbon-active-bg);
+  border-color: var(--ribbon-active-border);
+  color: var(--ribbon-active-text);
+}
+
+.weave-btn-vertical:focus-visible,
+.weave-btn-compact:focus-visible,
+.weave-btn-fmt:focus-visible,
+.btn-vertical:focus-visible,
+.btn-compact:focus-visible,
+.btn-fmt:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.weave-btn-vertical:disabled,
+.weave-btn-compact:disabled,
+.weave-btn-fmt:disabled,
+.btn-vertical:disabled,
+.btn-compact:disabled,
+.btn-fmt:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.weave-ribbon-select,
+.word-select,
+.word-input {
+  height: 24px;
+  line-height: 22px;
+  padding: 0 6px;
+  border-radius: var(--ribbon-btn-radius);
+  border: 1px solid var(--ribbon-border);
+  background: var(--ribbon-panel);
+  color: var(--ribbon-text);
+  font-size: 11.5px;
+  box-sizing: border-box;
+}
+
+.weave-ribbon-select:focus-visible,
+.word-select:focus-visible,
+.word-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.color-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 22px;
+  padding: 0 4px;
+  border: 1px solid var(--ribbon-border);
+  border-radius: var(--ribbon-btn-radius);
+  background: var(--ribbon-panel);
+  cursor: pointer;
+}
+
+.color-letter {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ribbon-text);
+}
+
+.color-btn input[type='color'] {
+  width: 14px;
+  height: 14px;
+  border: none;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.zoom-pill {
+  font-size: 11px;
+  color: var(--ribbon-text);
+  min-width: 40px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.word-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--ribbon-text);
+  white-space: nowrap;
+}
+
+.icon-blue { color: #2563eb; }
+.icon-amber { color: #d97706; }
+.icon-green { color: #16a34a; }
+.icon-red { color: #dc2626; }
+.icon-purple { color: #7c3aed; }
+.icon-slate { color: var(--ribbon-muted); }

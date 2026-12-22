@@ -300,18 +300,20 @@ function normalizeInlineEmphasis(nodes: readonly DocumentNode[]): readonly Docum
   });
 }
 
-export function styleModelApaParagraph(node: ElementNode, template: StyleTemplate, role: string): ElementNode {
-  const cleaned = stripPlainAcademicColors(node) as ElementNode;
-  const rule = template.rules.P;
-  const fontFamilyCss = rule.fontFamily.includes(',') ? rule.fontFamily : `"${rule.fontFamily}", serif`;
-  const styleMap: Record<string, string> = {
-    ...parseCssStyleMap(cleaned.attributes['style']),
+export function buildApaAcademicStyleMap(
+  role: string,
+  fontFamilyCss: string,
+  fontSizePt: number,
+  weightMode: 'keyword' | 'numeric' = 'keyword',
+): Record<string, string> {
+  const isBold = ['number', 'heading', 'cover-title', 'author-note-heading', 'appendix-label', 'appendix-title'].includes(role);
+  return {
     'font-family': fontFamilyCss,
-    'font-size': role === 'footnote' ? `${Math.max(8, rule.fontSizePt - 2)}pt` : `${rule.fontSizePt}pt`,
+    'font-size': role === 'footnote' ? `${Math.max(8, fontSizePt - 2)}pt` : `${fontSizePt}pt`,
     color: '#000000',
     'line-height': role === 'footnote' ? '1' : '2',
-    'margin-top': role === 'author-note-heading' ? `${rule.fontSizePt * 2}pt` : '0pt',
-    'margin-bottom': role === 'cover-title' ? `${rule.fontSizePt * 2}pt` : '0pt',
+    'margin-top': role === 'author-note-heading' ? `${fontSizePt * 2}pt` : '0pt',
+    'margin-bottom': role === 'cover-title' ? `${fontSizePt * 2}pt` : '0pt',
     'margin-left': role === 'reference' ? '36pt' : '0pt',
     'text-indent':
       role === 'reference'
@@ -327,12 +329,19 @@ export function styleModelApaParagraph(node: ElementNode, template: StyleTemplat
       role === 'appendix-title'
         ? 'center'
         : 'left',
-    'font-weight':
-      ['number', 'heading', 'cover-title', 'author-note-heading', 'appendix-label', 'appendix-title'].includes(role)
-        ? 'bold'
-        : 'normal',
+    'font-weight': weightMode === 'numeric' ? (isBold ? '700' : '400') : (isBold ? 'bold' : 'normal'),
     'font-style': role === 'title' ? 'italic' : 'normal',
     'text-decoration': 'none',
+  };
+}
+
+export function styleModelApaParagraph(node: ElementNode, template: StyleTemplate, role: string): ElementNode {
+  const cleaned = stripPlainAcademicColors(node) as ElementNode;
+  const rule = template.rules.P;
+  const fontFamilyCss = rule.fontFamily.includes(',') ? rule.fontFamily : `"${rule.fontFamily}", serif`;
+  const styleMap: Record<string, string> = {
+    ...parseCssStyleMap(cleaned.attributes['style']),
+    ...buildApaAcademicStyleMap(role, fontFamilyCss, rule.fontSizePt, 'keyword'),
   };
   return {
     ...cleaned,

@@ -200,6 +200,58 @@ export class WorkspaceActionsService {
     );
   }
 
+  private openLocalOfficeNote(params: {
+    docType: DocType;
+    title: string;
+    file: File;
+    space: string;
+    fileHandle: import('./local-file-registry.service').LocalFileHandle | null;
+    filePath?: string;
+    docData: unknown;
+    lead?: string;
+    blocks?: Note['blocks'];
+    tags?: string[];
+    sizeBytes?: number;
+    bytes?: Uint8Array;
+    onCreated?: (note: Note) => void;
+  }): void {
+    const localId = `local-${params.docType}-${crypto.randomUUID()}`;
+    this.localFiles.register({
+      noteId: localId,
+      docType: params.docType,
+      fileName: params.file.name,
+      ...(params.filePath ? { filePath: params.filePath } : {}),
+      fileHandle: params.fileHandle,
+      lastModified: params.file.lastModified,
+      dirty: false,
+      ...(params.bytes ? { bytes: params.bytes } : {}),
+    });
+    this.localFiles.upsertRecent({
+      id: localId,
+      title: params.title,
+      docType: params.docType,
+      fileName: params.file.name,
+      ...(params.filePath ? { filePath: params.filePath } : {}),
+      sizeBytes: params.sizeBytes ?? (params.file.size || undefined),
+      space: params.space,
+      updatedAt: new Date().toISOString(),
+      source: 'disk',
+    });
+    const localNote: Note = {
+      _id: localId,
+      userId: 'local',
+      title: params.title,
+      ...(params.lead !== undefined ? { lead: params.lead } : {}),
+      space: params.space,
+      blocks: params.blocks ?? [],
+      tags: params.tags ?? [],
+      docType: params.docType,
+      docData: params.docData,
+    };
+    this.notes.openLocalNote(localNote);
+    params.onCreated?.(localNote);
+  }
+
   private async openParsedOfficeFile(
     file: File,
     docType: DocType,
@@ -215,39 +267,16 @@ export class WorkspaceActionsService {
       const source = await file.text();
       const latexDocData = { source, content: source };
       if (localOnly) {
-        const localId = `local-latex-${crypto.randomUUID()}`;
-        this.localFiles.register({
-          noteId: localId,
+        this.openLocalOfficeNote({
           docType: 'latex',
-          fileName: file.name,
-          ...(filePath ? { filePath } : {}),
+          title: baseTitle,
+          file,
+          space: path,
           fileHandle,
-          lastModified: file.lastModified,
-          dirty: false,
-        });
-        this.localFiles.upsertRecent({
-          id: localId,
-          title: baseTitle,
-          docType: 'latex',
-          fileName: file.name,
-          ...(filePath ? { filePath } : {}),
-          sizeBytes: file.size || undefined,
-          space: path,
-          updatedAt: new Date().toISOString(),
-          source: 'disk',
-        });
-        const localNote: Note = {
-          _id: localId,
-          userId: 'local',
-          title: baseTitle,
-          space: path,
-          blocks: [],
-          tags: [],
-          docType: 'latex',
+          filePath,
           docData: latexDocData,
-        };
-        this.notes.openLocalNote(localNote);
-        onCreated?.(localNote);
+          onCreated,
+        });
         return;
       }
       const created = await firstValueFrom(this.notes.createNote(baseTitle, path, 'latex'));
@@ -275,40 +304,19 @@ export class WorkspaceActionsService {
       const resolvedDocData = parsed['docData'] ?? null;
 
       if (localOnly) {
-        const localId = `local-${resolvedType}-${crypto.randomUUID()}`;
-        this.localFiles.register({
-          noteId: localId,
+        this.openLocalOfficeNote({
           docType: resolvedType,
-          fileName: file.name,
-          ...(filePath ? { filePath } : {}),
-          fileHandle,
-          lastModified: file.lastModified,
-          dirty: false,
-        });
-        this.localFiles.upsertRecent({
-          id: localId,
-          title: resolvedTitle,
-          docType: resolvedType,
-          fileName: file.name,
-          ...(filePath ? { filePath } : {}),
-          sizeBytes: file.size || undefined,
-          space: path,
-          updatedAt: new Date().toISOString(),
-          source: 'disk',
-        });
-        const localNote: Note = {
-          _id: localId,
-          userId: 'local',
           title: resolvedTitle,
           lead: resolvedLead,
-          space: path,
           blocks: resolvedBlocks,
           tags: resolvedTags,
-          docType: resolvedType,
+          file,
+          space: path,
+          fileHandle,
+          filePath,
           docData: resolvedDocData,
-        };
-        this.notes.openLocalNote(localNote);
-        onCreated?.(localNote);
+          onCreated,
+        });
         return;
       }
       const created = await firstValueFrom(this.notes.createNote(resolvedTitle, path, resolvedType));
@@ -327,43 +335,21 @@ export class WorkspaceActionsService {
         isLocal: localOnly,
       };
       if (localOnly) {
-        const localId = `local-pdf-${crypto.randomUUID()}`;
         const sizeBytes = useTauriRangeStream && filePath
           ? await this.localFiles.getLocalFileSize(filePath).catch(() => file.size)
           : (bytes?.byteLength ?? file.size);
-        this.localFiles.register({
-          noteId: localId,
+        this.openLocalOfficeNote({
           docType: 'pdf',
-          fileName: file.name,
-          ...(filePath ? { filePath } : {}),
+          title: baseTitle,
+          file,
+          space: path,
           fileHandle,
-          lastModified: file.lastModified,
-          dirty: false,
-          ...(bytes ? { bytes } : {}),
-        });
-        this.localFiles.upsertRecent({
-          id: localId,
-          title: baseTitle,
-          docType: 'pdf',
-          fileName: file.name,
-          ...(filePath ? { filePath } : {}),
-          sizeBytes: sizeBytes || undefined,
-          space: path,
-          updatedAt: new Date().toISOString(),
-          source: 'disk',
-        });
-        const localNote: Note = {
-          _id: localId,
-          userId: 'local',
-          title: baseTitle,
-          space: path,
-          blocks: [],
-          tags: [],
-          docType: 'pdf',
+          filePath,
           docData: pdfDocData,
-        };
-        this.notes.openLocalNote(localNote);
-        onCreated?.(localNote);
+          sizeBytes: sizeBytes || undefined,
+          bytes,
+          onCreated,
+        });
         return;
       }
       const created = await firstValueFrom(this.notes.createNote(baseTitle, path, 'pdf'));
@@ -390,39 +376,16 @@ export class WorkspaceActionsService {
         viewMode: 'print' as const,
       };
       if (localOnly) {
-        const localId = `local-doc-${crypto.randomUUID()}`;
-        this.localFiles.register({
-          noteId: localId,
+        this.openLocalOfficeNote({
           docType: 'doc',
-          fileName: file.name,
-          ...(filePath ? { filePath } : {}),
+          title: baseTitle,
+          file,
+          space: path,
           fileHandle,
-          lastModified: file.lastModified,
-          dirty: false,
-        });
-        this.localFiles.upsertRecent({
-          id: localId,
-          title: baseTitle,
-          docType: 'doc',
-          fileName: file.name,
-          ...(filePath ? { filePath } : {}),
-          sizeBytes: file.size || undefined,
-          space: path,
-          updatedAt: new Date().toISOString(),
-          source: 'disk',
-        });
-        const localNote: Note = {
-          _id: localId,
-          userId: 'local',
-          title: baseTitle,
-          space: path,
-          blocks: [],
-          tags: [],
-          docType: 'doc',
+          filePath,
           docData,
-        };
-        this.notes.openLocalNote(localNote);
-        onCreated?.(localNote);
+          onCreated,
+        });
         return;
       }
       const created = await firstValueFrom(this.notes.createNote(baseTitle, path, 'doc'));
@@ -438,39 +401,16 @@ export class WorkspaceActionsService {
       activeSheetId: sheets[0]?.id || 'sheet-1',
     };
     if (localOnly) {
-      const localId = `local-sheet-${crypto.randomUUID()}`;
-      this.localFiles.register({
-        noteId: localId,
+      this.openLocalOfficeNote({
         docType: 'sheet',
-        fileName: file.name,
-        ...(filePath ? { filePath } : {}),
+        title: baseTitle,
+        file,
+        space: path,
         fileHandle,
-        lastModified: file.lastModified,
-        dirty: false,
-      });
-      this.localFiles.upsertRecent({
-        id: localId,
-        title: baseTitle,
-        docType: 'sheet',
-        fileName: file.name,
-        ...(filePath ? { filePath } : {}),
-        sizeBytes: file.size || undefined,
-        space: path,
-        updatedAt: new Date().toISOString(),
-        source: 'disk',
-      });
-      const localNote: Note = {
-        _id: localId,
-        userId: 'local',
-        title: baseTitle,
-        space: path,
-        blocks: [],
-        tags: [],
-        docType: 'sheet',
+        filePath,
         docData: sheetDocData,
-      };
-      this.notes.openLocalNote(localNote);
-      onCreated?.(localNote);
+        onCreated,
+      });
       return;
     }
     const created = await firstValueFrom(this.notes.createNote(baseTitle, path, 'sheet'));

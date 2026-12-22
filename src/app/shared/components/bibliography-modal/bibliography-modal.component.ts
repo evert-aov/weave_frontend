@@ -15,6 +15,7 @@ import {
   CreateBibliographyPayload,
 } from '../../../core/services/bibliography.service';
 import { IconComponent } from '../icon/icon.component';
+import { downloadText } from '../../../core/utils/download';
 
 @Component({
   selector: 'app-bibliography-modal',
@@ -168,13 +169,7 @@ export class BibliographyModalComponent implements OnInit {
 
   downloadBibtex(): void {
     this.bib.exportBibtex().subscribe(({ bibtex }) => {
-      const blob = new Blob([bibtex], { type: 'application/x-bibtex;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'weave-library.bib';
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      downloadText(bibtex, 'weave-library.bib', 'application/x-bibtex;charset=utf-8');
     });
   }
 

@@ -6,13 +6,16 @@ import {
   finalize,
   firstValueFrom,
   from,
+  map,
   Observable,
+  of,
   shareReplay,
   Subject,
   tap,
   throwError,
 } from 'rxjs';
 import { AuthResponse, User } from '../models/user.model';
+import { isTauriRuntime } from '../utils/tauri';
 
 const TAURI_AUTH_STORAGE_KEY = 'weave_tauri_auth';
 
@@ -41,15 +44,8 @@ export class AuthSessionService {
     this.restoreTauriSession();
   }
 
-  private isTauriRuntime(): boolean {
-    return (
-      typeof window !== 'undefined' &&
-      typeof (window as { __TAURI_INTERNALS__?: { invoke?: unknown } }).__TAURI_INTERNALS__?.invoke === 'function'
-    );
-  }
-
   private restoreTauriSession(): void {
-    if (!this.isTauriRuntime()) return;
+    if (!isTauriRuntime()) return;
     try {
       const raw = localStorage.getItem(TAURI_AUTH_STORAGE_KEY);
       if (!raw) return;
@@ -63,7 +59,7 @@ export class AuthSessionService {
   }
 
   private persistTauriSession(response: AuthResponse): void {
-    if (!this.isTauriRuntime()) return;
+    if (!isTauriRuntime()) return;
     try {
       localStorage.setItem(TAURI_AUTH_STORAGE_KEY, JSON.stringify(response));
     } catch {
@@ -72,12 +68,21 @@ export class AuthSessionService {
   }
 
   private clearTauriSession(): void {
-    if (!this.isTauriRuntime()) return;
+    if (!isTauriRuntime()) return;
     try {
       localStorage.removeItem(TAURI_AUTH_STORAGE_KEY);
     } catch {
       /* Storage can be disabled. */
     }
+  }
+
+  /** Restores an active web session from the HttpOnly refresh cookie before routing runs. */
+  bootstrapSession(): Observable<void> {
+    if (isTauriRuntime() || this.token()) return of(undefined);
+    return this.refresh().pipe(
+      map(() => undefined),
+      catchError(() => of(undefined)),
+    );
   }
 
   authenticate(action: 'login' | 'register', data: object): Observable<AuthResponse> {

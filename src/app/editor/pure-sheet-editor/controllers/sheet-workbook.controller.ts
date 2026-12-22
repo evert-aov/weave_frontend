@@ -1,7 +1,8 @@
 import {XLSX_IMPORT_LIMITS} from '../services/xlsx-limits';
+import { downloadBytes, downloadText } from '../../../core/utils/download';
 import type { SheetEditorHooks } from './sheet-editor-hooks';
 import { prepareImportedWorkbook } from '../services/workbook-import';
-import { PageLayoutConfig, Sheet, SheetGrid } from '../models/excel.model';
+import { createDefaultPageLayoutConfig, PageLayoutConfig, Sheet, SheetGrid } from '../models/excel.model';
 import { SAMPLE_BUSINESS_DATA } from '../constants/excel.constants';
 import { bindWorkbookFormulaContext, findWorksheetReferences, formatWorksheetReference, evaluateCellValue, evaluateCellValueCached, FormulaCalculationCache, getCellId, parseCellId } from '../services/formula-engine.service';
 import type { PureSheetEditorComponent } from '../pure-sheet-editor.component';
@@ -154,17 +155,7 @@ export class SheetWorkbookController {
           name: 'Sheet1',
           type: 'grid',
           data: {},
-          pageLayout: {
-            theme: 'office',
-            margins: 'normal',
-            orientation: 'portrait',
-            size: 'letter',
-            widthPages: 'Automatic',
-            heightPages: 'Automatic',
-            scale: 100,
-            gridlinesPrint: true,
-            headingsPrint: true,
-          },
+          pageLayout: createDefaultPageLayoutConfig(),
         },
       ];
       this.editor.activeSheetId = 'sheet1';
@@ -438,9 +429,7 @@ export class SheetWorkbookController {
     try {
       const { writeXlsx } = await import('../services/xlsx.service');
       const bytes = await writeXlsx(sheets);
-      const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-      const a = document.createElement('a'); a.href = url; a.download = `${filename}.xlsx`; a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      downloadBytes(bytes, `${filename}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       this.editor.xlsxNotice = this.editor.i18n.t('excel.xlsx.exported');
     } catch {
       this.editor.xlsxFailed = true; this.editor.xlsxNotice = this.editor.i18n.t('excel.xlsx.failed_export');
@@ -507,29 +496,13 @@ export class SheetWorkbookController {
       rows.push(rowVals.join(','));
     }
 
-    const blob = new Blob([rows.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${this.editor.note.title || 'Hoja_de_calculo'}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadText(rows.join('\r\n'), `${this.editor.note.title || 'Hoja_de_calculo'}.csv`, 'text/csv;charset=utf-8;');
   }
 
   handleUpdatePageLayout(layout: Partial<PageLayoutConfig>): void {
     this.pushUndoSnapshot();
     this.editor.activeSheet.pageLayout = {
-      ...(this.editor.activeSheet.pageLayout || {
-        theme: 'office',
-        margins: 'normal',
-        orientation: 'portrait',
-        size: 'letter',
-        widthPages: 'Automatic',
-        heightPages: 'Automatic',
-        scale: 100,
-        gridlinesPrint: true,
-        headingsPrint: true,
-      }),
+      ...(this.editor.activeSheet.pageLayout || createDefaultPageLayoutConfig()),
       ...layout,
     };
     this.editor.scheduleAutoSave();

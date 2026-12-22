@@ -4,6 +4,8 @@
  * mapas mentales (`mindmap`) y diagramas de secuencia básicos (`sequenceDiagram`).
  */
 
+import { escapeXml } from '../../core/utils/text-escape';
+
 export interface NativeDiagramOptions {
   dark?: boolean;
   fontFamily?: string;
@@ -136,15 +138,6 @@ function getPalette(dark: boolean): DiagramPalette {
     subgraphTitle: '#475569',
     accentColors: ['#4f46e5', '#0284c7', '#059669', '#d97706', '#db2777', '#7c3aed'],
   };
-}
-
-function escapeXml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
 }
 
 function sanitizeId(raw: string): string {

@@ -79,26 +79,33 @@ export class WordMediaController {
   async uploadAndInsertImageFile(file: File, pageIndex?: number): Promise<void> {
     const targetIdx = pageIndex ?? this.editor.activePageIndex();
     this.editor.activePageIndex.set(targetIdx);
-    this.hooks.showToast('Subiendo imagen al servidor...');
+    const isLocal = Boolean(this.hooks.notesService.isLocalNoteId?.(this.hooks.notesService.currentNote?.()?._id));
+    this.hooks.showToast(isLocal ? 'Insertando imagen local...' : 'Subiendo imagen al servidor...');
 
     try {
-      const res = await firstValueFrom(this.hooks.notesService.uploadImage(file));
-      const displayUrl = this.hooks.imageStore.toDisplayUrl(res.url);
+      const displayUrl = isLocal
+        ? await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ''));
+            reader.onerror = () => reject(new Error('No se pudo leer la imagen local'));
+            reader.readAsDataURL(file);
+          })
+        : this.hooks.imageStore.toDisplayUrl((await firstValueFrom(this.hooks.notesService.uploadImage(file))).url);
 
       const figureHtml = `<figure style="margin: 1.5rem auto; text-align: center; max-width: 100%;"><img src="${displayUrl}" alt="${file.name}" style="max-width: 100%; height: auto; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); display: inline-block;" /><figcaption style="font-size: 0.8rem; color: #64748b; text-align: center; margin-top: 6px; font-style: italic;">Figura: ${file.name}</figcaption></figure><p><br/></p>`;
 
       this.hooks.restoreSelection();
       if (this.editor.canvasEnabled()) {
         this.editor.insertHtmlAtCursorOrActivePage(figureHtml);
-        this.hooks.showToast('Imagen persistida físicamente en servidor con éxito');
+        this.hooks.showToast(isLocal ? 'Imagen insertada localmente' : 'Imagen persistida físicamente en servidor con éxito');
         return;
       }
 
       this.insertHtmlIntoPage(figureHtml, targetIdx);
-      this.hooks.showToast('Imagen persistida físicamente en servidor con éxito');
+      this.hooks.showToast(isLocal ? 'Imagen insertada localmente' : 'Imagen persistida físicamente en servidor con éxito');
     } catch (err) {
       console.error('[PureDocEditor] Error subiendo imagen:', err);
-      this.hooks.showToast('Error al subir la imagen al servidor');
+      this.hooks.showToast(isLocal ? 'Error al leer la imagen local' : 'Error al subir la imagen al servidor');
     }
   }
 

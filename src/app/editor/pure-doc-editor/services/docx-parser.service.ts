@@ -1,6 +1,7 @@
 import { DocxTocImport, groupImportedToc, importedTocRuns } from './docx-toc-import';
 import { DocxNoteImport, detectImportedApa } from './docx-note-import';
 import { Injectable } from '@angular/core';
+import { escapeHtml } from '../../../core/utils/text-escape';
 import {
   DocxDocumentProperties,
   DocumentLayoutConfig,
@@ -127,35 +128,13 @@ export class DocxParserService {
       reader.readAsDataURL(blob);
     });
   }
+  private inflateRawFn?: (data: Uint8Array) => Uint8Array;
   private async inflateRawBytes(compressed: Uint8Array): Promise<Uint8Array> {
-    if (typeof DecompressionStream === 'undefined') {
-      throw new Error('Tu navegador no soporta DecompressionStream para descomprimir archivos .docx');
+    if (!this.inflateRawFn) {
+      const { inflateSync } = await import('fflate');
+      this.inflateRawFn = inflateSync;
     }
-    const ds = new DecompressionStream('deflate-raw');
-    const writer = ds.writable.getWriter();
-    writer.write(compressed as BufferSource);
-    writer.close();
-
-    const reader = ds.readable.getReader();
-    const chunks: Uint8Array[] = [];
-    let totalLength = 0;
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (value) {
-        chunks.push(value);
-        totalLength += value.length;
-      }
-    }
-
-    const output = new Uint8Array(totalLength);
-    let offset = 0;
-    for (const chunk of chunks) {
-      output.set(chunk, offset);
-      offset += chunk.length;
-    }
-    return output;
+    return this.inflateRawFn(compressed);
   }
   private getMimeTypeFromFilename(filename: string): string {
     const lower = filename.toLowerCase();
@@ -333,13 +312,6 @@ export class DocxParserService {
     }
     return null;
   }
-  private escapeHtml(str: string): string {
-    return str
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  }
   private matchPaperFormatFromTwips(
     rawWTwips: number,
     rawHTwips: number,
@@ -503,7 +475,7 @@ export class DocxParserService {
       else if (jcVal === 'right' || jcVal === 'end') align = 'right';
 
       fragments.push(
-        `<div style="text-align: ${align}; color: #475569; font-size: 9.5pt;">${this.escapeHtml(text)}</div>`
+        `<div style="text-align: ${align}; color: #475569; font-size: 9.5pt;">${escapeHtml(text)}</div>`
       );
     }
 
@@ -1506,7 +1478,7 @@ export class DocxParserService {
           }
           const heightStyle = cyEmu > 0 ? `height: ${heightPx}px;` : 'height: auto;';
 
-          return `<img src="${relIdToBlobUrl[rId]}" alt="${this.escapeHtml(altText)}" style="width: ${widthPx}px; ${heightStyle} max-width: 100%; display: inline-block; margin: 4pt auto;" />`;
+          return `<img src="${relIdToBlobUrl[rId]}" alt="${escapeHtml(altText)}" style="width: ${widthPx}px; ${heightStyle} max-width: 100%; display: inline-block; margin: 4pt auto;" />`;
         }
         return null;
       };
@@ -1590,7 +1562,7 @@ export class DocxParserService {
           if (runSizePt) stylesForSpan.push(`font-size: ${runSizePt}pt`);
           if (runColor) stylesForSpan.push(`color: ${runColor}`);
 
-          let formatted = this.escapeHtml(textSegmentBuffer);
+          let formatted = escapeHtml(textSegmentBuffer);
           if (isBold) formatted = `<strong>${formatted}</strong>`;
           if (isItalic) formatted = `<em>${formatted}</em>`;
           if (isUnderline) formatted = `<u>${formatted}</u>`;
@@ -1677,7 +1649,7 @@ export class DocxParserService {
           if (ln === 'bookmarkStart') {
             const name = this.getAttrByLocalName(el, 'name') || '';
             const match = /^APA_RUNIN_([45])_/.exec(name);
-            if (match) { importedRunInLevel = Number(match[1]); runInBookmarkId = this.getAttrByLocalName(el, 'id') || ''; runBuckets[runBuckets.length - 1].push(`<span data-apa-heading-level="${importedRunInLevel}" id="${this.escapeHtml(name)}" style="font-weight:bold;font-style:${importedRunInLevel === 5 ? 'italic' : 'normal'}">`); }
+            if (match) { importedRunInLevel = Number(match[1]); runInBookmarkId = this.getAttrByLocalName(el, 'id') || ''; runBuckets[runBuckets.length - 1].push(`<span data-apa-heading-level="${importedRunInLevel}" id="${escapeHtml(name)}" style="font-weight:bold;font-style:${importedRunInLevel === 5 ? 'italic' : 'normal'}">`); }
           } else if (ln === 'bookmarkEnd' && runInBookmarkId && this.getAttrByLocalName(el, 'id') === runInBookmarkId) {
             runBuckets[runBuckets.length - 1].push('</span>'); runInBookmarkId = '';
           } else if (ln === 'r') {
@@ -1832,7 +1804,7 @@ export class DocxParserService {
       if (generatedNumberPrefix && runBuckets.length > 0) {
         const targetBucket = runBuckets.find((b) => b.length > 0) || runBuckets[0];
         targetBucket.unshift(
-          `<span style="font-family: '${effectiveFontFamily}', serif; font-size: ${effectiveHeadingSizePt}pt; font-weight: bold; margin-right: 6pt;">${this.escapeHtml(
+          `<span style="font-family: '${effectiveFontFamily}', serif; font-size: ${effectiveHeadingSizePt}pt; font-weight: bold; margin-right: 6pt;">${escapeHtml(
             generatedNumberPrefix
           )} </span>`
         );
@@ -1902,11 +1874,11 @@ export class DocxParserService {
           const entry = tocImport.entry(pEl);
           const runs = importedTocRuns(trimmed, entry);
           const indent = Math.max((tocLevel - 1) * 18, leftIndentPt || 0);
-          const target = entry.target ? ` data-toc-target-id="${this.escapeHtml(entry.target)}"` : '';
+          const target = entry.target ? ` data-toc-target-id="${escapeHtml(entry.target)}"` : '';
           const page = /^\d+$/.test(entry.page) ? ` data-toc-page="${Math.max(0,Number(entry.page)-1)}"` : '';
-          return `<div class="word-toc-entry" data-toc-level="${tocLevel}" contenteditable="false"${target}${page} style="text-align:left;text-indent:0;padding-left:${indent}pt;font-family:'${this.escapeHtml(effectiveFontFamily)}',serif;font-size:${effectiveHeadingSizePt || 11}pt;line-height:${lineHeightCss};margin-top:${spaceBeforePt}pt;margin-bottom:${spaceAfterPt}pt;"><span class="word-toc-title">${runs.title}</span><span class="word-toc-dots"></span><span class="word-toc-page">${runs.page}</span></div>`;
+          return `<div class="word-toc-entry" data-toc-level="${tocLevel}" contenteditable="false"${target}${page} style="text-align:left;text-indent:0;padding-left:${indent}pt;font-family:'${escapeHtml(effectiveFontFamily)}',serif;font-size:${effectiveHeadingSizePt || 11}pt;line-height:${lineHeightCss};margin-top:${spaceBeforePt}pt;margin-bottom:${spaceAfterPt}pt;"><span class="word-toc-title">${runs.title}</span><span class="word-toc-dots"></span><span class="word-toc-page">${runs.page}</span></div>`;
         }
-        if (isTocHeading) return `<div class="word-toc-header" contenteditable="false" style="font-family:'${this.escapeHtml(effectiveFontFamily)}',serif;font-size:${effectiveHeadingSizePt || 16}pt;text-align:${textAlign || 'left'};font-weight:bold;text-transform:none;line-height:${lineHeightCss};margin-top:${spaceBeforePt}pt;margin-bottom:${spaceAfterPt}pt;">${trimmed}</div>`;
+        if (isTocHeading) return `<div class="word-toc-header" contenteditable="false" style="font-family:'${escapeHtml(effectiveFontFamily)}',serif;font-size:${effectiveHeadingSizePt || 16}pt;text-align:${textAlign || 'left'};font-weight:bold;text-transform:none;line-height:${lineHeightCss};margin-top:${spaceBeforePt}pt;margin-bottom:${spaceAfterPt}pt;">${trimmed}</div>`;
 
         if (importedRunInLevel) return `<p data-apa-run-in="${importedRunInLevel}" style="${blockStyles.join('; ')}">${trimmed}</p>`;
 

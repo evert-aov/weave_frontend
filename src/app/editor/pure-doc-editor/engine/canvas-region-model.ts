@@ -1,4 +1,5 @@
 import type { RegionRichLine, RegionRichRun } from './canvas-page-renderer';
+import { escapeHtml as escapeHtmlAttr } from '../../../core/utils/text-escape';
 
 export interface RegionCaret {
   lineIndex: number;
@@ -29,14 +30,6 @@ function decodeHtmlEntities(input: string): string {
     .replace(/&quot;/gi, '"')
     .replace(/&#39;/gi, "'")
     .replace(/&amp;/gi, '&');
-}
-
-function escapeHtmlAttr(v: string): string {
-  return v
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }
 
 function sameRunStyle(a: RegionRichRun, b: RegionRichRun): boolean {

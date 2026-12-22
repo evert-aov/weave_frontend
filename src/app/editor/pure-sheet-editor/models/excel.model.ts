@@ -254,6 +254,8 @@ export interface EmbeddedChart {
   y: number;
   width: number;
   height: number;
+  rotation?: number;
+  groupId?: string;
   colorPalette?: 'excel' | 'monochrome' | 'warm' | 'cool';
 }
 
@@ -422,4 +424,20 @@ export interface ExcelFunctionInfo {
   syntax: string;
   description: string;
   example: string;
+}
+
+export const DEFAULT_PAGE_LAYOUT_CONFIG: PageLayoutConfig = {
+  theme: 'office',
+  margins: 'normal',
+  orientation: 'portrait',
+  size: 'letter',
+  widthPages: 'Automatic',
+  heightPages: 'Automatic',
+  scale: 100,
+  gridlinesPrint: true,
+  headingsPrint: true,
+};
+
+export function createDefaultPageLayoutConfig(): PageLayoutConfig {
+  return { ...DEFAULT_PAGE_LAYOUT_CONFIG };
 }

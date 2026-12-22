@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { escapeHtml as escapeHtmlText } from '../../../core/utils/text-escape';
 
 /**
  * High-precision LaTeX-to-HTML Math Typesetting Engine for Word Studio Pro.
@@ -192,14 +193,6 @@ const ROMAN_FUNCTIONS = new Set([
   'arg',
   'mod',
 ]);
-
-function escapeHtmlText(str: string): string {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 /**
  * Extracts a balanced `{...}` group starting at `startIndex` (where `src[startIndex] === '{'`).

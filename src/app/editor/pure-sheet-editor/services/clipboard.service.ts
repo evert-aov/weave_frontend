@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { BorderEdge, BorderLineStyle, CellBorders, CellData, CellStyle, ClipboardMatrix, SheetGrid } from '../models/excel.model';
 import { evaluateCellValueCached, getCellId } from './formula-engine.service';
+import { escapeHtml } from '../../../core/utils/text-escape';
 
 const BORDER_EDGES = ['top', 'right', 'bottom', 'left'] as const;
 
@@ -156,14 +157,6 @@ export function serializeRangeToClipboard(
   )}</table></body></html>`;
 
   return { tsv, html };
-}
-
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }
 
 export async function writeToSystemClipboard(tsv: string, html: string): Promise<void> {

@@ -16,6 +16,8 @@ import { ExportModalComponent } from '../../export/components/export-modal/expor
 import { VersionHistoryModalComponent } from '../../shared/components/version-history-modal/version-history-modal.component';
 import { LazyLoadStateComponent } from '../../shared/components/lazy-load-state/lazy-load-state.component';
 import { documentHref } from '../../core/utils/document-link';
+import { getNoteIcon as resolveNoteIcon } from '../../core/utils/doc-type.utils';
+import { downloadJson } from '../../core/utils/download';
 import {
   buildLiveEmbedTableHtml,
   extractLiveRangeFromSheet,
@@ -154,7 +156,7 @@ export class DocumentTabsComponent {
   }
 
   openVersionHistory(): void {
-    if (!this.notesService.currentNote()) return;
+    if (!this.layout.versionHistoryEnabled || !this.notesService.currentNote()) return;
     this.showSettingsMenu.set(false);
     this.layout.versionHistoryOpen.set(true);
   }
@@ -226,15 +228,7 @@ export class DocumentTabsComponent {
     this.showSettingsMenu.set(false);
     this.notesService.exportBackup(this.notesService.activeSpace()).subscribe({
       next: (payload) => {
-        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `weave-backup-${new Date().toISOString().slice(0, 10)}.weave.json`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
+        downloadJson(payload, `weave-backup-${new Date().toISOString().slice(0, 10)}.weave.json`);
       },
       error: () => {
         this.dialogs.notice(
@@ -286,21 +280,6 @@ export class DocumentTabsComponent {
   }
 
   getTabIcon(docType?: DocType): IconName {
-    switch (docType) {
-      case 'latex':
-        return 'sigma';
-      case 'sheet':
-        return 'sheet';
-      case 'doc':
-        return 'file-text';
-      case 'canvas':
-        return 'canvas';
-      case 'slide':
-        return 'presentation';
-      case 'pdf':
-        return 'file-text';
-      default:
-        return 'file-text';
-    }
+    return resolveNoteIcon(docType);
   }
 }

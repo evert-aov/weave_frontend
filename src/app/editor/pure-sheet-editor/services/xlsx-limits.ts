@@ -1,5 +1,5 @@
 import {unzipSync,strFromU8,strToU8,zipSync} from 'fflate';
-export const XLSX_IMPORT_LIMITS={fileBytes:100*1024*1024,cells:2_000_000,expandedBytes:512*1024*1024};
+export const XLSX_IMPORT_LIMITS={fileBytes:100*1024*1024,cells:2_000_000,expandedBytes:512*1024*1024,maxMetadataEntryBytes:8*1024*1024};
 export class XlsxImportLimitError extends Error {
  constructor(readonly code:'file'|'cells'|'expanded'){super(`XLSX_LIMIT_${code}`);}
 }

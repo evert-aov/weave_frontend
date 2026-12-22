@@ -10,6 +10,7 @@ import {
   CellStyle,
   ChartCategory,
   ChartSubType,
+  createDefaultPageLayoutConfig,
   DrawBorderMode,
   DrawToolId,
   EmbeddedChart,
@@ -30,6 +31,7 @@ import { ExcelDrawToolbarComponent } from '../excel-draw-toolbar/excel-draw-tool
 import { ExcelFormulasToolbarComponent } from '../excel-formulas-toolbar/excel-formulas-toolbar.component';
 import { ExcelViewToolbarComponent } from '../excel-view-toolbar/excel-view-toolbar.component';
 import { ExcelDataToolbarComponent } from '../excel-data-toolbar/excel-data-toolbar.component';
+import { RibbonShellComponent, RibbonTabItem } from '../../../../shared/components/ribbon';
 
 @Component({
   selector: 'app-excel-ribbon',
@@ -45,6 +47,7 @@ import { ExcelDataToolbarComponent } from '../excel-data-toolbar/excel-data-tool
     ExcelViewToolbarComponent,
     ExcelFormulasToolbarComponent,
     ExcelDataToolbarComponent,
+    RibbonShellComponent,
   ],
   providers: [
     provideLucideIcons({ lucideClipboard,
@@ -108,22 +111,13 @@ import { ExcelDataToolbarComponent } from '../excel-data-toolbar/excel-data-tool
 export class ExcelRibbonComponent {
   @Input() activeTab = 'Home';
   @Input() selectedChart: EmbeddedChart | null = null;
+  @Input() sheetCharts: EmbeddedChart[] = [];
   @Input() activeCellStyle: CellStyle = {};
   @Input() selectionIsMerged = false;
   @Input() canUndo = false;
   @Input() canRedo = false;
   @Input() filterActive = false;
-  @Input() pageLayout: PageLayoutConfig = {
-    theme: 'office',
-    margins: 'normal',
-    orientation: 'portrait',
-    size: 'letter',
-    widthPages: 'Automatic',
-    heightPages: 'Automatic',
-    scale: 100,
-    gridlinesPrint: true,
-    headingsPrint: true,
-  };
+  @Input() pageLayout: PageLayoutConfig = createDefaultPageLayoutConfig();
   @Input() showGridlines = true;
   @Input() showHeadings = true;
   @Input() showFormulaBar = true;
@@ -140,6 +134,9 @@ export class ExcelRibbonComponent {
   @Input() sheetProtected = false;
   @Input() activeCellLocked = true;
   @Input() activeCellId = 'A1';
+  @Input() activeCellRawFormula = '';
+  @Input() activeCellEvaluatedValue: string | number = '';
+  @Input() formulaErrors: Array<{ cellId: string; value: string; formula: string }> = [];
   @Input() selectedRangeLabel = '';
   @Output() configureChartAppearance = new EventEmitter<void>();
   @Output() configureChartData = new EventEmitter<void>();
@@ -220,6 +217,8 @@ export class ExcelRibbonComponent {
   @Output() clearTrace = new EventEmitter<void>();
   @Output() editFormula = new EventEmitter<boolean>();
   @Output() recalculate = new EventEmitter<void>();
+  @Output() checkFormulaErrors = new EventEmitter<void>();
+  @Output() selectCellId = new EventEmitter<string>();
   @Output() changeChartType = new EventEmitter<void>();
   @Output() openShapes = new EventEmitter<void>();
   @Output() openIcons = new EventEmitter<void>();
@@ -241,6 +240,10 @@ export class ExcelRibbonComponent {
   @Output() clearPrintArea = new EventEmitter<void>();
   @Output() bringChartForward = new EventEmitter<void>();
   @Output() sendChartBackward = new EventEmitter<void>();
+  @Output() rotateChart = new EventEmitter<void>();
+  @Output() groupChart = new EventEmitter<void>();
+  @Output() selectChartById = new EventEmitter<string>();
+  @Output() deleteChartById = new EventEmitter<string>();
   @Output() selectNormalView = new EventEmitter<void>();
   @Output() selectChartView = new EventEmitter<void>();
 
@@ -299,6 +302,10 @@ export class ExcelRibbonComponent {
       tabs.push('Chart Design');
     }
     return tabs;
+  }
+
+  get shellTabs(): RibbonTabItem<string>[] {
+    return this.ribbonTabs.map((tab) => ({ id: tab, label: this.getTabLabel(tab) }));
   }
 
   getTabLabel(tab: string): string {

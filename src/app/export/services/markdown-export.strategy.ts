@@ -1,6 +1,9 @@
 import { Injectable } from '@angular/core';
 import { Note } from '../../core/models/note.model';
 import { Block } from '../../core/models/block.model';
+import { downloadBlob } from '../../core/utils/download';
+import { sanitizeFilename } from '../../core/utils/text-escape';
+import { createSyntheticSheetBlock } from '../utils/sheet-html-export';
 import { ExportOptions, ExportStrategy } from '../models/export.model';
 
 @Injectable({
@@ -15,11 +18,11 @@ export class MarkdownExportStrategy implements ExportStrategy {
   readonly icon = 'file';
 
   async export(note: Note, options: ExportOptions = {}): Promise<void> {
-    const filename = options.filename || this.sanitizeFilename(note.title || 'documento');
+    const filename = options.filename || sanitizeFilename(note.title || 'documento');
     const md = this.buildMarkdown(note, options);
 
     const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
-    this.downloadBlob(blob, `${filename}.md`);
+    downloadBlob(blob, `${filename}.md`);
   }
 
   private buildMarkdown(note: Note, options: ExportOptions): string {
@@ -177,25 +180,6 @@ export class MarkdownExportStrategy implements ExportStrategy {
       .trim();
   }
 
-  private sanitizeFilename(name: string): string {
-    return name
-      .toLowerCase()
-      .replace(/[^a-z0-9_-]/g, '_')
-      .replace(/_+/g, '_')
-      .replace(/^_|_$/g, '');
-  }
-
-  private downloadBlob(blob: Blob, filename: string): void {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  }
-
   /**
    * Renderiza documentos especializados puros a Markdown.
    */
@@ -205,13 +189,7 @@ export class MarkdownExportStrategy implements ExportStrategy {
     if (!docData) return '';
 
     if (docType === 'sheet') {
-      const syntheticBlock: Block = {
-        id: `pure-sheet-${note._id}`,
-        type: 'sheet',
-        order: 0,
-        content: { workbookData: docData },
-      };
-      return this.renderSheetToMarkdownTable(syntheticBlock);
+      return this.renderSheetToMarkdownTable(createSyntheticSheetBlock(note));
     }
 
     if (docType === 'doc') {

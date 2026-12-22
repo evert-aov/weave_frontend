@@ -15,7 +15,6 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
-import * as katex from 'katex';
 import { DEFAULT_LATEX_FONT_SIZE_PX, MIN_LATEX_FONT_SIZE_PX, MAX_LATEX_FONT_SIZE_PX, normalizeLatexFontSize, formatMultiLineLatex } from '../../shared/utils/latex';
 export { formatMultiLineLatex } from '../../shared/utils/latex';
 import { Block } from '../../core/models/block.model';
@@ -26,7 +25,7 @@ import { NativeLatexEditorComponent } from '../../shared/latex/native-latex-edit
 import { LatexPreviewComponent } from '../../shared/latex/latex-preview.component';
 import { isLatexDocument, LatexAlignment, normalizeLatexAlignment, splitLatexRows, reconcileLatexRowAlignments } from '../../shared/utils/latex';
 
-import { renderFormula } from '../../shared/latex/render-formula';
+import { renderFormula, renderInlineFormula } from '../../shared/latex/render-formula';
 
 export interface LatexToolItem {
   label: string;
@@ -385,21 +384,9 @@ export class LatexBlockComponent implements OnInit, AfterViewInit, OnDestroy {
     if (this.renderedChipsMap.has(math)) {
       return this.renderedChipsMap.get(math)!;
     }
-    try {
-      const rendered = katex.renderToString(math, {
-        throwOnError: false,
-        displayMode: false,
-        output: 'html',
-      });
-      const safe = this.sanitizer.bypassSecurityTrustHtml(rendered);
-      this.renderedChipsMap.set(math, safe);
-      return safe;
-    } catch {
-      const escaped = math.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      const safe = this.sanitizer.bypassSecurityTrustHtml(escaped);
-      this.renderedChipsMap.set(math, safe);
-      return safe;
-    }
+    const safe = this.sanitizer.bypassSecurityTrustHtml(renderInlineFormula(math));
+    this.renderedChipsMap.set(math, safe);
+    return safe;
   }
 
   /**

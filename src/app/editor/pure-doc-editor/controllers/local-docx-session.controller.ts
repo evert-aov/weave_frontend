@@ -1,3 +1,6 @@
+import { downloadBlob } from '../../../core/utils/download';
+import { isTauriRuntime, tauriInvoke } from '../../../core/utils/tauri';
+
 export interface LocalDocxFileHandle {
   readonly name: string;
   getFile(): Promise<File>;
@@ -32,13 +35,6 @@ interface PickerWindow extends Window {
     multiple?: boolean;
     types?: { description?: string; accept: Record<string, string[]> }[];
   }) => Promise<LocalDocxFileHandle[]>;
-  __TAURI_INTERNALS__?: {
-    invoke?: <T = unknown>(
-      cmd: string,
-      args?: Record<string, unknown> | Uint8Array | ArrayBuffer,
-      options?: { headers?: Record<string, string> },
-    ) => Promise<T>;
-  };
 }
 
 /**
@@ -52,8 +48,7 @@ export class LocalDocxSessionController {
 
   async pickLocalFile(): Promise<LocalDocxPickResult | null> {
     if (typeof window === 'undefined') return null;
-    const tauriInvoke = (window as PickerWindow).__TAURI_INTERNALS__?.invoke;
-    if (typeof tauriInvoke === 'function') {
+    if (isTauriRuntime()) {
       const pickedPath = await tauriInvoke<string | null>('pick_local_file', { kind: 'doc' });
       if (!pickedPath) return null;
       const raw = await tauriInvoke<ArrayBuffer | Uint8Array | number[]>('read_local_file', { path: pickedPath });
@@ -154,17 +149,18 @@ export class LocalDocxSessionController {
     });
   }
 
-  private async streamBytesToTauri(
-    tauriInvoke: NonNullable<NonNullable<PickerWindow['__TAURI_INTERNALS__']>['invoke']>,
+  private async streamChunksToTauri(
     filePath: string,
-    bytes: Uint8Array,
+    totalBytes: number,
+    readChunk: (start: number, end: number) => Promise<Uint8Array> | Uint8Array,
   ): Promise<void> {
     const CHUNK_SIZE = 2 * 1024 * 1024;
     const writeId = await tauriInvoke<string>('write_local_file_begin', { path: filePath });
     try {
-      for (let offset = 0; offset < bytes.byteLength; offset += CHUNK_SIZE) {
-        const end = Math.min(offset + CHUNK_SIZE, bytes.byteLength);
-        await tauriInvoke<void>('write_local_file_chunk', bytes.subarray(offset, end), {
+      for (let offset = 0; offset < totalBytes; offset += CHUNK_SIZE) {
+        const end = Math.min(offset + CHUNK_SIZE, totalBytes);
+        const chunk = await readChunk(offset, end);
+        await tauriInvoke<void>('write_local_file_chunk', chunk, {
           headers: { 'x-write-id': writeId },
         });
       }
@@ -176,9 +172,8 @@ export class LocalDocxSessionController {
   }
 
   async writeLocalBytes(localFile: LocalDocxFile, bytes: Uint8Array): Promise<LocalDocxWriteResult> {
-    const tauriInvoke = typeof window !== 'undefined' ? (window as PickerWindow).__TAURI_INTERNALS__?.invoke : undefined;
-    if (localFile.filePath && typeof tauriInvoke === 'function') {
-      await this.streamBytesToTauri(tauriInvoke, localFile.filePath, bytes);
+    if (localFile.filePath && isTauriRuntime()) {
+      await this.streamChunksToTauri(localFile.filePath, bytes.byteLength, (start, end) => bytes.subarray(start, end));
       const now = Date.now();
       localFile.lastModified = now;
       localFile.dirty = false;
@@ -191,23 +186,10 @@ export class LocalDocxSessionController {
   }
 
   async writeLocalBlob(localFile: LocalDocxFile, blob: Blob): Promise<LocalDocxWriteResult> {
-    const tauriInvoke = typeof window !== 'undefined' ? (window as PickerWindow).__TAURI_INTERNALS__?.invoke : undefined;
-    if (localFile.filePath && typeof tauriInvoke === 'function') {
-      const CHUNK_SIZE = 2 * 1024 * 1024;
-      const writeId = await tauriInvoke<string>('write_local_file_begin', { path: localFile.filePath });
-      try {
-        for (let offset = 0; offset < blob.size; offset += CHUNK_SIZE) {
-          const end = Math.min(offset + CHUNK_SIZE, blob.size);
-          const chunk = new Uint8Array(await blob.slice(offset, end).arrayBuffer());
-          await tauriInvoke<void>('write_local_file_chunk', chunk, {
-            headers: { 'x-write-id': writeId },
-          });
-        }
-        await tauriInvoke<void>('write_local_file_commit', { writeId });
-      } catch (err) {
-        await tauriInvoke<void>('write_local_file_abort', { writeId }).catch(() => undefined);
-        throw err;
-      }
+    if (localFile.filePath && isTauriRuntime()) {
+      await this.streamChunksToTauri(localFile.filePath, blob.size, async (start, end) =>
+        new Uint8Array(await blob.slice(start, end).arrayBuffer()),
+      );
       const now = Date.now();
       localFile.lastModified = now;
       localFile.dirty = false;
@@ -259,15 +241,7 @@ export class LocalDocxSessionController {
   }
 
   downloadFallbackCopy(blob: Blob, fileName: string): void {
-    if (typeof document === 'undefined' || typeof URL === 'undefined') return;
     const normalized = fileName.toLowerCase().endsWith('.docx') ? fileName : `${fileName}.docx`;
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = normalized;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    downloadBlob(blob, normalized);
   }
 }

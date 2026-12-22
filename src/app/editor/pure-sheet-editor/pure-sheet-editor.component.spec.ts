@@ -165,6 +165,7 @@ describe('PureSheetEditorComponent', () => {
 
     TestBed.configureTestingModule({
       providers: [
+        { provide: ElementRef, useValue: new ElementRef(document.createElement('div')) },
         { provide: NotesService, useValue: mockNotesService },
         { provide: ThemeService, useValue: mockThemeService },
         { provide: I18nService, useValue: mockI18nService },
@@ -1376,7 +1377,7 @@ describe('PureSheetEditorComponent', () => {
     mockI18nService.currentLang.set('en'); fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('button[title="Go to the source cells of this formula"]').textContent.trim()).toBe('Trace');
     expect([...fixture.nativeElement.querySelectorAll('app-excel-ribbon button[title]')].map((button: any) => button.title)).toContain('Merge & Center');
-    const file = [...fixture.nativeElement.querySelectorAll('.ribbon-tab')].find((button: any) => button.textContent.trim() === 'File') as HTMLButtonElement;
+    const file = [...fixture.nativeElement.querySelectorAll('button[role="tab"]')].find((button: any) => button.textContent.trim() === 'File') as HTMLButtonElement;
     file.click(); fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('button[title="Add worksheets from an .xlsx file"]').textContent).toContain('Import XLSX');
   });
@@ -2196,7 +2197,7 @@ describe('PureSheetEditorComponent', () => {
     fixture.detectChanges();
     await fixture.whenStable();
 
-    const tabs = Array.from(fixture.nativeElement.querySelectorAll('.ribbon-tab')) as HTMLButtonElement[];
+    const tabs = Array.from(fixture.nativeElement.querySelectorAll('button[role="tab"]')) as HTMLButtonElement[];
     const dataTab = tabs.find((btn) => btn.textContent?.trim() === 'Datos' || btn.textContent?.trim() === 'Data');
     expect(dataTab).toBeTruthy();
     dataTab!.click();
@@ -2298,7 +2299,7 @@ describe('PureSheetEditorComponent', () => {
     expect(editor.activeSheet.comments?.['A1']?.text).toBe('Meta Q1 revisada');
 
     // Switch to Insert tab and open Sparklines modal
-    const tabs = Array.from(fixture.nativeElement.querySelectorAll('.ribbon-tab')) as HTMLButtonElement[];
+    const tabs = Array.from(fixture.nativeElement.querySelectorAll('button[role="tab"]')) as HTMLButtonElement[];
     const insertTab = tabs.find((btn) => btn.textContent?.trim() === 'Insert' || btn.textContent?.trim() === 'Insertar');
     expect(insertTab).toBeTruthy();
     insertTab!.click();

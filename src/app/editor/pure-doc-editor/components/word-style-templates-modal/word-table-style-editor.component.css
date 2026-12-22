@@ -1,0 +1,26 @@
+.control {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid #94a3b8;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  margin-top: 4px;
+}
+
+.control option {
+  color: #0f172a;
+  background: white;
+}
+
+.preset {
+  padding: 5px 10px;
+  border: 1px solid #94a3b8;
+  border-radius: 6px;
+}
+
+.preset:hover {
+  background: #2563eb;
+  color: white;
+}

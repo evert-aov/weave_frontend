@@ -1,5 +1,6 @@
 import { APA_HEADING_SELECTOR, headingLevel } from './apa-headings';
 import type { DocumentPage, HeadingItem } from '../models/word-document.model';
+import { escapeHtml } from '../../../core/utils/text-escape';
 
 export const TOC_SELECTOR =
   '.word-toc-page-section:not([data-word-list-of]),[data-native-word-toc="true"]:not([data-word-list-of]),[data-word-toc]:not([data-word-list-of])';
@@ -134,9 +135,6 @@ export function buildObjectIndexPagesHtml(
       cursor += limit;
     }
   }
-  const esc = (v: string) =>
-    v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-
   return slices.map((slice, sliceIdx) => {
     const header =
       sliceIdx === 0
@@ -146,7 +144,7 @@ export function buildObjectIndexPagesHtml(
       ? slice
           .map(item => {
             const p = item.pageIndex + 1;
-            return `<div class="word-toc-entry" contenteditable="false" data-toc-target-id="${esc(item.id)}" data-toc-page="${item.pageIndex}" data-toc-level="1" style="padding-left: 0pt; font-weight: 400" title="${esc(item.label)} (Página ${p})"><span class="word-toc-title">${esc(item.label)}</span><span class="word-toc-dots"></span><span class="word-toc-page">${p}</span></div>`;
+            return `<div class="word-toc-entry" contenteditable="false" data-toc-target-id="${escapeHtml(item.id)}" data-toc-page="${item.pageIndex}" data-toc-level="1" style="padding-left: 0pt; font-weight: 400" title="${escapeHtml(item.label)} (Página ${p})"><span class="word-toc-title">${escapeHtml(item.label)}</span><span class="word-toc-dots"></span><span class="word-toc-page">${p}</span></div>`;
           })
           .join('')
       : `<p style="text-align: center; color: #64748b; font-style: italic">${emptyMsg}</p>`;

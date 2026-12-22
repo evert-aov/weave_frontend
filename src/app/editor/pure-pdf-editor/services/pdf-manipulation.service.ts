@@ -6,6 +6,8 @@ import type {
   PdfTextBlock,
 } from '../models/pdf-document.model';
 import type { PdfCanvasEngine } from '../engine/pdf-canvas.engine';
+import { isTauriRuntime, tauriInvoke } from '../../../core/utils/tauri';
+import { escapeHtml } from '../../../core/utils/text-escape';
 
 export function uint8ToBase64(bytes: Uint8Array): string {
   let binary = '';
@@ -578,9 +580,9 @@ export class PdfManipulationService {
     const pages = state.pages.map((p) => {
       const blocks = state.textBlocks
         .filter((b) => b.pageIndex === p.pageIndex)
-        .map((b) => `<p>${this.escapeHtml(b.text)}</p>`)
+        .map((b) => `<p>${escapeHtml(b.text)}</p>`)
         .join('');
-      const fallback = p.ocrText ? `<p>${this.escapeHtml(p.ocrText)}</p>` : '<p></p>';
+      const fallback = p.ocrText ? `<p>${escapeHtml(p.ocrText)}</p>` : '<p></p>';
       return { id: p.id, html: blocks || fallback };
     });
     return createDocxBytes(pages, DEFAULT_LAYOUT_CONFIG);
@@ -591,12 +593,12 @@ export class PdfManipulationService {
       .map((p, idx) => {
         const blocks = state.textBlocks
           .filter((b) => b.pageIndex === p.pageIndex)
-          .map((b) => `<p>${this.escapeHtml(b.text)}</p>`)
+          .map((b) => `<p>${escapeHtml(b.text)}</p>`)
           .join('\n');
-        return `<section style="margin-bottom:24px;padding:24px;border:1px solid #cbd5e1;background:${this.escapeHtml(state.structural.backgroundColor || '#fff')}"><h3>Página ${idx + 1}</h3>${blocks || (p.ocrText ? `<p>${this.escapeHtml(p.ocrText)}</p>` : '')}</section>`;
+        return `<section style="margin-bottom:24px;padding:24px;border:1px solid #cbd5e1;background:${escapeHtml(state.structural.backgroundColor || '#fff')}"><h3>Página ${idx + 1}</h3>${blocks || (p.ocrText ? `<p>${escapeHtml(p.ocrText)}</p>` : '')}</section>`;
       })
       .join('\n');
-    return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${this.escapeHtml(state.title)}</title></head><body style="font-family:sans-serif;max-width:860px;margin:24px auto;"><h1>${this.escapeHtml(state.title)}</h1>${sections}</body></html>`;
+    return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${escapeHtml(state.title)}</title></head><body style="font-family:sans-serif;max-width:860px;margin:24px auto;"><h1>${escapeHtml(state.title)}</h1>${sections}</body></html>`;
   }
 
   private wrapPdfLines(
@@ -639,22 +641,7 @@ export class PdfManipulationService {
     pageIndex: number,
     lang = 'spa+eng',
   ): Promise<PdfTextBlock[]> {
-    const tauriInvoke =
-      typeof window !== 'undefined'
-        ? (
-            window as Window & {
-              __TAURI_INTERNALS__?: {
-                invoke?: <T = unknown>(
-                  cmd: string,
-                  args?: Record<string, unknown> | Uint8Array,
-                  options?: { headers?: Record<string, string> },
-                ) => Promise<T>;
-              };
-            }
-          ).__TAURI_INTERNALS__?.invoke
-        : undefined;
-
-    if (typeof tauriInvoke === 'function') {
+    if (isTauriRuntime()) {
       const tsv = await tauriInvoke<string>('run_ocr_image', pngBytes, {
         headers: { 'x-ocr-lang': lang },
       });
@@ -682,29 +669,17 @@ export class PdfManipulationService {
           for (const line of par.lines ?? []) {
             const text = (line.text || '').trim();
             if (!text || !line.bbox) continue;
-            const x = Math.max(0, Math.round(line.bbox.x0 / scale));
-            const y = Math.max(0, Math.round(line.bbox.y0 / scale));
-            const width = Math.max(24, Math.round((line.bbox.x1 - line.bbox.x0) / scale));
-            const height = Math.max(12, Math.round((line.bbox.y1 - line.bbox.y0) / scale));
-            const fontSize = Math.max(9, Math.min(36, Math.round(height * 0.8)));
-            out.push({
-              id: `ocr-${pageIndex}-${out.length}-${crypto.randomUUID().slice(0, 5)}`,
-              pageIndex,
-              x,
-              y,
-              width,
-              height,
-              originX: x,
-              originY: y,
-              originWidth: width,
-              originHeight: height,
-              text,
-              originalText: text,
-              fontFamily: 'Arial, Helvetica, sans-serif',
-              fontSize,
-              color: '#111827',
-              edited: false,
-            });
+            out.push(
+              this.buildOcrTextBlock(
+                pageIndex,
+                out.length,
+                text,
+                line.bbox.x0 / scale,
+                line.bbox.y0 / scale,
+                line.bbox.x1 / scale,
+                line.bbox.y1 / scale,
+              ),
+            );
           }
         }
       }
@@ -756,31 +731,45 @@ export class PdfManipulationService {
     for (const item of linesMap.values()) {
       const text = item.words.join(' ').trim();
       if (!text) continue;
-      const x = Math.max(0, Math.round(item.minX));
-      const y = Math.max(0, Math.round(item.minY));
-      const width = Math.max(24, Math.round(item.maxX - item.minX));
-      const height = Math.max(12, Math.round(item.maxY - item.minY));
-      const fontSize = Math.max(9, Math.min(36, Math.round(height * 0.8)));
-      blocks.push({
-        id: `ocr-${pageIndex}-${blocks.length}-${crypto.randomUUID().slice(0, 5)}`,
-        pageIndex,
-        x,
-        y,
-        width,
-        height,
-        originX: x,
-        originY: y,
-        originWidth: width,
-        originHeight: height,
-        text,
-        originalText: text,
-        fontFamily: 'Arial, Helvetica, sans-serif',
-        fontSize,
-        color: '#111827',
-        edited: false,
-      });
+      blocks.push(
+        this.buildOcrTextBlock(pageIndex, blocks.length, text, item.minX, item.minY, item.maxX, item.maxY),
+      );
     }
     return blocks;
+  }
+
+  private buildOcrTextBlock(
+    pageIndex: number,
+    index: number,
+    text: string,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+  ): PdfTextBlock {
+    const x = Math.max(0, Math.round(x0));
+    const y = Math.max(0, Math.round(y0));
+    const width = Math.max(24, Math.round(x1 - x0));
+    const height = Math.max(12, Math.round(y1 - y0));
+    const fontSize = Math.max(9, Math.min(36, Math.round(height * 0.8)));
+    return {
+      id: `ocr-${pageIndex}-${index}-${crypto.randomUUID().slice(0, 5)}`,
+      pageIndex,
+      x,
+      y,
+      width,
+      height,
+      originX: x,
+      originY: y,
+      originWidth: width,
+      originHeight: height,
+      text,
+      originalText: text,
+      fontFamily: 'Arial, Helvetica, sans-serif',
+      fontSize,
+      color: '#111827',
+      edited: false,
+    };
   }
 
   private hexToRgb(
@@ -797,13 +786,5 @@ export class PdfManipulationService {
       }
     }
     return rgbFn(0.07, 0.09, 0.14);
-  }
-
-  private escapeHtml(value: string): string {
-    return value
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
   }
 }

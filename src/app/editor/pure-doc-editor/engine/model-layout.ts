@@ -1,6 +1,7 @@
 import type { DocumentNode, DocumentState } from './document-model';
 import type { DocumentModelDomAdapter } from './document-model-dom';
 import type { PageDrawCommand, TextShadowStyle, TextStrokeStyle } from './canvas-page-renderer';
+import { escapeHtml } from '../../../core/utils/text-escape';
 import {
   layoutDocument,
   LayoutBlock,
@@ -651,7 +652,7 @@ export function layoutModelDocument(
     if (node.tag === 'svg') {
       const serializeSvg = (n: DocumentNode): string => {
         if (n.kind === 'text') {
-          return n.text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          return escapeHtml(n.text);
         }
         const attrsObj = n.tag === 'svg' && !n.attributes['xmlns']
           ? { xmlns: 'http://www.w3.org/2000/svg', ...n.attributes }

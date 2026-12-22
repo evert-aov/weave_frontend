@@ -1,11 +1,12 @@
-import { Component, EventEmitter, HostListener, Input, OnInit, Output, inject } from '@angular/core';
+import { Component, EventEmitter, Input, OnInit, Output, inject } from '@angular/core';
 import { ChartAppearance, ChartSubType, ChartDataConfig, EmbeddedChart, SelectionRange, SheetGrid } from '../../models/excel.model';
 import { ChartColorItem, ExcelChartRendererComponent, getChartColorItems, inferChartDataConfig, resolveChartSeriesColor } from '../excel-chart-renderer/excel-chart-renderer.component';
 import { colIndexToLetter, evaluateCellValue, getCellId, parseCellId } from '../../services/formula-engine.service';
 import { ThemeService } from '../../../../core/services/theme.service';
+import { ModalShellComponent } from '../../../../shared/components/modal/modal-shell.component';
 
 @Component({
-  selector: 'app-excel-chart-data-modal', standalone: true, imports: [ExcelChartRendererComponent],
+  selector: 'app-excel-chart-data-modal', standalone: true, imports: [ExcelChartRendererComponent, ModalShellComponent],
   templateUrl: './excel-chart-data-modal.component.html', styleUrl: './excel-chart-data-modal.component.css',
 })
 export class ExcelChartDataModalComponent implements OnInit {
@@ -93,5 +94,4 @@ export class ExcelChartDataModalComponent implements OnInit {
   confirm(): void {
     if (!this.sourceError && (this.config.seriesColumns.length || this.config.seriesRows?.length)) this.apply.emit({ range: { ...this.range }, config: { ...this.config, seriesColumns: [...this.config.seriesColumns], seriesRows: this.config.seriesRows ? [...this.config.seriesRows] : undefined }, appearance: { ...this.appearance }, chartTitle: this.title, subType: this.subType, dataEdited: this.dataEdited, seriesColors: { ...this.seriesColors } });
   }
-  @HostListener('document:keydown.escape') escape(): void { this.close.emit(); }
 }

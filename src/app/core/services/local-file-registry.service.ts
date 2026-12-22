@@ -1,5 +1,8 @@
 import { Injectable, signal } from '@angular/core';
 import type { DocType, Note } from '../models/note.model';
+import { downloadBlob } from '../utils/download';
+import { pickFile } from '../utils/file-picker';
+import { getTauriInternals, isTauriRuntime, tauriInvoke, type TauriInvokeOptions } from '../utils/tauri';
 
 export interface LocalRecentItem {
   id: string;
@@ -42,21 +45,6 @@ export interface LocalFileEntry {
   lastModified: number;
   dirty: boolean;
   bytes?: Uint8Array;
-}
-
-interface TauriInvokeOptions {
-  headers?: Record<string, string>;
-}
-
-interface TauriWindow extends Window {
-  __TAURI_INTERNALS__?: {
-    invoke?: <T = unknown>(
-      cmd: string,
-      args?: Record<string, unknown> | Uint8Array | ArrayBuffer,
-      options?: TauriInvokeOptions,
-    ) => Promise<T>;
-    transformCallback?: <T = unknown>(callback?: (response: T) => void, once?: boolean) => number;
-  };
 }
 
 export interface PickedLocalFile {
@@ -172,22 +160,15 @@ export class LocalFileRegistryService {
   }
 
   isTauri(): boolean {
-    return (
-      typeof window !== 'undefined' &&
-      typeof (window as TauriWindow).__TAURI_INTERNALS__?.invoke === 'function'
-    );
+    return isTauriRuntime();
   }
 
-  private async tauriInvoke<T>(
+  private tauriInvoke<T>(
     cmd: string,
     args?: Record<string, unknown> | Uint8Array | ArrayBuffer,
     options?: TauriInvokeOptions,
   ): Promise<T> {
-    const invoke = (window as TauriWindow).__TAURI_INTERNALS__?.invoke;
-    if (typeof invoke !== 'function') {
-      throw new Error('Tauri runtime no disponible.');
-    }
-    return invoke<T>(cmd, args, options);
+    return tauriInvoke<T>(cmd, args, options);
   }
 
   private cachedLaunchFilePromise: Promise<string | null> | null = null;
@@ -211,7 +192,7 @@ export class LocalFileRegistryService {
 
   async listenOpenLocalFile(callback: (filePath: string) => void): Promise<() => void> {
     if (!this.isTauri()) return () => undefined;
-    const internals = (window as TauriWindow).__TAURI_INTERNALS__;
+    const internals = getTauriInternals();
     if (typeof internals?.transformCallback !== 'function') {
       return () => undefined;
     }
@@ -385,35 +366,13 @@ export class LocalFileRegistryService {
     return this.pickViaInputFallback();
   }
 
-  private pickViaInputFallback(): Promise<PickedLocalFile | null> {
-    if (typeof document === 'undefined') return Promise.resolve(null);
-    return new Promise((resolve) => {
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept =
-        '.docx,.xlsx,.pdf,.tex,.json,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/pdf,text/x-tex,application/json';
-      let settled = false;
-      const cleanup = () => input.remove();
-      input.addEventListener('change', () => {
-        if (settled) return;
-        settled = true;
-        const file = input.files?.[0] ?? null;
-        cleanup();
-        if (!file) {
-          resolve(null);
-          return;
-        }
-        const docType = this.detectDocType(file.name);
-        resolve(docType ? { file, fileHandle: null, docType } : null);
-      });
-      input.addEventListener('cancel', () => {
-        if (settled) return;
-        settled = true;
-        cleanup();
-        resolve(null);
-      });
-      input.click();
-    });
+  private async pickViaInputFallback(): Promise<PickedLocalFile | null> {
+    const file = await pickFile(
+      '.docx,.xlsx,.pdf,.tex,.json,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/pdf,text/x-tex,application/json',
+    );
+    if (!file) return null;
+    const docType = this.detectDocType(file.name);
+    return docType ? { file, fileHandle: null, docType } : null;
   }
 
   private async streamBytesToTauriFile(filePath: string, bytes: Uint8Array): Promise<void> {
@@ -497,6 +456,23 @@ export class LocalFileRegistryService {
     return { fileHandle: null, fileName: defaultName };
   }
 
+  private recordLocalWriteRecent(noteId: string, entry: LocalFileEntry, sizeBytes: number): number {
+    const now = Date.now();
+    entry.lastModified = now;
+    entry.dirty = false;
+    this.upsertRecent({
+      id: noteId,
+      title: entry.fileName.replace(/\.[^.]+$/, '') || entry.fileName,
+      docType: entry.docType,
+      fileName: entry.fileName,
+      filePath: entry.filePath,
+      sizeBytes,
+      updatedAt: new Date(now).toISOString(),
+      source: 'disk',
+    });
+    return now;
+  }
+
   async writeLocalBytes(
     noteId: string,
     bytes: Uint8Array,
@@ -508,20 +484,7 @@ export class LocalFileRegistryService {
     }
     if (entry.filePath && this.isTauri()) {
       await this.streamBytesToTauriFile(entry.filePath, bytes);
-      const now = Date.now();
-      entry.lastModified = now;
-      entry.dirty = false;
-      this.upsertRecent({
-        id: noteId,
-        title: entry.fileName.replace(/\.[^.]+$/, '') || entry.fileName,
-        docType: entry.docType,
-        fileName: entry.fileName,
-        filePath: entry.filePath,
-        sizeBytes: bytes.byteLength,
-        updatedAt: new Date(now).toISOString(),
-        source: 'disk',
-      });
-      return { mode: 'overwritten', lastModified: now };
+      return { mode: 'overwritten', lastModified: this.recordLocalWriteRecent(noteId, entry, bytes.byteLength) };
     }
     return this.writeLocalBlob(noteId, new Blob([bytes as unknown as BlobPart], { type: mime }));
   }
@@ -548,20 +511,7 @@ export class LocalFileRegistryService {
     }
     if (entry.filePath && this.isTauri()) {
       await this.streamBlobToTauriFile(entry.filePath, blob);
-      const now = Date.now();
-      entry.lastModified = now;
-      entry.dirty = false;
-      this.upsertRecent({
-        id: noteId,
-        title: entry.fileName.replace(/\.[^.]+$/, '') || entry.fileName,
-        docType: entry.docType,
-        fileName: entry.fileName,
-        filePath: entry.filePath,
-        sizeBytes: blob.size,
-        updatedAt: new Date(now).toISOString(),
-        source: 'disk',
-      });
-      return { mode: 'overwritten', lastModified: now };
+      return { mode: 'overwritten', lastModified: this.recordLocalWriteRecent(noteId, entry, blob.size) };
     }
     const handle = entry.fileHandle;
     if (!handle) {
@@ -609,15 +559,7 @@ export class LocalFileRegistryService {
   }
 
   downloadFallbackCopy(blob: Blob, fileName: string): void {
-    if (typeof document === 'undefined' || typeof URL === 'undefined') return;
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = fileName;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    downloadBlob(blob, fileName);
   }
 
   // --- Historial reciente y borradores locales persistentes (localStorage) ---

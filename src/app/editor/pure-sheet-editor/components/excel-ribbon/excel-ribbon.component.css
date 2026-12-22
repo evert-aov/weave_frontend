@@ -1,4 +1,5 @@
 :host {
+  --ribbon-content-height: 88px;
   display: block;
   width: 100%;
   min-width: 0;
@@ -296,37 +297,6 @@
   }
 }
 
-.excel-ribbon {
-  --ribbon-content-height: 88px;
-  --ribbon-panel: #fff;
-  --ribbon-border: #e2e8f0;
-  --ribbon-text: #334155;
-  --ribbon-muted: #64748b;
-  --ribbon-hover: #eff6ff;
-  --ribbon-active: #dbeafe;
-  --ribbon-accent: #2563eb;
-  padding: 2px 16px;
-  background: rgb(241 245 249 / 95%);
-  color: var(--ribbon-text);
-  border-bottom: 1px solid var(--ribbon-border);
-}
-.excel-ribbon.dark-mode {
-  --ribbon-panel: #202024;
-  --ribbon-border: #323238;
-  --ribbon-text: #e4e4e7;
-  --ribbon-muted: #a1a1aa;
-  --ribbon-hover: #27272a;
-  --ribbon-active: #1e3a8a80;
-  --ribbon-accent: #93c5fd;
-  background: rgb(24 24 27 / 95%);
-}
-.ribbon-navigation { display: flex; align-items: center; justify-content: flex-start; margin-bottom: 2px; padding: 0 8px; min-height: 26px; }
-.ribbon-tabs { display: flex; align-items: center; gap: 24px; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
-.ribbon-tab { position: relative; flex-shrink: 0; padding: 0 0 6px; border: 0; background: transparent; color: var(--ribbon-muted); font-size: 14px; font-weight: 500; cursor: pointer; transition: color .15s; }
-.ribbon-tab:hover, .ribbon-tab.active { color: var(--ribbon-text); }
-.ribbon-tab.active { font-weight: 600; }
-.ribbon-tab.active::after { content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 3px; background: #3b82f6; border-radius: 99px; }
-.ribbon-pill-container { height: 98px; min-height: 98px; padding: 4px 6px; background: var(--ribbon-panel); border: 1px solid var(--ribbon-border); border-radius: 12px; box-shadow: 0 1px 2px #0000000d; position: relative; overflow: visible; }
 .ribbon-tab-container > app-excel-insert-toolbar,
 .ribbon-tab-container > app-excel-draw-toolbar,
 .ribbon-tab-container > app-excel-page-layout-toolbar,

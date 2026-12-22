@@ -1,5 +1,7 @@
 import { strFromU8, strToU8, unzipSync } from 'fflate';
 import { SaxesParser } from 'saxes';
+import { escapeXml as coreEscapeXml } from '../../../core/utils/text-escape';
+import { XLSX_IMPORT_LIMITS } from './xlsx-limits';
 import { ChartCategory, ChartDataConfig, ChartSubType, EmbeddedChart, Sheet } from '../models/excel.model';
 import { colIndexToLetter, parseCellId, parseWorksheetReference } from './formula-engine.service';
 import { GridAxis } from './grid-viewport';
@@ -26,7 +28,7 @@ export function path(base: string, target: string): string {
 }
 export interface XlsxMetadata { files: Record<string, Uint8Array>; parse(name: string): Xml | undefined; relations(name: string): { id: string; type: string; target: string }[]; }
 export function xlsxMetadata(buffer: ArrayBuffer): XlsxMetadata {
-  const files = unzipSync(new Uint8Array(buffer), { filter: file => /(?:workbook\.xml|\.rels|\/charts\/chart\d+\.xml|\/drawings\/drawing\d+\.xml|\/worksheets\/sheet\d+\.xml|\/pivotTables\/pivotTable\d+\.xml|\/pivotCache\/pivotCacheDefinition\d+\.xml)$/.test(file.name) && file.originalSize < 8 * 1024 * 1024 });
+  const files = unzipSync(new Uint8Array(buffer), { filter: file => /(?:workbook\.xml|\.rels|\/charts\/chart\d+\.xml|\/drawings\/drawing\d+\.xml|\/worksheets\/sheet\d+\.xml|\/pivotTables\/pivotTable\d+\.xml|\/pivotCache\/pivotCacheDefinition\d+\.xml)$/.test(file.name) && file.originalSize < XLSX_IMPORT_LIMITS.maxMetadataEntryBytes });
   const cache = new Map<string, Xml>();
   const parse = (name: string) => { if (!files[name]) return undefined; if (!cache.has(name)) cache.set(name, xml(strFromU8(files[name]))); return cache.get(name)!; };
   const relations = (name: string) => {
@@ -193,9 +195,7 @@ export function importDefinedNames(meta: XlsxMetadata, sheets: Sheet[], renamed:
   }
 }
 
-export function escapeXml(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
+export const escapeXml = (value: string): string => coreEscapeXml(value, false);
 
 function formatOoxmlSheetRef(sheetName: string): string {
   return `'${sheetName.replace(/'/g, "''")}'`;

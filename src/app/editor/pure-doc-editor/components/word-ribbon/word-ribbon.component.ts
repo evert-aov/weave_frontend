@@ -37,6 +37,7 @@ import { WordDesignToolbarComponent } from '../word-design-toolbar/word-design-t
 import { WordLayoutToolbarComponent } from '../word-layout-toolbar/word-layout-toolbar.component';
 import { WordTableToolbarComponent } from '../word-table-toolbar/word-table-toolbar.component';
 import { WordImageToolbarComponent, WordImageWrapMode } from '../word-image-toolbar/word-image-toolbar.component';
+import { RibbonShellComponent, RibbonTabItem } from '../../../../shared/components/ribbon';
 import { WordArtPreset } from '../../models/word-insert.model';
 import { I18nService } from '../../../../core/services/i18n.service';
 
@@ -74,6 +75,7 @@ const BORDER_STYLES_LIST: { id: PageBorderStyle; label: string; preview: string 
     WordLayoutToolbarComponent,
     WordTableToolbarComponent,
     WordImageToolbarComponent,
+    RibbonShellComponent,
   ],
   providers: [
     provideLucideIcons({ lucideUndo2,
@@ -299,12 +301,16 @@ export class WordRibbonComponent implements OnInit, OnChanges, OnDestroy {
   readonly i18n = inject(I18nService, { optional: true });
   readonly isCollapsed = signal<boolean>(false);
 
+  get shellTabs(): RibbonTabItem<RibbonTab>[] {
+    return this.tabs.map((tab) => ({
+      id: tab.id,
+      label: this.t(tab.labelKey),
+      dot: (tab.id === 'table' && this.hasActiveTable) || (tab.id === 'image' && this.hasActiveImage),
+    }));
+  }
+
   t(key: string, paramsOrFallback?: Record<string, string | number> | string): string {
-    if (typeof paramsOrFallback === 'string') {
-      const val = this.i18n?.t ? this.i18n.t(key) : null;
-      return val && val !== key ? val : paramsOrFallback;
-    }
-    return this.i18n?.t ? this.i18n.t(key, paramsOrFallback) : key;
+    return this.i18n?.tf ? this.i18n.tf(key, paramsOrFallback) : typeof paramsOrFallback === 'string' ? paramsOrFallback : key;
   }
 
   readonly Math = Math;

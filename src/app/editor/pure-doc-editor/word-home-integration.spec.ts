@@ -7,7 +7,6 @@ import { I18nService } from '../../core/services/i18n.service';
 import { WordCompatibilityService } from './services/word-compatibility.service';
 import { LatexRendererService } from './services/latex-renderer.service';
 import { ImageStoreService } from './services/image-store.service';
-import { AiWriterService } from './services/ai-writer.service';
 import { By } from '@angular/platform-browser';
 import { WordStyleTemplatesModalComponent } from './components/word-style-templates-modal/word-style-templates-modal.component';
 import { Note } from '../../core/models/note.model';
@@ -22,7 +21,6 @@ describe('Word Home through its real ribbon and editor template', () => {
       I18nService,
       { provide: WordCompatibilityService, useValue: {} },
       { provide: LatexRendererService, useValue: { renderLatexToHtml: () => '' } },
-      { provide: AiWriterService, useValue: {} },
       { provide: ImageStoreService, useValue: { resolveImages: async (html: string) => html, externalizeImages: async (html: string) => html } },
     ] });
     fixture = TestBed.createComponent(PureDocEditorComponent);

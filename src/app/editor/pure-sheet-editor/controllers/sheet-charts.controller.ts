@@ -225,6 +225,40 @@ export class SheetChartsController {
     }
   }
 
+  handleRotateSelectedChart(): void {
+    if (!this.editor.selectedChart) return;
+    this.hooks.pushUndoSnapshot();
+    const current = this.editor.selectedChart.rotation ?? 0;
+    this.editor.selectedChart.rotation = (current + 90) % 360;
+    this.editor.scheduleAutoSave();
+  }
+
+  handleToggleGroupSelectedChart(): void {
+    if (!this.editor.selectedChart) return;
+    this.hooks.pushUndoSnapshot();
+    this.editor.selectedChart.groupId = this.editor.selectedChart.groupId ? undefined : 'group-1';
+    this.editor.scheduleAutoSave();
+  }
+
+  handleSelectChartById(chartId: string): void {
+    const exists = this.editor.activeSheet.charts?.some((c) => c.id === chartId);
+    if (exists) {
+      this.editor.selectedChartId = chartId;
+    }
+  }
+
+  handleDeleteChartById(chartId: string): void {
+    if (!this.editor.activeSheet.charts) return;
+    const idx = this.editor.activeSheet.charts.findIndex((c) => c.id === chartId);
+    if (idx < 0) return;
+    this.hooks.pushUndoSnapshot();
+    this.editor.activeSheet.charts = this.editor.activeSheet.charts.filter((c) => c.id !== chartId);
+    if (this.editor.selectedChartId === chartId) {
+      this.editor.selectedChartId = null;
+    }
+    this.editor.scheduleAutoSave();
+  }
+
   handleOpenChartModal(event: { tab: 'recommended' | 'all'; category?: ChartCategory }): void {
     this.editor.chartEditingId = null;
     this.editor.chartSourceRange = { ...this.editor.selectionRange };

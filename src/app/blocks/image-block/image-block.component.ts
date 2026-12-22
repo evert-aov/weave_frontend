@@ -1,19 +1,15 @@
 import {
   Component,
-  Input,
   OnInit,
   OnDestroy,
   ElementRef,
   ViewChild,
-  inject,
   signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Block } from '../../core/models/block.model';
-import { NotesService } from '../../core/services/notes.service';
-import { I18nService } from '../../core/services/i18n.service';
 import { IconComponent } from '../../shared/components/icon/icon.component';
+import { FileDropBlockBase } from '../shared/file-drop-block.base';
 
 /**
  * Bloque de Imagen.
@@ -26,17 +22,12 @@ import { IconComponent } from '../../shared/components/icon/icon.component';
   templateUrl: './image-block.component.html',
   styleUrls: ['./image-block.component.css'],
 })
-export class ImageBlockComponent implements OnInit, OnDestroy {
-  @Input({ required: true }) block!: Block;
+export class ImageBlockComponent extends FileDropBlockBase implements OnInit, OnDestroy {
   @ViewChild('videoElement') videoElement?: ElementRef<HTMLVideoElement>;
   @ViewChild('canvasElement') canvasElement?: ElementRef<HTMLCanvasElement>;
 
-  readonly notesService = inject(NotesService);
-  readonly i18n = inject(I18nService);
-
   readonly imageUrl = signal<string>('');
   readonly isUploading = signal<boolean>(false);
-  readonly isDragging = signal<boolean>(false);
   readonly isCapturingCamera = signal<boolean>(false);
 
   captionText = '';
@@ -51,29 +42,8 @@ export class ImageBlockComponent implements OnInit, OnDestroy {
     this.stopCamera();
   }
 
-  onFileSelected(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    if (input.files && input.files[0]) {
-      this.uploadFile(input.files[0]);
-    }
-  }
-
-  onDragOver(e: DragEvent): void {
-    e.preventDefault();
-    this.isDragging.set(true);
-  }
-
-  onDragLeave(e: DragEvent): void {
-    e.preventDefault();
-    this.isDragging.set(false);
-  }
-
-  onDrop(e: DragEvent): void {
-    e.preventDefault();
-    this.isDragging.set(false);
-    if (e.dataTransfer?.files && e.dataTransfer.files[0]) {
-      this.uploadFile(e.dataTransfer.files[0]);
-    }
+  protected handlePickedFile(file: File): void {
+    this.uploadFile(file);
   }
 
   private uploadFile(file: File): void {

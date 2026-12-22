@@ -23,6 +23,7 @@ import { ResizePanelDirective } from '../../shared/directives/resize-panel.direc
 import { SidebarItemActionsComponent, SidebarItemAction } from './components/item-actions/item-actions.component';
 import { buildSpaceTree } from './space-tree';
 import { WorkspaceActionsService } from '../../core/services/workspace-actions.service';
+import { getNoteIcon as resolveNoteIcon } from '../../core/utils/doc-type.utils';
 import { DialogService } from '../../core/services/dialog.service';
 
 export interface DraggedItem {
@@ -451,22 +452,7 @@ export class SidebarComponent implements OnInit {
   }
 
   getNoteIcon(docType?: string): IconName {
-    switch (docType) {
-      case 'latex':
-        return 'sigma';
-      case 'sheet':
-        return 'sheet';
-      case 'doc':
-        return 'file-text';
-      case 'canvas':
-        return 'canvas';
-      case 'slide':
-        return 'presentation';
-      case 'pdf':
-        return 'file-text';
-      default:
-        return 'file-text';
-    }
+    return resolveNoteIcon(docType);
   }
 
   createNoteInActiveSpace(): void {

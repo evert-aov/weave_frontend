@@ -1,33 +1,14 @@
-<div class="ndm-backdrop" (click)="close.emit()">
-  <div
-    class="ndm-dialog"
-    role="dialog"
-    aria-modal="true"
-    [attr.aria-label]="isEs() ? 'Nuevo documento' : 'New Document'"
-    (click)="$event.stopPropagation()"
-  >
-    <!-- Header -->
-    <header class="ndm-header">
-      <div class="ndm-header-left">
-        <span class="ndm-brand-icon">
-          <app-icon name="plus" [size]="20" />
-        </span>
-        <div class="ndm-header-copy">
-          <h2>{{ isEs() ? 'Nuevo documento' : 'New Document' }}</h2>
-          <p>
-            {{
-              isEs()
-                ? 'Explora los tipos de documento, elige una plantilla de estilo y asigna un nombre.'
-                : 'Explore document types, pick a starter style template, and see a preview before creating.'
-            }}
-          </p>
-        </div>
-      </div>
-      <button type="button" class="ndm-close-btn" (click)="close.emit()" [attr.aria-label]="isEs() ? 'Cerrar' : 'Close'">
-        <app-icon name="close" [size]="18" />
-      </button>
-    </header>
-
+<app-modal-shell
+  icon="plus"
+  [title]="isEs() ? 'Nuevo documento' : 'New Document'"
+  [subtitle]="
+    isEs()
+      ? 'Explora los tipos de documento, elige una plantilla de estilo y asigna un nombre.'
+      : 'Explore document types, pick a starter style template, and see a preview before creating.'
+  "
+  maxWidth="980px"
+  (closed)="close.emit()"
+>
     <!-- Body: 2 Columns -->
     <div class="ndm-body">
       <!-- Left Sidebar -->
@@ -260,7 +241,7 @@
     </div>
 
     <!-- Footer -->
-    <footer class="ndm-footer">
+    <ng-container modalFooter>
       @if (!isFileAction()) {
         <div class="ndm-name-field">
           <label for="ndm-name-input">{{ isEs() ? 'NOMBRE DEL DOCUMENTO' : 'DOCUMENT NAME' }}</label>
@@ -296,6 +277,5 @@
           }
         </button>
       </div>
-    </footer>
-  </div>
-</div>
+    </ng-container>
+</app-modal-shell>

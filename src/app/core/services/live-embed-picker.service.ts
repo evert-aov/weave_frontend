@@ -1,6 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import type { Sheet } from '../../editor/pure-sheet-editor/models/excel.model';
-import { extractLiveStyledSheetSlice } from '../../shared/utils/live-sheet-embed';
+import { buildLiveSheetEmbedPatch, extractLiveStyledSheetSlice } from '../../shared/utils/live-sheet-embed';
 import { NotesService } from './notes.service';
 
 export interface LiveEmbedPickSession {
@@ -51,23 +51,12 @@ export class LiveEmbedPickerService {
 
     this.notesService.updateBlockContent(
       session.blockId,
-      {
+      buildLiveSheetEmbedPatch({
         sourceNoteId: session.targetWorkbookId,
         sourceTitle: payload.workbookTitle || session.targetWorkbookTitle,
-        sheetName: slice.sheetName,
-        range: slice.rangeA1,
+        slice,
         mode: payload.mode,
-        chartId: slice.chartId,
-        previewSheets: slice.sheets,
-        previewActiveSheetId: slice.activeSheetId,
-        previewChart: slice.selectedChart,
-        previewChartGrid: slice.chartGrid,
-        headers: slice.headers,
-        rows: slice.rows,
-        chartData: slice.chartData,
-        heightPx: slice.recommendedHeightPx,
-        lastSyncedAt: new Date().toISOString(),
-      },
+      }),
       session.sourceDocId,
     );
 

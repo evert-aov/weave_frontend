@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
+import { downloadBlob } from '../../core/utils/download';
 
 export interface LatexProjectFile {
   path: string;
@@ -57,7 +58,5 @@ export function latexError(error: unknown): string {
 }
 
 export function downloadLatexFile(blob: Blob, title: string, extension: 'tex' | 'pdf'): void {
-  const url = URL.createObjectURL(blob); const link = document.createElement('a');
-  link.href = url; link.download = `${(title || 'documento').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')}.${extension}`;
-  link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadBlob(blob, `${(title || 'documento').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')}.${extension}`);
 }

@@ -271,6 +271,15 @@ export class ExcelCanvasObjectsLayerComponent implements AfterViewInit, OnChange
 
       for (const ch of visibleCharts) {
         const plotState = this.getPlotState(ch);
+        const angleRad = ((ch.rotation ?? 0) * Math.PI) / 180;
+        if (angleRad !== 0) {
+          const cx = ch.x + ch.width / 2;
+          const cy = ch.y + ch.height / 2;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(angleRad);
+          ctx.translate(-cx, -cy);
+        }
         paintEmbeddedChartCard(ctx, {
           chart: ch,
           typeLabel: this.host.getChartTypeLabel(ch),
@@ -280,6 +289,9 @@ export class ExcelCanvasObjectsLayerComponent implements AfterViewInit, OnChange
           selected: this.host.selectedChartId === ch.id,
           isDark: this.host.isDarkMode,
         });
+        if (angleRad !== 0) {
+          ctx.restore();
+        }
       }
 
       if (visibleArtwork.length > 0) {
@@ -324,17 +336,9 @@ export class ExcelCanvasObjectsLayerComponent implements AfterViewInit, OnChange
       return true;
     }
 
-    const visibleCharts = (this.host.activeSheet.charts || []).filter((ch) =>
-      isChartInViewport(ch, this.scrollLeft, this.scrollTop, this.viewportWidth, this.viewportHeight)
-    );
-    for (let i = visibleCharts.length - 1; i >= 0; i--) {
-      const ch = visibleCharts[i];
-      const plotState = this.getPlotState(ch);
-      const legendKeys = this.getLegendKeys(ch, plotState);
-      const selected = this.host.selectedChartId === ch.id;
-      const hit = hitTestEmbeddedChartCard(worldX, worldY, ch, selected, legendKeys.length > 0);
-      if (!hit) continue;
-
+    const chartHit = this.findTopChartHit(worldX, worldY);
+    if (chartHit) {
+      const { ch, hit } = chartHit;
       event.preventDefault();
       event.stopPropagation();
       this.host.clearInkSelection();
@@ -379,17 +383,9 @@ export class ExcelCanvasObjectsLayerComponent implements AfterViewInit, OnChange
       };
     }
 
-    const visibleCharts = (this.host.activeSheet.charts || []).filter((ch) =>
-      isChartInViewport(ch, this.scrollLeft, this.scrollTop, this.viewportWidth, this.viewportHeight)
-    );
-    for (let i = visibleCharts.length - 1; i >= 0; i--) {
-      const ch = visibleCharts[i];
-      const plotState = this.getPlotState(ch);
-      const legendKeys = this.getLegendKeys(ch, plotState);
-      const selected = this.host.selectedChartId === ch.id;
-      const hit = hitTestEmbeddedChartCard(worldX, worldY, ch, selected, legendKeys.length > 0);
-      if (!hit) continue;
-
+    const chartHit = this.findTopChartHit(worldX, worldY);
+    if (chartHit) {
+      const { plotState, hit } = chartHit;
       if (hit.part === 'plot' && hit.plotX !== undefined && hit.plotY !== undefined && hit.plotW && hit.plotH) {
         const ptHit = hitTestChartPlot(hit.plotX, hit.plotY, plotState, hit.plotW, hit.plotH);
         if (ptHit) {
@@ -413,8 +409,8 @@ export class ExcelCanvasObjectsLayerComponent implements AfterViewInit, OnChange
     return { handled: false };
   }
 
-  handleWorldDoubleClick(worldX: number, worldY: number): boolean {
-    if (!this.host) return false;
+  private findTopChartHit(worldX: number, worldY: number) {
+    if (!this.host) return null;
     const visibleCharts = (this.host.activeSheet.charts || []).filter((ch) =>
       isChartInViewport(ch, this.scrollLeft, this.scrollTop, this.viewportWidth, this.viewportHeight)
     );
@@ -429,11 +425,18 @@ export class ExcelCanvasObjectsLayerComponent implements AfterViewInit, OnChange
         this.host.selectedChartId === ch.id,
         legendKeys.length > 0
       );
-      if (hit && hit.part !== 'delete') {
-        this.host.selectChartOnly(ch.id);
-        this.host.openChartDataModal?.(ch);
-        return true;
-      }
+      if (hit) return { ch, plotState, hit };
+    }
+    return null;
+  }
+
+  handleWorldDoubleClick(worldX: number, worldY: number): boolean {
+    if (!this.host) return false;
+    const chartHit = this.findTopChartHit(worldX, worldY);
+    if (chartHit && chartHit.hit.part !== 'delete') {
+      this.host.selectChartOnly(chartHit.ch.id);
+      this.host.openChartDataModal?.(chartHit.ch);
+      return true;
     }
     return false;
   }

@@ -16,6 +16,7 @@ import { MARGIN_PRESETS, PAPER_FORMAT_PRESETS } from '../constants/word-document
 import { richTextHtml } from '../../../core/utils/ai-edit-text';
 import { DEFAULT_TABLE_STYLE, normalizeTableStyle, styleModelTable } from './table-styling';
 import { buildRichModelTableNodes } from './ai-model-edit';
+import { escapeHtml as escapeHtmlText } from '../../../core/utils/text-escape';
 
 export const WORD_CONTROL_TARGET = 'word:control';
 
@@ -69,14 +70,6 @@ function fingerprintText(text: string): string {
     b = Math.imul(b, 33) ^ text.charCodeAt(i);
   }
   return `${text.length}:${a >>> 0}:${b >>> 0}`;
-}
-
-function escapeHtmlText(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }
 
 function safeImageUrl(src: string): string | null {

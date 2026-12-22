@@ -1,5 +1,7 @@
+import { escapeXml } from '../../../core/utils/text-escape';
+
 export const WORD_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-export const xml = (value: string): string => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+export const xml = (value: string): string => escapeXml(value, false);
 const crcTable = Array.from({ length: 256 }, (_, index) => {
   let c = index; for (let bit = 0; bit < 8; bit++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
   return c >>> 0;

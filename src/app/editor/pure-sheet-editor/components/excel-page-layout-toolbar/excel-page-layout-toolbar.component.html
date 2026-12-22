@@ -31,7 +31,9 @@
 
         <!-- Themes Flyout Menu -->
         @if (openMenu === 'themes') {
-          <div class="layout-dropdown-menu absolute left-0 top-full mt-1 w-56 rounded shadow-2xl z-50 py-1.5 text-xs border"
+          <div class="layout-dropdown-menu fixed w-56 rounded shadow-2xl z-[1000] py-1.5 text-xs border"
+               [style.top.px]="menuTop"
+               [style.left.px]="menuLeft"
                [class.bg-[#252525]]="themeService.isDark()"
                [class.border-[#3d3d3d]]="themeService.isDark()"
                [class.text-gray-200]="themeService.isDark()"
@@ -48,51 +50,28 @@
             @for (th of themePresets; track th.id) {
               <button type="button"
                       (click)="updateConfig.emit({ theme: th.id }); closeMenus()"
-                      class="w-full px-3 py-1.5 flex items-center justify-between text-left transition-colors"
-                      [class.bg-emerald-500_15]="config.theme === th.id"
-                      [class.text-emerald-400]="config.theme === th.id"
-                      [class.font-medium]="config.theme === th.id"
+                      class="w-full px-3 py-1.5 flex items-center justify-between gap-2 text-left transition-colors"
+                      [class.font-semibold]="config.theme === th.id"
+                      [style.background-color]="config.theme === th.id ? th.selectionFill : null"
+                      [style.color]="config.theme === th.id ? th.accent : null"
                       [class.hover:bg-[#353535]]="themeService.isDark()"
                       [class.hover:bg-slate-100]="!themeService.isDark()">
-                <span class="flex items-center gap-2">
-                  <span class="w-3.5 h-3.5 rounded-sm border shadow-xs"
-                        [style.background-color]="th.headerBg"
-                        [class.border-white_30]="themeService.isDark()"
-                        [class.border-slate-400]="!themeService.isDark()"></span>
-                  <span>{{ th.name }}</span>
+                <span class="flex items-center gap-2 min-w-0">
+                  <span class="inline-flex items-center gap-0.5 shrink-0">
+                    <span class="w-3 h-3 rounded-xs border"
+                          [style.background-color]="th.headerBg"
+                          [style.border-color]="th.headerBg"></span>
+                    <span class="w-3 h-3 rounded-xs border"
+                          [style.background-color]="th.accent"
+                          [style.border-color]="th.accent"></span>
+                  </span>
+                  <span class="truncate">{{ th.name }}</span>
                 </span>
+                <span class="text-[10px] opacity-65 shrink-0" [style.font-family]="th.fontFamily">{{ th.fontLabel }}</span>
               </button>
             }
           </div>
         }
-      </div>
-
-      <!-- Colors, Fonts, Effects buttons -->
-      <div class="flex flex-col gap-0.5">
-        <button type="button" (click)="toggleMenu('themes', $event)"
-                class="flex items-center gap-1.5 px-1.5 py-0.5 rounded text-left transition-colors"
-                [class.hover:bg-[#2d2d2d]]="themeService.isDark()"
-                [class.hover:bg-slate-100]="!themeService.isDark()">
-          <svg lucideIcon="palette" [size]="13" class="text-sky-400"></svg>
-          <span>Colors</span>
-          <svg lucideIcon="chevron-down" [size]="9" class="text-gray-400 ml-auto"></svg>
-        </button>
-        <button type="button" (click)="toggleMenu('themes', $event)"
-                class="flex items-center gap-1.5 px-1.5 py-0.5 rounded text-left transition-colors"
-                [class.hover:bg-[#2d2d2d]]="themeService.isDark()"
-                [class.hover:bg-slate-100]="!themeService.isDark()">
-          <svg lucideIcon="type" [size]="13" class="text-amber-400"></svg>
-          <span>Fonts</span>
-          <svg lucideIcon="chevron-down" [size]="9" class="text-gray-400 ml-auto"></svg>
-        </button>
-        <button type="button" (click)="toggleMenu('themes', $event)"
-                class="flex items-center gap-1.5 px-1.5 py-0.5 rounded text-left transition-colors"
-                [class.hover:bg-[#2d2d2d]]="themeService.isDark()"
-                [class.hover:bg-slate-100]="!themeService.isDark()">
-          <svg lucideIcon="sparkles" [size]="13" class="text-purple-400"></svg>
-          <span>Effects</span>
-          <svg lucideIcon="chevron-down" [size]="9" class="text-gray-400 ml-auto"></svg>
-        </button>
       </div>
     </div>
     <div class="text-[10px] text-gray-400 text-center mt-1">Themes</div>
@@ -117,7 +96,9 @@
         </button>
 
         @if (openMenu === 'margins') {
-          <div class="layout-dropdown-menu absolute left-0 top-full mt-1 w-52 rounded shadow-2xl z-50 py-1.5 text-xs border"
+          <div class="layout-dropdown-menu fixed w-52 rounded shadow-2xl z-[1000] py-1.5 text-xs border"
+               [style.top.px]="menuTop"
+               [style.left.px]="menuLeft"
                [class.bg-[#252525]]="themeService.isDark()"
                [class.border-[#3d3d3d]]="themeService.isDark()"
                [class.text-gray-200]="themeService.isDark()"
@@ -153,7 +134,9 @@
         </button>
 
         @if (openMenu === 'orientation') {
-          <div class="layout-dropdown-menu absolute left-0 top-full mt-1 w-44 rounded shadow-2xl z-50 py-1 text-xs border"
+          <div class="layout-dropdown-menu fixed w-44 rounded shadow-2xl z-[1000] py-1 text-xs border"
+               [style.top.px]="menuTop"
+               [style.left.px]="menuLeft"
                [class.bg-[#252525]]="themeService.isDark()"
                [class.border-[#3d3d3d]]="themeService.isDark()"
                [class.text-gray-200]="themeService.isDark()"
@@ -188,7 +171,9 @@
         </button>
 
         @if (openMenu === 'size') {
-          <div class="layout-dropdown-menu absolute left-0 top-full mt-1 w-48 rounded shadow-2xl z-50 py-1 text-xs border"
+          <div class="layout-dropdown-menu fixed w-48 rounded shadow-2xl z-[1000] py-1 text-xs border"
+               [style.top.px]="menuTop"
+               [style.left.px]="menuLeft"
                [class.bg-[#252525]]="themeService.isDark()"
                [class.border-[#3d3d3d]]="themeService.isDark()"
                [class.text-gray-200]="themeService.isDark()"
@@ -227,7 +212,9 @@
         </button>
 
         @if (openMenu === 'printArea') {
-          <div class="layout-dropdown-menu absolute left-0 top-full mt-1 w-52 rounded shadow-2xl z-50 py-1 text-xs border"
+          <div class="layout-dropdown-menu fixed w-52 rounded shadow-2xl z-[1000] py-1 text-xs border"
+               [style.top.px]="menuTop"
+               [style.left.px]="menuLeft"
                [class.bg-[#252525]]="themeService.isDark()"
                [class.border-[#3d3d3d]]="themeService.isDark()"
                [class.text-gray-200]="themeService.isDark()"
@@ -282,7 +269,9 @@
         </button>
 
         @if (openMenu === 'background') {
-          <div class="layout-dropdown-menu absolute left-0 top-full mt-1 w-56 rounded shadow-2xl z-50 py-1.5 text-xs border"
+          <div class="layout-dropdown-menu fixed w-56 rounded shadow-2xl z-[1000] py-1.5 text-xs border"
+               [style.top.px]="menuTop"
+               [style.left.px]="menuLeft"
                [class.bg-[#252525]]="themeService.isDark()"
                [class.border-[#3d3d3d]]="themeService.isDark()"
                [class.text-gray-200]="themeService.isDark()"
@@ -310,17 +299,6 @@
           </div>
         }
       </div>
-
-      <!-- Print Titles -->
-      <button type="button"
-              (click)="printTitles()"
-              title="Imprimir títulos y página actual"
-              class="flex flex-col items-center px-2 py-1 rounded text-center transition-colors"
-              [class.hover:bg-[#2d2d2d]]="themeService.isDark()"
-              [class.hover:bg-slate-100]="!themeService.isDark()">
-        <svg lucideIcon="table" [size]="18" class="text-rose-400 mb-0.5"></svg>
-        <span class="leading-tight">Print Titles</span>
-      </button>
     </div>
 
     <div class="flex items-center justify-center relative mt-1">
@@ -334,47 +312,28 @@
        [class.border-[#333333]]="themeService.isDark()"
        [class.border-slate-200]="!themeService.isDark()">
     <div class="flex flex-col gap-1 justify-center">
-      <div class="flex items-center justify-between gap-2">
-        <span class="text-[11px] flex items-center gap-1"
-              [class.text-gray-300]="themeService.isDark()"
-              [class.text-slate-600]="!themeService.isDark()">
-          <span class="text-sky-400 font-bold">↔</span> Width:
-        </span>
-        <select [value]="config.widthPages"
-                (change)="updateConfig.emit({ widthPages: $any($event.target).value })"
-                class="rounded px-1.5 py-0.5 text-[11px] w-24 focus:outline-none border"
-                [class.bg-[#262626]]="themeService.isDark()"
-                [class.border-[#3d3d3d]]="themeService.isDark()"
-                [class.text-gray-200]="themeService.isDark()"
-                [class.bg-slate-50]="!themeService.isDark()"
-                [class.border-slate-300]="!themeService.isDark()"
-                [class.text-slate-800]="!themeService.isDark()">
-          <option value="Automatic">Automatic</option>
-          <option value="1 page">1 page</option>
-          <option value="2 pages">2 pages</option>
-        </select>
-      </div>
-
-      <div class="flex items-center justify-between gap-2">
-        <span class="text-[11px] flex items-center gap-1"
-              [class.text-gray-300]="themeService.isDark()"
-              [class.text-slate-600]="!themeService.isDark()">
-          <span class="text-sky-400 font-bold">↕</span> Height:
-        </span>
-        <select [value]="config.heightPages"
-                (change)="updateConfig.emit({ heightPages: $any($event.target).value })"
-                class="rounded px-1.5 py-0.5 text-[11px] w-24 focus:outline-none border"
-                [class.bg-[#262626]]="themeService.isDark()"
-                [class.border-[#3d3d3d]]="themeService.isDark()"
-                [class.text-gray-200]="themeService.isDark()"
-                [class.bg-slate-50]="!themeService.isDark()"
-                [class.border-slate-300]="!themeService.isDark()"
-                [class.text-slate-800]="!themeService.isDark()">
-          <option value="Automatic">Automatic</option>
-          <option value="1 page">1 page</option>
-          <option value="2 pages">2 pages</option>
-        </select>
-      </div>
+      @for (axis of scaleAxisOptions; track axis.key) {
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] flex items-center gap-1"
+                [class.text-gray-300]="themeService.isDark()"
+                [class.text-slate-600]="!themeService.isDark()">
+            <span class="text-sky-400 font-bold">{{ axis.icon }}</span> {{ axis.label }}
+          </span>
+          <select [value]="config[axis.key]"
+                  (change)="onScaleAxisChange(axis.key, $any($event.target).value)"
+                  class="rounded px-1.5 py-0.5 text-[11px] w-24 focus:outline-none border"
+                  [class.bg-[#262626]]="themeService.isDark()"
+                  [class.border-[#3d3d3d]]="themeService.isDark()"
+                  [class.text-gray-200]="themeService.isDark()"
+                  [class.bg-slate-50]="!themeService.isDark()"
+                  [class.border-slate-300]="!themeService.isDark()"
+                  [class.text-slate-800]="!themeService.isDark()">
+            <option value="Automatic">Automatic</option>
+            <option value="1 page">1 page</option>
+            <option value="2 pages">2 pages</option>
+          </select>
+        </div>
+      }
 
       <div class="flex items-center justify-between gap-2">
         <span class="text-[11px] flex items-center gap-1"
@@ -487,34 +446,89 @@
         <span class="leading-tight">Send Backward</span>
       </button>
 
-      <button type="button"
-              (click)="bringChartForward.emit()"
-              class="flex flex-col items-center px-1.5 py-1 rounded text-center transition-colors"
-              [class.hover:bg-[#2d2d2d]]="themeService.isDark()"
-              [class.hover:bg-slate-100]="!themeService.isDark()">
-        <svg lucideIcon="mouse-pointer" [size]="18" class="text-amber-400 mb-0.5"></svg>
-        <span class="leading-tight">Selection Pane</span>
-      </button>
+      <div class="relative layout-dropdown-trigger">
+        <button type="button"
+                (click)="toggleMenu('selectionPane', $event)"
+                title="Mostrar u ocultar panel de gráficos en esta hoja"
+                class="flex flex-col items-center px-1.5 py-1 rounded text-center transition-colors"
+                [class.bg-sky-500/15]="openMenu === 'selectionPane'"
+                [class.hover:bg-[#2d2d2d]]="themeService.isDark()"
+                [class.hover:bg-slate-100]="!themeService.isDark()">
+          <svg lucideIcon="mouse-pointer" [size]="18" class="text-amber-400 mb-0.5"></svg>
+          <span class="leading-tight">Selection Pane</span>
+        </button>
 
-      <button type="button"
-              class="flex flex-col items-center px-1.5 py-1 rounded text-center transition-colors"
-              [class.hover:bg-[#2d2d2d]]="themeService.isDark()"
-              [class.hover:bg-slate-100]="!themeService.isDark()">
-        <svg lucideIcon="align-left" [size]="18" class="text-sky-400 mb-0.5"></svg>
-        <span>Align</span>
-      </button>
+        @if (openMenu === 'selectionPane') {
+          <div class="layout-dropdown-menu fixed w-64 rounded shadow-2xl z-[1000] py-1.5 text-xs border"
+               [style.top.px]="menuTop"
+               [style.left.px]="menuLeft"
+               [class.bg-[#252525]]="themeService.isDark()"
+               [class.border-[#3d3d3d]]="themeService.isDark()"
+               [class.text-gray-200]="themeService.isDark()"
+               [class.bg-white]="!themeService.isDark()"
+               [class.border-slate-200]="!themeService.isDark()"
+               [class.text-slate-800]="!themeService.isDark()">
+            <div class="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider border-b flex items-center justify-between"
+                 [class.text-gray-400]="themeService.isDark()"
+                 [class.border-[#333]]="themeService.isDark()"
+                 [class.text-slate-400]="!themeService.isDark()"
+                 [class.border-slate-100]="!themeService.isDark()">
+              <span>Objetos en esta hoja</span>
+              <span>{{ charts.length }}</span>
+            </div>
+            @if (charts.length === 0) {
+              <div class="px-3 py-3 text-[11px] opacity-70 text-center">No hay gráficos en esta hoja</div>
+            } @else {
+              <div class="max-h-56 overflow-y-auto py-0.5">
+                @for (ch of charts; track ch.id; let i = $index) {
+                  <div class="px-2.5 py-1.5 flex items-center justify-between gap-2 transition-colors"
+                       [class.bg-sky-500/15]="selectedChart?.id === ch.id"
+                       [class.hover:bg-[#353535]]="themeService.isDark()"
+                       [class.hover:bg-slate-100]="!themeService.isDark()">
+                    <button type="button"
+                            (click)="selectChartById.emit(ch.id)"
+                            class="flex-1 text-left min-w-0 truncate">
+                      <span class="font-medium block truncate">{{ ch.chartTitle || ch.title || ('Gráfico ' + (i + 1)) }}</span>
+                      <span class="text-[10px] opacity-65">
+                        {{ ch.category }}@if (ch.groupId) { · Agrupado }@if (ch.rotation) { · {{ ch.rotation }}° }
+                      </span>
+                    </button>
+                    <button type="button"
+                            (click)="deleteChartById.emit(ch.id)"
+                            title="Eliminar gráfico"
+                            class="p-1 rounded hover:bg-rose-500/15 text-rose-500 shrink-0">
+                      <svg lucideIcon="trash-2" [size]="12"></svg>
+                    </button>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        }
+      </div>
 
       <button type="button"
               [disabled]="!hasSelectedChart"
-              class="flex flex-col items-center px-1.5 py-1 rounded text-center opacity-40">
-        <svg lucideIcon="group" [size]="18" class="text-gray-400 mb-0.5"></svg>
+              (click)="groupChart.emit()"
+              [title]="selectedChart?.groupId ? 'Desagrupar gráfico seleccionado' : 'Agrupar gráfico seleccionado'"
+              class="flex flex-col items-center px-1.5 py-1 rounded text-center disabled:opacity-40 transition-colors"
+              [class.bg-sky-500/15]="!!selectedChart?.groupId"
+              [class.text-sky-600]="!!selectedChart?.groupId && !themeService.isDark()"
+              [class.text-sky-400]="!!selectedChart?.groupId && themeService.isDark()"
+              [class.hover:bg-[#2d2d2d]]="themeService.isDark()"
+              [class.hover:bg-slate-100]="!themeService.isDark()">
+        <svg lucideIcon="group" [size]="18" class="text-sky-400 mb-0.5"></svg>
         <span>Group</span>
       </button>
 
       <button type="button"
               [disabled]="!hasSelectedChart"
-              class="flex flex-col items-center px-1.5 py-1 rounded text-center opacity-40">
-        <svg lucideIcon="rotate-cw" [size]="18" class="text-gray-400 mb-0.5"></svg>
+              (click)="rotateChart.emit()"
+              [title]="'Rotar gráfico seleccionado 90° (' + (selectedChart?.rotation ?? 0) + '°)'"
+              class="flex flex-col items-center px-1.5 py-1 rounded text-center disabled:opacity-40 transition-colors"
+              [class.hover:bg-[#2d2d2d]]="themeService.isDark()"
+              [class.hover:bg-slate-100]="!themeService.isDark()">
+        <svg lucideIcon="rotate-cw" [size]="18" class="text-emerald-500 mb-0.5"></svg>
         <span>Rotate</span>
       </button>
     </div>

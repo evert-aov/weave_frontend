@@ -1,3 +1,5 @@
+import { SAFE_CLIPBOARD_TABLE_ATTRS } from './clipboard-table';
+
 const ALLOWED_TAGS = new Set([
   'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
   'blockquote', 'pre', 'hr', 'br',
@@ -18,17 +20,6 @@ const ALLOWED_BLOCK_STYLES = new Set([
   'border-top-style', 'border-right-style', 'border-bottom-style', 'border-left-style',
   'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color',
   'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
-]);
-
-const SAFE_CLIPBOARD_TABLE_ATTRS = new Set([
-  'data-apa-table',
-  'data-word-table-style',
-  'data-word-table-binding',
-  'data-word-table-rule',
-  'data-word-table-padding',
-  'data-word-table-header-rows',
-  'data-repeat-header',
-  'data-word-top-border',
 ]);
 
 const ALLOWED_INLINE_STYLES = new Set([

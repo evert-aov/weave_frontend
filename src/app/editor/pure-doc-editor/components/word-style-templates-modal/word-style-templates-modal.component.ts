@@ -56,15 +56,7 @@ export class WordStyleTemplatesModalComponent implements OnInit, OnChanges {
   private readonly i18n = inject(I18nService, { optional: true });
 
   t(key: string, paramsOrFallback?: Record<string, string | number> | string, fallback?: string): string {
-    if (!this.i18n?.t) {
-      return typeof paramsOrFallback === 'string' ? paramsOrFallback : (fallback || key);
-    }
-    if (typeof paramsOrFallback === 'string') {
-      const translated = this.i18n.t(key);
-      return translated !== key ? translated : paramsOrFallback;
-    }
-    const translated = this.i18n.t(key, paramsOrFallback);
-    return (translated !== key || !fallback) ? translated : fallback;
+    return this.i18n?.tf ? this.i18n.tf(key, paramsOrFallback, fallback) : typeof paramsOrFallback === 'string' ? paramsOrFallback : (fallback || key);
   }
 
   readonly Number = Number;

@@ -1,20 +1,12 @@
-<div class="excel-ribbon" [class.dark-mode]="themeService.isDark()">
-
-  <!-- 1. RIBBON TABS BAR -->
-  <div class="ribbon-navigation" (dblclick)="toggleCollapse()">
-    <div class="ribbon-tabs">
-      @for (tab of ribbonTabs; track tab) {
-        <button type="button" (click)="selectTab(tab)" class="ribbon-tab" [class.active]="activeTab === tab"
-          [attr.aria-current]="activeTab === tab ? 'page' : null">
-          {{ getTabLabel(tab) }}
-        </button>
-      }
-    </div>
-
-  </div>
-
-  <!-- 2. RIBBON TOOLBAR CONTAINER -->
-  <div class="ribbon-pill-container" [class.scrollable-pill]="activeTab === 'Home' || activeTab === 'Page Layout' || activeTab === 'Formulas'" [style.display]="isCollapsed ? 'none' : null">
+<app-ribbon-shell
+  [tabs]="shellTabs"
+  [activeTab]="activeTab"
+  [collapsed]="isCollapsed"
+  [overflowVisible]="true"
+  [darkMode]="themeService.isDark()"
+  (tabChange)="selectTab($event)"
+  (collapsedChange)="toggleCollapse()"
+>
   <div class="ribbon-tab-container" [class.toolbar-scroll]="activeTab === 'Home' || activeTab === 'Page Layout' || activeTab === 'Formulas'" (scroll)="bordersMenuOpen = false">
 
     <!-- ==================== TAB: FILE ==================== -->
@@ -404,6 +396,8 @@
         [showHeadings]="showHeadings"
         [zoom]="zoom"
         [hasSelectedChart]="selectedChart !== null"
+        [selectedChart]="selectedChart"
+        [charts]="sheetCharts"
         (updateConfig)="updatePageLayout.emit($event)"
         (toggleGridlines)="toggleGridlines.emit()"
         (toggleHeadings)="toggleHeadings.emit()"
@@ -411,16 +405,33 @@
         (setPrintArea)="setPrintArea.emit()"
         (clearPrintArea)="clearPrintArea.emit()"
         (bringChartForward)="bringChartForward.emit()"
-        (sendChartBackward)="sendChartBackward.emit()">
+        (sendChartBackward)="sendChartBackward.emit()"
+        (rotateChart)="rotateChart.emit()"
+        (groupChart)="groupChart.emit()"
+        (selectChartById)="selectChartById.emit($event)"
+        (deleteChartById)="deleteChartById.emit($event)">
       </app-excel-page-layout-toolbar>
     }
 
     <!-- ==================== TAB: FORMULAS ==================== -->
     @if (activeTab === 'Formulas') {
-      <app-excel-formulas-toolbar [showFormulas]="showFormulasInCells"
-        (openFunctions)="openFunctionsDrawer.emit()" (openNames)="openNames.emit()" (insertFormula)="insertFormula.emit($event)"
-        (autoSum)="autoSum.emit($event)" (toggleFormulas)="toggleShowFormulas.emit()"
-        (traceReference)="traceReference.emit($event)" (clearTrace)="clearTrace.emit()" (editFormula)="editFormula.emit($event)" (recalculate)="recalculate.emit()" />
+      <app-excel-formulas-toolbar
+        [showFormulas]="showFormulasInCells"
+        [activeCellId]="activeCellId"
+        [activeCellFormula]="activeCellRawFormula"
+        [activeCellValue]="activeCellEvaluatedValue"
+        [formulaErrors]="formulaErrors"
+        (openFunctions)="openFunctionsDrawer.emit()"
+        (openNames)="openNames.emit()"
+        (insertFormula)="insertFormula.emit($event)"
+        (autoSum)="autoSum.emit($event)"
+        (toggleFormulas)="toggleShowFormulas.emit()"
+        (traceReference)="traceReference.emit($event)"
+        (clearTrace)="clearTrace.emit()"
+        (editFormula)="editFormula.emit($event)"
+        (recalculate)="recalculate.emit()"
+        (checkErrors)="checkFormulaErrors.emit()"
+        (selectCellId)="selectCellId.emit($event)" />
     }
 
     <!-- ==================== TAB: DATA ==================== -->
@@ -534,5 +545,4 @@
                 (selectDrawMode)="onSelectDrawMode($event)">
               </app-excel-borders-menu>
   </div>
-  </div>
-</div>
+</app-ribbon-shell>

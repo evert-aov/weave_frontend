@@ -18,6 +18,8 @@ import { DocumentTab } from '../models/tab.model';
 import { DocumentHistoryService } from './document-history.service';
 import { OfflineSyncService } from './offline-sync.service';
 import { LocalFileRegistryService } from './local-file-registry.service';
+import { DEFAULT_DOC_TITLES } from '../utils/doc-type.utils';
+import { buildNoteSyncPayload } from '../utils/note-payload';
 
 import { environment } from '../../../environments/environment';
 
@@ -158,18 +160,7 @@ export class NotesService {
               if (session !== this.saveSession || !this.loadedNotes.has(note._id)) return EMPTY;
               this.saveStatus.set('saving');
               return this.http
-                .put<Note>(`${this.apiUrl}/${note._id}`, {
-                  title: note.title,
-                  lead: note.lead,
-                  space: note.space,
-                  docType: note.docType,
-                  docUrl: note.docUrl,
-                  docData: note.docData,
-                  tags: note.tags,
-                  isFavorite: Boolean(note.isFavorite),
-                  status: note.status ?? 'draft',
-                  blocks: note.blocks,
-                })
+                .put<Note>(`${this.apiUrl}/${note._id}`, buildNoteSyncPayload(note))
                 .pipe(
                   takeUntil(this.stopAutoSave),
                   tap((updated) => {
@@ -472,16 +463,7 @@ export class NotesService {
    */
   createLocalNote(options: { title?: string; space?: string; docType?: DocType; docData?: any } = {}): Note {
     const docType = options.docType ?? 'block';
-    const defaultTitles: Record<DocType, string> = {
-      block: 'Untitled note',
-      sheet: 'Nueva Hoja de Cálculo',
-      doc: 'Nuevo Documento',
-      canvas: 'Nuevo Lienzo',
-      slide: 'Nueva Presentación PowerPoint',
-      latex: 'Nuevo documento LaTeX',
-      pdf: 'Documento PDF',
-    };
-    const title = options.title?.trim() || defaultTitles[docType] || 'Untitled note';
+    const title = options.title?.trim() || DEFAULT_DOC_TITLES[docType] || 'Untitled note';
     const now = new Date().toISOString();
     const blocks: Block[] =
       docType === 'block'
@@ -668,16 +650,7 @@ export class NotesService {
    */
   createNote(title?: string, space?: string, docType: DocType = 'block'): Observable<Note> {
     const s = space || this.activeSpace();
-    const defaultTitles: Record<DocType, string> = {
-      block: 'Untitled note',
-      sheet: 'Nueva Hoja de Cálculo',
-      doc: 'Nuevo Documento',
-      canvas: 'Nuevo Lienzo',
-      slide: 'Nueva Presentación PowerPoint',
-      latex: 'Nuevo documento LaTeX',
-      pdf: 'Documento PDF',
-    };
-    const t = title || defaultTitles[docType] || 'Untitled note';
+    const t = title || DEFAULT_DOC_TITLES[docType] || 'Untitled note';
 
     const initialBlocks: Block[] =
       docType === 'block'
@@ -756,17 +729,7 @@ export class NotesService {
     }
     this.saveStatus.set('saving');
     this.http
-      .put<Note>(`${this.apiUrl}/${note._id}`, {
-        title: note.title,
-        lead: note.lead,
-        space: note.space,
-        tags: note.tags,
-        isFavorite: Boolean(note.isFavorite),
-        status: note.status ?? 'draft',
-        docType: note.docType,
-        docData: note.docData,
-        blocks: note.blocks,
-      })
+      .put<Note>(`${this.apiUrl}/${note._id}`, buildNoteSyncPayload(note))
       .pipe(
         takeUntil(this.stopAutoSave),
         tap((updated) => {
@@ -1142,17 +1105,7 @@ export class NotesService {
   }
 
   private getNotePayload(note: Note): string {
-    return JSON.stringify({
-      title: note.title,
-      lead: note.lead,
-      space: note.space,
-      docType: note.docType,
-      docData: note.docData,
-      tags: note.tags,
-      isFavorite: Boolean(note.isFavorite),
-      status: note.status ?? 'draft',
-      blocks: note.blocks,
-    });
+    return JSON.stringify(buildNoteSyncPayload(note));
   }
 
   private triggerAutoSave(note: Note): void {

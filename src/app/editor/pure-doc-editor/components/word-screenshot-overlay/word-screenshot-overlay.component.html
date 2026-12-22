@@ -1,0 +1,27 @@
+@if (isOpen) {
+  <div
+    class="screenshot-overlay"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Seleccionar área de captura del documento"
+    (pointerdown)="onPointerDown($event)"
+  >
+    <div class="screenshot-hint-pill" (pointerdown)="$event.stopPropagation()">
+      <span class="screenshot-hint-dot" aria-hidden="true"></span>
+      <span>Arrastra para capturar (desliza hacia los bordes para captura panorámica)</span>
+      <button type="button" class="screenshot-cancel-btn" (click)="onCancel()">Cancelar</button>
+    </div>
+
+    @if (viewportRect(); as r) {
+      <div
+        class="screenshot-selection-box"
+        [style.left.px]="r.left"
+        [style.top.px]="r.top"
+        [style.width.px]="r.width"
+        [style.height.px]="r.height"
+      >
+        <span class="screenshot-size-badge">{{ Math.round(r.docWidth) }} × {{ Math.round(r.docHeight) }} px</span>
+      </div>
+    }
+  </div>
+}

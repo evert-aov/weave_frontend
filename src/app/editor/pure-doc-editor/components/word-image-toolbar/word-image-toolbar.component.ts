@@ -90,9 +90,7 @@ export class WordImageToolbarComponent implements OnChanges {
   }
 
   t(key: string, fallback = ''): string {
-    if (!this.i18n?.t) return fallback || key;
-    const val = this.i18n.t(key);
-    return val !== key ? val : (fallback || key);
+    return this.i18n?.tf ? this.i18n.tf(key, fallback || key) : fallback || key;
   }
 
   applyTitle(): void {

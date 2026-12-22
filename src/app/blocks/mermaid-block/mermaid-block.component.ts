@@ -17,6 +17,7 @@ import { NotesService } from '../../core/services/notes.service';
 import { I18nService } from '../../core/services/i18n.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { renderNativeDiagramSvg } from '../../shared/diagram/native-diagram-renderer';
+import { escapeHtml } from '../../core/utils/text-escape';
 
 const DEFAULT_DIAGRAM =
   'graph TD\n    A[Input tokens] --> B[Transformer Encoder]\n    B --> C[Attention Context]\n    C --> D[Output Projection]';
@@ -109,10 +110,7 @@ export class MermaidBlockComponent implements OnInit, OnDestroy {
         });
       }
     } catch (err) {
-      const errorMsg = (err instanceof Error ? err.message : String(err))
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
+      const errorMsg = escapeHtml(err instanceof Error ? err.message : String(err));
       const title =
         this.i18n.currentLang() === 'es'
           ? 'Error de sintaxis en diagrama'

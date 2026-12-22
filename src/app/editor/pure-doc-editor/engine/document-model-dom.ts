@@ -1,21 +1,14 @@
 import { DocumentNode, DocumentPosition, DocumentSelection, DocumentState, textNodes } from './document-model';
+import { escapeHtml } from '../../../core/utils/text-escape';
 
 let adapterSequence = 0;
 const VOID_TAGS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
-
-function escapeHtml(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-
-function escapeAttr(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
 
 export function serializeDocumentNodes(nodes: readonly DocumentNode[]): string {
   return nodes.map(node => {
     if (node.kind === 'text') return escapeHtml(node.text);
     const attrs = Object.entries(node.attributes)
-      .map(([k, v]) => ` ${k}="${escapeAttr(v)}"`)
+      .map(([k, v]) => ` ${k}="${escapeHtml(v)}"`)
       .join('');
     if (VOID_TAGS.has(node.tag)) return `<${node.tag}${attrs}>`;
     return `<${node.tag}${attrs}>${serializeDocumentNodes(node.children)}</${node.tag}>`;

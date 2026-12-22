@@ -1,0 +1,265 @@
+<span
+  class="vf-slot"
+  [class.vf-slot-active]="slot.id === activeSlotId"
+  [class.vf-slot-compact]="compact"
+  [class.dark-mode]="darkMode"
+  (click)="$event.stopPropagation(); slotFocus.emit({ slotId: slot.id })"
+>
+  @for (piece of slot.pieces; track piece.id) {
+    @switch (piece.kind) {
+      @case ('text') {
+        <input
+          #slotInput
+          type="text"
+          class="vf-text-input"
+          [class.vf-text-compact]="compact"
+          [attr.data-slot-id]="slot.id"
+          [attr.aria-label]="slot.label"
+          [value]="piece.value"
+          [placeholder]="slot.pieces.length === 1 ? (slot.placeholder || '...') : ''"
+          [style.width.ch]="computeInputWidthCh(piece.value, slot.pieces.length === 1 ? slot.placeholder : '')"
+          (focus)="slotFocus.emit({ slotId: slot.id, pieceId: piece.id })"
+          (input)="textChange.emit({ slotId: slot.id, pieceId: piece.id, value: $any($event.target).value })"
+          (click)="$event.stopPropagation()"
+        />
+      }
+
+      @case ('frac') {
+        <span class="vf-block vf-frac" title="Fracción">
+          <button
+            type="button"
+            class="vf-remove-btn"
+            title="Quitar bloque"
+            (click)="$event.stopPropagation(); removePiece.emit(piece.id)"
+          >×</button>
+          <span class="vf-frac-num">
+            <app-visual-slot-editor
+              [slot]="piece.num"
+              [activeSlotId]="activeSlotId"
+              [focusRequestId]="focusRequestId"
+              [darkMode]="darkMode"
+              [compact]="true"
+              (slotFocus)="slotFocus.emit($event)"
+              (textChange)="textChange.emit($event)"
+              (removePiece)="removePiece.emit($event)"
+            ></app-visual-slot-editor>
+          </span>
+          <span class="vf-frac-bar"></span>
+          <span class="vf-frac-den">
+            <app-visual-slot-editor
+              [slot]="piece.den"
+              [activeSlotId]="activeSlotId"
+              [focusRequestId]="focusRequestId"
+              [darkMode]="darkMode"
+              [compact]="true"
+              (slotFocus)="slotFocus.emit($event)"
+              (textChange)="textChange.emit($event)"
+              (removePiece)="removePiece.emit($event)"
+            ></app-visual-slot-editor>
+          </span>
+        </span>
+      }
+
+      @case ('sqrt') {
+        <span class="vf-block vf-sqrt" title="Raíz">
+          <button
+            type="button"
+            class="vf-remove-btn"
+            title="Quitar bloque"
+            (click)="$event.stopPropagation(); removePiece.emit(piece.id)"
+          >×</button>
+          @if (piece.index) {
+            <span class="vf-sqrt-index">
+              <app-visual-slot-editor
+                [slot]="piece.index"
+                [activeSlotId]="activeSlotId"
+                [focusRequestId]="focusRequestId"
+                [darkMode]="darkMode"
+                [compact]="true"
+                (slotFocus)="slotFocus.emit($event)"
+                (textChange)="textChange.emit($event)"
+                (removePiece)="removePiece.emit($event)"
+              ></app-visual-slot-editor>
+            </span>
+          }
+          <span class="vf-sqrt-sign">√</span>
+          <span class="vf-sqrt-body">
+            <app-visual-slot-editor
+              [slot]="piece.body"
+              [activeSlotId]="activeSlotId"
+              [focusRequestId]="focusRequestId"
+              [darkMode]="darkMode"
+              [compact]="compact"
+              (slotFocus)="slotFocus.emit($event)"
+              (textChange)="textChange.emit($event)"
+              (removePiece)="removePiece.emit($event)"
+            ></app-visual-slot-editor>
+          </span>
+        </span>
+      }
+
+      @case ('script') {
+        <span class="vf-block vf-script" title="Subíndice / Superíndice">
+          <button
+            type="button"
+            class="vf-remove-btn"
+            title="Quitar bloque"
+            (click)="$event.stopPropagation(); removePiece.emit(piece.id)"
+          >×</button>
+          <app-visual-slot-editor
+            [slot]="piece.base"
+            [activeSlotId]="activeSlotId"
+            [focusRequestId]="focusRequestId"
+            [darkMode]="darkMode"
+            [compact]="compact"
+            (slotFocus)="slotFocus.emit($event)"
+            (textChange)="textChange.emit($event)"
+            (removePiece)="removePiece.emit($event)"
+          ></app-visual-slot-editor>
+          <span class="vf-scripts-stack">
+            @if (piece.sup) {
+              <span class="vf-sup">
+                <app-visual-slot-editor
+                  [slot]="piece.sup"
+                  [activeSlotId]="activeSlotId"
+                  [focusRequestId]="focusRequestId"
+                  [darkMode]="darkMode"
+                  [compact]="true"
+                  (slotFocus)="slotFocus.emit($event)"
+                  (textChange)="textChange.emit($event)"
+                  (removePiece)="removePiece.emit($event)"
+                ></app-visual-slot-editor>
+              </span>
+            }
+            @if (piece.sub) {
+              <span class="vf-sub">
+                <app-visual-slot-editor
+                  [slot]="piece.sub"
+                  [activeSlotId]="activeSlotId"
+                  [focusRequestId]="focusRequestId"
+                  [darkMode]="darkMode"
+                  [compact]="true"
+                  (slotFocus)="slotFocus.emit($event)"
+                  (textChange)="textChange.emit($event)"
+                  (removePiece)="removePiece.emit($event)"
+                ></app-visual-slot-editor>
+              </span>
+            }
+          </span>
+        </span>
+      }
+
+      @case ('bigop') {
+        <span class="vf-block vf-bigop" title="Operador matemático">
+          <button
+            type="button"
+            class="vf-remove-btn"
+            title="Quitar bloque"
+            (click)="$event.stopPropagation(); removePiece.emit(piece.id)"
+          >×</button>
+          <span class="vf-bigop-core">
+            @if (piece.upper) {
+              <span class="vf-bigop-bound">
+                <app-visual-slot-editor
+                  [slot]="piece.upper"
+                  [activeSlotId]="activeSlotId"
+                  [focusRequestId]="focusRequestId"
+                  [darkMode]="darkMode"
+                  [compact]="true"
+                  (slotFocus)="slotFocus.emit($event)"
+                  (textChange)="textChange.emit($event)"
+                  (removePiece)="removePiece.emit($event)"
+                ></app-visual-slot-editor>
+              </span>
+            }
+            <span class="vf-bigop-symbol" [class.vf-bigop-text]="isLimitOp(piece.op)">
+              {{ bigOpGlyph(piece.op) }}
+            </span>
+            @if (piece.lower) {
+              <span class="vf-bigop-bound">
+                <app-visual-slot-editor
+                  [slot]="piece.lower"
+                  [activeSlotId]="activeSlotId"
+                  [focusRequestId]="focusRequestId"
+                  [darkMode]="darkMode"
+                  [compact]="true"
+                  (slotFocus)="slotFocus.emit($event)"
+                  (textChange)="textChange.emit($event)"
+                  (removePiece)="removePiece.emit($event)"
+                ></app-visual-slot-editor>
+              </span>
+            }
+          </span>
+          <app-visual-slot-editor
+            [slot]="piece.body"
+            [activeSlotId]="activeSlotId"
+            [focusRequestId]="focusRequestId"
+            [darkMode]="darkMode"
+            [compact]="compact"
+            (slotFocus)="slotFocus.emit($event)"
+            (textChange)="textChange.emit($event)"
+            (removePiece)="removePiece.emit($event)"
+          ></app-visual-slot-editor>
+        </span>
+      }
+
+      @case ('group') {
+        <span class="vf-block vf-group" title="Agrupador">
+          <button
+            type="button"
+            class="vf-remove-btn"
+            title="Quitar bloque"
+            (click)="$event.stopPropagation(); removePiece.emit(piece.id)"
+          >×</button>
+          <span class="vf-delim">{{ cleanDelim(piece.open) }}</span>
+          <app-visual-slot-editor
+            [slot]="piece.body"
+            [activeSlotId]="activeSlotId"
+            [focusRequestId]="focusRequestId"
+            [darkMode]="darkMode"
+            [compact]="compact"
+            (slotFocus)="slotFocus.emit($event)"
+            (textChange)="textChange.emit($event)"
+            (removePiece)="removePiece.emit($event)"
+          ></app-visual-slot-editor>
+          <span class="vf-delim">{{ cleanDelim(piece.close) }}</span>
+        </span>
+      }
+
+      @case ('matrix') {
+        <span class="vf-block vf-matrix" title="Matriz / Sistema">
+          <button
+            type="button"
+            class="vf-remove-btn"
+            title="Quitar bloque"
+            (click)="$event.stopPropagation(); removePiece.emit(piece.id)"
+          >×</button>
+          <span class="vf-matrix-delim">{{ matrixOpenDelim(piece.env) }}</span>
+          <span class="vf-matrix-grid">
+            @for (row of piece.rows; track $index) {
+              <span class="vf-matrix-row">
+                @for (cell of row; track cell.id) {
+                  <span class="vf-matrix-cell">
+                    <app-visual-slot-editor
+                      [slot]="cell"
+                      [activeSlotId]="activeSlotId"
+                      [focusRequestId]="focusRequestId"
+                      [darkMode]="darkMode"
+                      [compact]="true"
+                      (slotFocus)="slotFocus.emit($event)"
+                      (textChange)="textChange.emit($event)"
+                      (removePiece)="removePiece.emit($event)"
+                    ></app-visual-slot-editor>
+                  </span>
+                }
+              </span>
+            }
+          </span>
+          @if (piece.env !== 'cases') {
+            <span class="vf-matrix-delim">{{ matrixCloseDelim(piece.env) }}</span>
+          }
+        </span>
+      }
+    }
+  }
+</span>

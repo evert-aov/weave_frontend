@@ -84,7 +84,7 @@ export class WordInsertToolbarComponent {
   readonly wordArtPresets = WORDART_PRESETS;
 
   t(key: string, fallback?: string): string {
-    return this.i18n?.t ? this.i18n.t(key) : fallback || key;
+    return this.i18n?.tf ? this.i18n.tf(key, fallback) : fallback || key;
   }
 
   toggleMenu(name: 'tablePicker' | 'symbols' | 'wordart' | 'code', event?: MouseEvent): void {

@@ -38,47 +38,6 @@
   }
 }
 
-.control-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  height: 48px;
-  min-height: 48px;
-  max-height: 48px;
-}
-
-.btn-vertical {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  padding: 4px 6px;
-  min-width: 50px;
-  height: 48px;
-  min-height: 48px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-  transition: all 0.15s;
-
-  &:hover {
-    background: #eff6ff;
-    border-color: #bfdbfe;
-  }
-
-  .btn-label {
-    font-size: 10.5px;
-    color: #475569;
-    text-align: center;
-    line-height: 1.1;
-    white-space: nowrap;
-  }
-}
-
 .stacked-setup-col {
   display: grid;
   grid-template-columns: repeat(2, minmax(106px, auto));
@@ -119,18 +78,6 @@
   font-family: monospace;
   color: #0284c7;
   letter-spacing: -0.05em;
-}
-
-.group-label {
-  font-size: 10px;
-  color: #64748b;
-  text-align: center;
-  margin-top: auto;
-  padding-top: 2px;
-  height: 16px;
-  min-height: 16px;
-  line-height: 16px;
-  user-select: none;
 }
 
 /* ==================== PARAGRAPH GROUP SPINNERS (Image 1) ==================== */

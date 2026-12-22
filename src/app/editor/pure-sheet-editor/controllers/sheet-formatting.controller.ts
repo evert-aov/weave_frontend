@@ -2,6 +2,7 @@ import type { SheetEditorHooks } from './sheet-editor-hooks';
 import { callFunction } from '../services/calc-functions';
 import { parseNumericLiteral } from '../services/calc-types';
 import { BorderEdge, BorderLineStyle, BorderPreset, CellBorders, CellStyle, MergeRegion, NumberFormat, PresetStyle, SelectionRange } from '../models/excel.model';
+import { formatStandardCellNumber } from '../utils/number-format.util';
 import { getCellId } from '../services/formula-engine.service';
 import type { PureSheetEditorComponent } from '../pure-sheet-editor.component';
 
@@ -321,18 +322,9 @@ export class SheetFormattingController {
     if (isNum && style?.xlsxNumberFormat && /[ymdhs]/i.test(style.xlsxNumberFormat.replace(/"[^"]*"|\[[^\]]*\]/g, ''))) {
       try { return String(callFunction('TEXT', [() => num, () => style.xlsxNumberFormat!])); } catch { return String(val); }
     }
-    if (isNum && style?.numberFormat === 'currency') {
-      const dec = style.decimals ?? 2;
-      return '$' + num.toLocaleString(undefined, { minimumFractionDigits: dec, maximumFractionDigits: dec });
-    }
-    if (isNum && style?.numberFormat === 'percent') {
-      const minDec = style.decimals ?? 0;
-      const maxDec = style.decimals ?? 2;
-      return (num * 100).toLocaleString(undefined, { minimumFractionDigits: minDec, maximumFractionDigits: maxDec }) + '%';
-    }
-    if (isNum && style?.numberFormat === 'comma') {
-      const dec = style.decimals ?? 2;
-      return num.toLocaleString(undefined, { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    if (isNum) {
+      const formatted = formatStandardCellNumber(num, style?.numberFormat, style?.decimals);
+      if (formatted !== null) return formatted;
     }
     if (typeof val === 'number') {
       return Number(val.toFixed(4)).toString();

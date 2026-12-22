@@ -1,11 +1,11 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
-import { AuthService } from '../../core/services/auth.service';
-import { I18nService } from '../../core/services/i18n.service';
+import { RouterLink } from '@angular/router';
 import { LocalFileRegistryService } from '../../core/services/local-file-registry.service';
 import { WorkspaceActionsService } from '../../core/services/workspace-actions.service';
+import { AuthShellComponent } from '../auth/auth-shell.component';
+import { AuthFormBase } from '../auth/auth-form.base';
 
 /**
  * Vista de Inicio de Sesión de Weave.
@@ -13,23 +13,16 @@ import { WorkspaceActionsService } from '../../core/services/workspace-actions.s
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, AuthShellComponent],
   templateUrl: './login.component.html',
 })
-export class LoginComponent {
-  private readonly authService = inject(AuthService);
-  private readonly router = inject(Router);
+export class LoginComponent extends AuthFormBase {
   private readonly localFiles = inject(LocalFileRegistryService);
   private readonly actions = inject(WorkspaceActionsService);
-  readonly i18n = inject(I18nService);
   readonly isTauri = this.localFiles.isTauri();
 
-  email = '';
-  password = '';
-  readonly isLoading = signal<boolean>(false);
-  readonly errorMessage = signal<string>('');
-
   constructor() {
+    super();
     if (this.isTauri) {
       this.actions.initTauriFileOpenListener();
     }
@@ -37,20 +30,10 @@ export class LoginComponent {
 
   onSubmit(): void {
     if (!this.email || !this.password) return;
-    this.isLoading.set(true);
-    this.errorMessage.set('');
-
-    this.authService.login({ email: this.email, password: this.password }).subscribe({
-      next: () => {
-        this.isLoading.set(false);
-      },
-      error: (err) => {
-        this.isLoading.set(false);
-        this.errorMessage.set(
-          err.error?.message || 'Invalid email or password. Please try again.',
-        );
-      },
-    });
+    this.submitAuth(
+      this.authService.login({ email: this.email, password: this.password }),
+      'Invalid email or password. Please try again.',
+    );
   }
 
   async onOpenLocalFile(): Promise<void> {

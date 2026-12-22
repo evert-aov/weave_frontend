@@ -13,6 +13,7 @@ import {
   MergeRegion,
   OutlineGroup,
   PageLayoutConfig,
+  PageThemeId,
   PresetStyle,
   SelectionRange,
   SheetGrid,
@@ -30,6 +31,7 @@ import {
 } from './formula-engine.service';
 import { parseNumericLiteral } from './calc-types';
 import { GridAxis } from './grid-viewport';
+import { getExcelThemePreset } from '../constants/excel-themes.constants';
 
 export const SHEET_HEADER_COL_WIDTH = 40;
 export const SHEET_HEADER_ROW_HEIGHT = 24;
@@ -52,6 +54,7 @@ export interface SheetCanvasPalette {
   traceFill: string;
   traceStroke: string;
   freezeLine: string;
+  defaultFontFamily: string;
 }
 
 export interface SheetAxisBand {
@@ -193,6 +196,7 @@ export interface SheetCanvasFrame {
   activeResizeGuide: SheetResizeGuide | null;
   hoveredHeader: SheetHoveredHeader | null;
   activeEditor: SheetActiveEditorState | null;
+  backgroundImage: HTMLImageElement | null;
   palette: SheetCanvasPalette;
   isDarkChrome: boolean;
   showGridlines: boolean;
@@ -249,6 +253,7 @@ export interface SheetCanvasBuildParams {
   columnFilters?: ColumnFilters;
   printArea?: SelectionRange | null;
   pageLayout?: PageLayoutConfig | null;
+  backgroundImage?: HTMLImageElement | null;
   clipboardRange?: {
     mode: 'copy' | 'cut';
     range: { minCol: number; maxCol: number; minRow: number; maxRow: number };
@@ -280,7 +285,8 @@ export interface SheetHitTestParams {
   mergedRegion: (col: number, row: number) => MergeRegion | undefined;
 }
 
-export function getSheetCanvasPalette(isDarkChrome: boolean): SheetCanvasPalette {
+export function getSheetCanvasPalette(isDarkChrome: boolean, themeId?: PageThemeId | null): SheetCanvasPalette {
+  const theme = getExcelThemePreset(themeId);
   return {
     // Editable cell area stays light in both light and dark modes (like Word document sheet).
     cellBg: '#ffffff',
@@ -293,11 +299,12 @@ export function getSheetCanvasPalette(isDarkChrome: boolean): SheetCanvasPalette
     headerRowText: isDarkChrome ? '#94a3b8' : '#475569',
     headerBorder: isDarkChrome ? '#334155' : '#cbd5e1',
     cornerTriangle: '#94a3b8',
-    selectionFill: 'rgba(16, 185, 129, 0.20)',
-    selectionStroke: '#059669',
+    selectionFill: theme.selectionFill,
+    selectionStroke: theme.accent,
     traceFill: 'rgba(245, 158, 11, 0.24)',
     traceStroke: '#f59e0b',
     freezeLine: '#94a3b8',
+    defaultFontFamily: theme.fontFamily,
   };
 }
 
@@ -563,7 +570,8 @@ export class SheetCanvasRenderer {
       activeResizeGuide,
       hoveredHeader: params.hoveredHeader ?? null,
       activeEditor: params.activeEditor ?? null,
-      palette: getSheetCanvasPalette(params.isDarkChrome),
+      backgroundImage: params.backgroundImage ?? null,
+      palette: getSheetCanvasPalette(params.isDarkChrome, params.pageLayout?.theme),
       isDarkChrome: params.isDarkChrome,
       showGridlines: params.showGridlines,
       showHeadings: params.showHeadings,
@@ -641,8 +649,22 @@ export class SheetCanvasRenderer {
     }
     const isLandscape = params.pageLayout.orientation === 'landscape';
     const scale = Math.max(25, Math.min(200, params.pageLayout.scale || 100)) / 100;
-    const baseW = isLandscape ? 980 : 680;
-    const baseH = isLandscape ? 640 : 940;
+    const paperDimensions: Record<string, [number, number]> = {
+      letter: [816, 1056],
+      a4: [794, 1123],
+      legal: [816, 1344],
+    };
+    const [rawW, rawH] = paperDimensions[params.pageLayout.size || 'letter'] || paperDimensions['letter'];
+    const paperW = isLandscape ? rawH : rawW;
+    const paperH = isLandscape ? rawW : rawH;
+    const marginPx: Record<string, [number, number]> = {
+      normal: [67, 72],
+      wide: [96, 96],
+      narrow: [24, 72],
+    };
+    const [marginH, marginV] = marginPx[params.pageLayout.margins || 'normal'] || marginPx['normal'];
+    const baseW = Math.max(120, paperW - marginH * 2);
+    const baseH = Math.max(120, paperH - marginV * 2);
     const pageW = baseW / scale;
     const pageH = baseH / scale;
 
@@ -1489,6 +1511,22 @@ export class SheetCanvasRenderer {
     ctx.rect(clipX, clipY, clipW, clipH);
     ctx.clip();
 
+    // Sheet background image (subtle so text and gridlines stay legible)
+    if (frame.backgroundImage && frame.backgroundImage.complete && frame.backgroundImage.naturalWidth > 0) {
+      const areaX = frame.headerW;
+      const areaY = frame.headerH;
+      const areaW = Math.max(1, frame.viewportWidth - frame.headerW);
+      const areaH = Math.max(1, frame.viewportHeight - frame.headerH);
+      const img = frame.backgroundImage;
+      const imgScale = Math.max(areaW / img.naturalWidth, areaH / img.naturalHeight);
+      const drawW = img.naturalWidth * imgScale;
+      const drawH = img.naturalHeight * imgScale;
+      ctx.save();
+      ctx.globalAlpha = 0.22;
+      ctx.drawImage(img, areaX + (areaW - drawW) / 2, areaY + (areaH - drawH) / 2, drawW, drawH);
+      ctx.restore();
+    }
+
     // Backgrounds & conditional data bars
     for (const cell of cells) {
       const bg = cell.resolvedBgColor;
@@ -1541,7 +1579,7 @@ export class SheetCanvasRenderer {
           this.paintCellIcon(ctx, cell, cell.iconIndicator);
         }
         if (cell.text) {
-          this.paintCellText(ctx, cell, palette.cellText);
+          this.paintCellText(ctx, cell, palette.cellText, palette.defaultFontFamily);
         }
       }
       if (cell.filteredOut) {
@@ -1669,7 +1707,7 @@ export class SheetCanvasRenderer {
     if (frame.activeEditor) {
       const editorCell = cells.find((c) => c.col === frame.activeEditor!.col && c.row === frame.activeEditor!.row);
       if (editorCell) {
-        this.paintActiveCellEditor(ctx, editorCell, frame.activeEditor);
+        this.paintActiveCellEditor(ctx, editorCell, frame.activeEditor, palette.selectionStroke, palette.defaultFontFamily);
       }
     }
 
@@ -1679,17 +1717,19 @@ export class SheetCanvasRenderer {
   private paintActiveCellEditor(
     ctx: CanvasRenderingContext2D,
     cell: SheetRenderCell,
-    editor: SheetActiveEditorState
+    editor: SheetActiveEditorState,
+    strokeColor = '#059669',
+    defaultFontFamily = 'Inter, system-ui, -apple-system, sans-serif'
   ): void {
     const st = editor.style ?? cell.style;
     const fontSizePx = st?.fontSize ? Math.round(st.fontSize * (4 / 3)) : 12;
-    const fontFamily = st?.fontFamily || 'Inter, system-ui, -apple-system, sans-serif';
+    const fontFamily = st?.fontFamily || defaultFontFamily;
     const font = `${st?.italic ? 'italic ' : ''}${st?.bold ? 'bold ' : ''}${fontSizePx}px ${fontFamily}`;
 
     ctx.save();
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(cell.x, cell.y, cell.width, cell.height);
-    ctx.strokeStyle = '#059669';
+    ctx.strokeStyle = strokeColor;
     ctx.lineWidth = 2;
     ctx.strokeRect(cell.x + 1, cell.y + 1, Math.max(0, cell.width - 2), Math.max(0, cell.height - 2));
 
@@ -2005,11 +2045,12 @@ export class SheetCanvasRenderer {
   private paintCellText(
     ctx: CanvasRenderingContext2D,
     cell: SheetRenderCell,
-    defaultTextColor: string
+    defaultTextColor: string,
+    defaultFontFamily = 'Inter, system-ui, -apple-system, sans-serif'
   ): void {
     const st = cell.style;
     const fontSizePx = st?.fontSize ? Math.round(st.fontSize * (4 / 3)) : 12;
-    const fontFamily = st?.fontFamily || 'Inter, system-ui, -apple-system, sans-serif';
+    const fontFamily = st?.fontFamily || defaultFontFamily;
     const isBold = cell.resolvedBold ?? st?.bold;
     const font = `${st?.italic ? 'italic ' : ''}${isBold ? 'bold ' : ''}${fontSizePx}px ${fontFamily}`;
 

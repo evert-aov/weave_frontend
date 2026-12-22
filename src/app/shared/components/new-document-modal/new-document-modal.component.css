@@ -1,87 +1,4 @@
-.ndm-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 120;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  background: rgb(15 23 42 / 38%);
-  backdrop-filter: blur(4px);
-}
-
-.ndm-dialog {
-  width: min(980px, 100%);
-  max-height: min(720px, calc(100dvh - 40px));
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border-radius: 16px;
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text);
-  box-shadow: 0 24px 64px -12px rgb(15 23 42 / 28%);
-}
-
-/* Header */
-.ndm-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 18px 22px;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg);
-}
-
-.ndm-header-left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.ndm-brand-icon {
-  width: 38px;
-  height: 38px;
-  flex: 0 0 38px;
-  border-radius: 11px;
-  display: grid;
-  place-items: center;
-  background: var(--accent);
-  color: var(--bg);
-}
-
-.ndm-header-copy h2 {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--text);
-}
-
-.ndm-header-copy p {
-  margin: 2px 0 0;
-  font-size: 12.5px;
-  color: var(--muted);
-}
-
-.ndm-close-btn {
-  width: 32px;
-  height: 32px;
-  display: grid;
-  place-items: center;
-  border-radius: 8px;
-  color: var(--muted);
-  transition: background-color 140ms ease, color 140ms ease;
-}
-
-.ndm-close-btn:hover {
-  background: var(--soft);
-  color: var(--text);
-}
-
-/* Body */
+/* Body (outer backdrop/dialog/header/footer moved to shared ModalShellComponent) */
 .ndm-body {
   flex: 1;
   min-height: 0;
@@ -610,17 +527,7 @@
   color: var(--muted);
 }
 
-/* Footer */
-.ndm-footer {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 14px 22px 18px;
-  border-top: 1px solid var(--border);
-  background: var(--bg);
-}
-
+/* Footer Controls */
 .ndm-name-field {
   flex: 1;
   min-width: 0;

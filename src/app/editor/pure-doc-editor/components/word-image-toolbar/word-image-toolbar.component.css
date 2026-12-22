@@ -34,48 +34,6 @@
   border-right-color: #3f3f46;
 }
 
-.control-row {
-  display: flex;
-  align-items: center;
-  flex: 1;
-}
-
-.group-label {
-  font-size: 9.5px;
-  line-height: 1;
-  text-align: center;
-  opacity: 0.65;
-  font-weight: 500;
-  margin-top: 2px;
-  white-space: nowrap;
-}
-
-.btn-vertical {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  padding: 4px 8px;
-  border-radius: 8px;
-  border: 1px solid transparent;
-  background: transparent;
-  cursor: pointer;
-  transition: background-color 0.14s ease, border-color 0.14s ease;
-  color: inherit;
-}
-
-.btn-vertical:hover {
-  background: rgba(59, 130, 246, 0.08);
-  border-color: rgba(59, 130, 246, 0.22);
-}
-
-.btn-label {
-  font-size: 10.5px;
-  line-height: 1.1;
-  white-space: nowrap;
-}
-
 .name-input-wrap {
   display: flex;
   align-items: center;

@@ -1,4 +1,5 @@
 import { CellStyle, Sheet, SheetGrid } from '../models/excel.model';
+import { formatStandardCellNumber } from '../utils/number-format.util';
 import {
   bindWorkbookFormulaContext,
   colIndexToLetter,
@@ -61,18 +62,9 @@ export function formatSheetCellDisplay(val: string | number, style?: CellStyle):
       return String(val);
     }
   }
-  if (isNum && style?.numberFormat === 'currency') {
-    const dec = style.decimals ?? 2;
-    return '$' + num.toLocaleString(undefined, { minimumFractionDigits: dec, maximumFractionDigits: dec });
-  }
-  if (isNum && style?.numberFormat === 'percent') {
-    const minDec = style.decimals ?? 0;
-    const maxDec = style.decimals ?? 2;
-    return (num * 100).toLocaleString(undefined, { minimumFractionDigits: minDec, maximumFractionDigits: maxDec }) + '%';
-  }
-  if (isNum && style?.numberFormat === 'comma') {
-    const dec = style.decimals ?? 2;
-    return num.toLocaleString(undefined, { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  if (isNum) {
+    const formatted = formatStandardCellNumber(num, style?.numberFormat, style?.decimals);
+    if (formatted !== null) return formatted;
   }
   if (typeof val === 'number') {
     return Number(val.toFixed(4)).toString();

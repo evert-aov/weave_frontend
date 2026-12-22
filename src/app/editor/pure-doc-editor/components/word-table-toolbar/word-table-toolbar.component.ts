@@ -300,9 +300,7 @@ export class WordTableToolbarComponent {
   insertCols = 3;
 
   t(key: string, fallback?: string): string {
-    if (!this.i18n) return fallback || key;
-    const val = this.i18n.t(key);
-    return val && val !== key ? val : (fallback || key);
+    return this.i18n?.tf ? this.i18n.tf(key, fallback) : fallback || key;
   }
 
   toggleDropdown(name: 'presets' | 'shading' | 'borders' | 'padding' | 'insert'): void {

@@ -1,13 +1,11 @@
 @if (isOpen) {
-  <div class="modal-backdrop" (click)="close.emit()" (keydown.escape)="close.emit()">
-    <div class="icons-dialog" [class.dark-mode]="darkMode" (click)="$event.stopPropagation()">
-      <!-- Header -->
-      <div class="dialog-header">
-        <span class="dialog-title">{{ t('word.icons.title', 'Insertar iconos') }}</span>
-        <button type="button" class="btn-close" (click)="close.emit()">
-          <svg lucideIcon="x" [size]="16"></svg>
-        </button>
-      </div>
+  <app-modal-shell
+    [title]="t('word.icons.title', 'Insertar iconos')"
+    icon="image"
+    maxWidth="680px"
+    (closed)="close.emit()"
+  >
+    <div class="icons-dialog" [class.dark-mode]="darkMode">
 
       <!-- Search & Category Filters -->
       <div class="search-bar">
@@ -60,7 +58,7 @@
       </div>
 
       <!-- Footer -->
-      <div class="dialog-footer">
+      <div modalFooter class="dialog-footer">
         <div class="selected-status">
           @if (selectedIcon(); as sel) {
             <span>{{ t('word.icons.selected', 'Icono seleccionado:') }} <strong>{{ sel }}</strong></span>
@@ -76,5 +74,5 @@
         </div>
       </div>
     </div>
-  </div>
+  </app-modal-shell>
 }

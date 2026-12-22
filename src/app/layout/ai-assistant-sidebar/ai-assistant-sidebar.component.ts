@@ -23,6 +23,8 @@ import { IconComponent } from '../../shared/components/icon/icon.component';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { WorkspaceLayoutService } from '../../core/services/workspace-layout.service';
 import { ResizePanelDirective } from '../../shared/directives/resize-panel.directive';
+import { downloadDataUrl } from '../../core/utils/download';
+import { escapeHtml } from '../../core/utils/text-escape';
 
 @Component({
   selector: 'app-ai-assistant-sidebar',
@@ -243,20 +245,14 @@ export class AiAssistantSidebarComponent {
 
   downloadGeneratedImage(image: GeneratedAiImage, index: number): void {
     const ext = image.mimeType === 'image/jpeg' ? 'jpg' : image.mimeType === 'image/webp' ? 'webp' : 'png';
-    const link = document.createElement('a');
-    link.href = `data:${image.mimeType};base64,${image.data}`;
-    link.download = `weave-ai-image-${index + 1}.${ext}`;
-    link.click();
+    downloadDataUrl(`data:${image.mimeType};base64,${image.data}`, `weave-ai-image-${index + 1}.${ext}`);
   }
 
   formatMarkdown(content: string): SafeHtml {
     if (!content) return '';
 
     // 1. Escapar HTML previo para evitar inyección
-    let escaped = content
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
+    let escaped = escapeHtml(content);
 
     // 2. Bloques de código ```lenguaje ... ```
     escaped = escaped.replace(

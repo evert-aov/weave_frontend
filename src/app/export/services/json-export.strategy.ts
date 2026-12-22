@@ -1,5 +1,7 @@
 import { Injectable } from '@angular/core';
 import { Note } from '../../core/models/note.model';
+import { downloadJson } from '../../core/utils/download';
+import { sanitizeFilename } from '../../core/utils/text-escape';
 import { ExportFormat, ExportOptions, ExportStrategy } from '../models/export.model';
 
 @Injectable({
@@ -35,29 +37,7 @@ export class JsonExportStrategy implements ExportStrategy {
       },
     };
 
-    const json = JSON.stringify(payload, null, 2);
-    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const filename = this.sanitizeFilename(options?.filename || note.title || 'weave-note');
-
-    try {
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `${filename}.${this.extension}`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-    } finally {
-      URL.revokeObjectURL(url);
-    }
-  }
-
-  private sanitizeFilename(name: string): string {
-    return (
-      name
-        .replace(/[<>:"/\\|?*]+/g, '_')
-        .replace(/\s+/g, '_')
-        .slice(0, 80) || 'weave-note'
-    );
+    const filename = sanitizeFilename(options?.filename || note.title || 'weave-note', 'weave-note', false);
+    downloadJson(payload, `${filename}.${this.extension}`);
   }
 }

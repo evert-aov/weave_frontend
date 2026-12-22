@@ -9,6 +9,7 @@ import {
   HeadingItem,
 } from '../models/word-document.model';
 import { DEFAULT_LAYOUT_CONFIG, PAPER_FORMAT_PRESETS } from '../constants/word-document.constants';
+import { downloadBlob } from '../../../core/utils/download';
 import { DocxParserService } from './docx-parser.service';
 import { createDocxBytes, createDocxFile } from './docx-export';
 import { snapshotWordSheets } from './word-pdf-export';
@@ -435,14 +436,7 @@ export class WordCompatibilityService {
     this.triggerDownload(blob, `${sanitizedTitle}.md`);
   }
   private triggerDownload(blob: Blob, filename: string): void {
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    downloadBlob(blob, filename);
   }
   async parseImportedFile(file: File): Promise<{
     title: string;

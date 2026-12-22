@@ -1,9 +1,9 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
-import { AuthService } from '../../core/services/auth.service';
-import { I18nService } from '../../core/services/i18n.service';
+import { RouterLink } from '@angular/router';
+import { AuthShellComponent } from '../auth/auth-shell.component';
+import { AuthFormBase } from '../auth/auth-form.base';
 
 /**
  * Vista de Registro de Nuevos Usuarios de Weave.
@@ -11,37 +11,17 @@ import { I18nService } from '../../core/services/i18n.service';
 @Component({
   selector: 'app-register',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, AuthShellComponent],
   templateUrl: './register.component.html',
 })
-export class RegisterComponent {
-  private readonly authService = inject(AuthService);
-  private readonly router = inject(Router);
-  readonly i18n = inject(I18nService);
-
+export class RegisterComponent extends AuthFormBase {
   name = '';
-  email = '';
-  password = '';
-  readonly isLoading = signal<boolean>(false);
-  readonly errorMessage = signal<string>('');
 
   onSubmit(): void {
     if (!this.name || !this.email || !this.password) return;
-    this.isLoading.set(true);
-    this.errorMessage.set('');
-
-    this.authService
-      .register({ name: this.name, email: this.email, password: this.password })
-      .subscribe({
-        next: () => {
-          this.isLoading.set(false);
-        },
-        error: (err) => {
-          this.isLoading.set(false);
-          this.errorMessage.set(
-            err.error?.message || 'Registration failed. Please try again.',
-          );
-        },
-      });
+    this.submitAuth(
+      this.authService.register({ name: this.name, email: this.email, password: this.password }),
+      'Registration failed. Please try again.',
+    );
   }
 }

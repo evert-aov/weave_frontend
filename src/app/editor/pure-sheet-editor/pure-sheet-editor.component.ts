@@ -916,6 +916,35 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
     this.updateCurrentGrid(grid => ({ ...grid }));
   }
 
+  formulaErrors: Array<{ cellId: string; value: string; formula: string }> = [];
+
+  checkFormulaErrors(): void {
+    const grid = this.activeSheet.data;
+    const errors: Array<{ cellId: string; value: string; formula: string }> = [];
+    for (const [cellId, cell] of Object.entries(grid)) {
+      if (!cell) continue;
+      const evaluated = evaluateCellValueCached(cellId, grid, this.calculationCache);
+      if (typeof evaluated === 'string' && /^#(REF|DIV\/0|VALUE|NAME|N\/A|NUM|ERROR|NULL|SPILL)[!?]?/i.test(evaluated)) {
+        errors.push({ cellId, value: evaluated, formula: String(cell.raw ?? '') });
+      }
+    }
+    this.formulaErrors = errors;
+  }
+
+  navigateToCellId(cellId: string): void {
+    const parsed = parseCellId(cellId);
+    if (!parsed) return;
+    this.selectedCell = { col: parsed.col, row: parsed.row };
+    this.selectionRange = { startCol: parsed.col, startRow: parsed.row, endCol: parsed.col, endRow: parsed.row };
+    this.canvasGrid?.scheduleRender();
+  }
+
+  get activeCellEvaluatedValue(): string | number {
+    const cellId = this.activeCellIdDisplay;
+    if (!cellId) return '';
+    return evaluateCellValueCached(cellId, this.activeSheet.data, this.calculationCache);
+  }
+
   scheduleBackgroundRecalc(): void {
     if (this.isDestroyed || !hasWorkbookFormulas(this.sheets)) return;
     const revision = this.formulaWorkbookRevision;
@@ -1566,6 +1595,14 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
   handleBringChartForward(): void { return this.charts.handleBringChartForward(); }
 
   handleSendChartBackward(): void { return this.charts.handleSendChartBackward(); }
+
+  handleRotateSelectedChart(): void { return this.charts.handleRotateSelectedChart(); }
+
+  handleToggleGroupSelectedChart(): void { return this.charts.handleToggleGroupSelectedChart(); }
+
+  handleSelectChartById(id: string): void { return this.charts.handleSelectChartById(id); }
+
+  handleDeleteChartById(id: string): void { return this.charts.handleDeleteChartById(id); }
 
   handleSetFreezePanes(cfg: { rows: number; cols: number }): void { return this.workbook.handleSetFreezePanes(cfg); }
 

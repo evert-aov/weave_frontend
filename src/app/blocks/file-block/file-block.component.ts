@@ -1,6 +1,5 @@
 import {
   Component,
-  Input,
   OnInit,
   inject,
   signal,
@@ -8,10 +7,8 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
-import { Block } from '../../core/models/block.model';
-import { NotesService } from '../../core/services/notes.service';
-import { I18nService } from '../../core/services/i18n.service';
 import { IconComponent } from '../../shared/components/icon/icon.component';
+import { FileDropBlockBase } from '../shared/file-drop-block.base';
 
 /**
  * Bloque de Archivo Adjunto (PDF, Word, Excel, PowerPoint, etc.).
@@ -24,11 +21,7 @@ import { IconComponent } from '../../shared/components/icon/icon.component';
   templateUrl: './file-block.component.html',
   styleUrls: ['./file-block.component.css'],
 })
-export class FileBlockComponent implements OnInit {
-  @Input({ required: true }) block!: Block;
-
-  readonly notesService = inject(NotesService);
-  readonly i18n = inject(I18nService);
+export class FileBlockComponent extends FileDropBlockBase implements OnInit {
   private readonly sanitizer = inject(DomSanitizer);
 
   readonly fileUrl = signal<string>('');
@@ -37,7 +30,6 @@ export class FileBlockComponent implements OnInit {
   readonly mimeType = signal<string>('');
   readonly fileExtension = signal<string>('');
   readonly isUploading = signal<boolean>(false);
-  readonly isDragging = signal<boolean>(false);
   readonly showPdfViewer = signal<boolean>(true);
 
   readonly isPdf = computed(() => {
@@ -86,29 +78,8 @@ export class FileBlockComponent implements OnInit {
     this.fileExtension.set(ext);
   }
 
-  onFileSelected(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    if (input.files && input.files[0]) {
-      this.uploadDocument(input.files[0]);
-    }
-  }
-
-  onDragOver(e: DragEvent): void {
-    e.preventDefault();
-    this.isDragging.set(true);
-  }
-
-  onDragLeave(e: DragEvent): void {
-    e.preventDefault();
-    this.isDragging.set(false);
-  }
-
-  onDrop(e: DragEvent): void {
-    e.preventDefault();
-    this.isDragging.set(false);
-    if (e.dataTransfer?.files && e.dataTransfer.files[0]) {
-      this.uploadDocument(e.dataTransfer.files[0]);
-    }
+  protected handlePickedFile(file: File): void {
+    this.uploadDocument(file);
   }
 
   togglePdfPreview(): void {

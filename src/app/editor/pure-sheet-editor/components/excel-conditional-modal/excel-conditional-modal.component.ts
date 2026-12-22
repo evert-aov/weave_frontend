@@ -10,13 +10,13 @@ import {
   SelectionRange,
 } from '../../models/excel.model';
 import { colIndexToLetter } from '../../services/formula-engine.service';
-import { ThemeService } from '../../../../core/services/theme.service';
 import { I18nService } from '../../../../core/services/i18n.service';
+import { ModalShellComponent } from '../../../../shared/components/modal/modal-shell.component';
 
 @Component({
   selector: 'app-excel-conditional-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, ModalShellComponent],
   templateUrl: './excel-conditional-modal.component.html',
   styleUrls: ['./excel-conditional-modal.component.css']
 })
@@ -29,7 +29,6 @@ export class ExcelConditionalModalComponent {
   @Output() clearRangeRules = new EventEmitter<void>();
   @Output() close = new EventEmitter<void>();
 
-  readonly themeService = inject(ThemeService);
   readonly i18n = inject(I18nService);
 
   readonly dataBarColors = ['#10b981', '#0284c7', '#f59e0b', '#ef4444', '#8b5cf6'];

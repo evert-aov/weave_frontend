@@ -1,5 +1,6 @@
 import { Component, input } from '@angular/core';
 import type { PureSheetEditorComponent } from '../../pure-sheet-editor.component';
+import { DEFAULT_PAGE_LAYOUT_CONFIG } from '../../models/excel.model';
 import { ExcelRibbonComponent } from '../excel-ribbon/excel-ribbon.component';
 
 @Component({
@@ -20,6 +21,11 @@ import { ExcelRibbonComponent } from '../excel-ribbon/excel-ribbon.component';
       (traceReference)="ed.traceFormulaReferences($event)"
       (clearTrace)="ed.referenceTrace = null"
       (recalculate)="ed.recalculateSheet()"
+      (checkFormulaErrors)="ed.checkFormulaErrors()"
+      (selectCellId)="ed.navigateToCellId($event)"
+      [formulaErrors]="ed.formulaErrors"
+      [activeCellRawFormula]="ed.activeCellRawFormula"
+      [activeCellEvaluatedValue]="ed.activeCellEvaluatedValue"
       (openNames)="ed.openNames()"
       (tabChange)="ed.activeRibbonTab = $event"
       [selectedChart]="ed.selectedChart"
@@ -28,7 +34,7 @@ import { ExcelRibbonComponent } from '../excel-ribbon/excel-ribbon.component';
       [canUndo]="ed.canUndo"
       [canRedo]="ed.canRedo"
       [filterActive]="ed.filtersEnabled"
-      [pageLayout]="ed.activeSheet.pageLayout || { theme: 'office', margins: 'normal', orientation: 'portrait', size: 'letter', widthPages: 'Automatic', heightPages: 'Automatic', scale: 100, gridlinesPrint: true, headingsPrint: true }"
+      [pageLayout]="ed.activeSheet.pageLayout || defaultPageLayout"
       [showGridlines]="ed.showGridlines"
       [showHeadings]="ed.showHeadings"
       [showFormulaBar]="ed.showFormulaBar"
@@ -55,6 +61,11 @@ import { ExcelRibbonComponent } from '../excel-ribbon/excel-ribbon.component';
       (clearPrintArea)="ed.handleClearPrintArea()"
       (bringChartForward)="ed.handleBringChartForward()"
       (sendChartBackward)="ed.handleSendChartBackward()"
+      (rotateChart)="ed.handleRotateSelectedChart()"
+      (groupChart)="ed.handleToggleGroupSelectedChart()"
+      (selectChartById)="ed.handleSelectChartById($event)"
+      (deleteChartById)="ed.handleDeleteChartById($event)"
+      [sheetCharts]="ed.activeSheet.charts || []"
       (selectNormalView)="ed.activeSheet.type = 'grid'"
       (selectChartView)="ed.activeSheet.type = 'chart'"
       (toggleInkToShape)="ed.handleToggleInkToShape()"
@@ -143,4 +154,5 @@ import { ExcelRibbonComponent } from '../excel-ribbon/excel-ribbon.component';
 export class ExcelRibbonHostComponent {
   readonly editor = input.required<PureSheetEditorComponent>();
   protected readonly Math = Math;
+  protected readonly defaultPageLayout = DEFAULT_PAGE_LAYOUT_CONFIG;
 }

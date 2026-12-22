@@ -4,6 +4,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { lucideSearch, lucideX, lucideHome, lucideSettings, lucideUser, lucideHeart, lucideStar, lucideBell, lucideTrash2, lucideEdit3, lucidePlus, lucideEye, lucideShare2, lucideLock, lucideShield, lucideFlag, lucideAward, lucideThumbsUp, lucideCompass, lucideBookmark, lucideBriefcase, lucideDollarSign, lucideTrendingUp, lucideBarChart3, lucideCreditCard, lucidePieChart, lucideLandmark, lucideShoppingBag, lucideTarget, lucideWallet, lucideReceipt, lucidePercent, lucideMail, lucideMessageSquare, lucidePhone, lucideSend, lucideInbox, lucideAtSign, lucideMegaphone, lucideLaptop, lucideSmartphone, lucideMonitor, lucideCpu, lucideServer, lucideWifi, lucideDatabase, lucideCode, lucideCloud, lucideTerminal, lucidePrinter, lucideBookOpen, lucideGraduationCap, lucideFileText, lucideFeather, lucideLightbulb, lucideAtom, lucideArrowRight, lucideArrowLeft, lucideArrowUp, lucideArrowDown, lucideChevronRight, lucideActivity, lucideSun, lucideCoffee, lucideSmile, lucideZap, lucideCheck } from '@ng-icons/lucide';
 import { I18nService } from '../../../../core/services/i18n.service';
+import { ModalShellComponent } from '../../../../shared/components/modal/modal-shell.component';
 
 export interface IconItem {
   name: string;
@@ -84,7 +85,7 @@ export const WORD_ICON_DEFINITIONS: Record<string, string> = {
 @Component({
   selector: 'app-word-icons-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideDynamicIcon],
+  imports: [CommonModule, FormsModule, LucideDynamicIcon, ModalShellComponent],
   providers: [
     provideLucideIcons(WORD_ICON_DEFINITIONS),
   ],
@@ -184,7 +185,7 @@ export class WordIconsModalComponent {
   ];
 
   t(key: string, fallback?: string): string {
-    return this.i18n?.t ? this.i18n.t(key) : fallback || key;
+    return this.i18n?.tf ? this.i18n.tf(key, fallback) : fallback || key;
   }
 
   get filteredIcons(): IconItem[] {

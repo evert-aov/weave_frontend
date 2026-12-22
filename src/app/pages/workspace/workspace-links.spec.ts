@@ -4,6 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, RouterOutlet, provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { EMPTY } from 'rxjs';
 import { WorkspaceComponent } from './workspace.component';
 import { NotesService } from '../../core/services/notes.service';
 import { I18nService } from '../../core/services/i18n.service';
@@ -25,7 +26,7 @@ describe('workspace document deep links', () => {
       provideRouter([{ path: '', component: WorkspaceComponent }, { path: 'login', component: Host }]),
       provideHttpClient(), provideHttpClientTesting(),
       { provide: I18nService, useValue: { t: (key: string) => key } },
-      { provide: AuthSessionService, useValue: { token } },
+      { provide: AuthSessionService, useValue: { token, user: signal(null), sessionEnded: EMPTY } },
     ] });
     // Se comprueba la coordinación de ruta y servicio sin montar los motores especializados.
     TestBed.overrideComponent(WorkspaceComponent, { set: { template: '', imports: [] } });

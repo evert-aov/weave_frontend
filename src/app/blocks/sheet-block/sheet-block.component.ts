@@ -1,26 +1,15 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  EventEmitter,
-  Input,
-  OnChanges,
-  OnDestroy,
-  OnInit,
-  Output,
-  SimpleChanges,
   ViewChild,
-  inject,
   signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { Block } from '../../core/models/block.model';
-import { Note } from '../../core/models/note.model';
-import { NotesService } from '../../core/services/notes.service';
-import { AiDocumentService } from '../../core/services/ai-document.service';
 import { sheetAiAdapter } from '../../shared/utils/ai-sheet-adapter';
 import { PureSheetEditorComponent } from '../../editor/pure-sheet-editor/pure-sheet-editor.component';
 import { SheetGrid } from '../../editor/pure-sheet-editor/models/excel.model';
 import { BlockVerticalResizeComponent } from '../../shared/components/block-vertical-resize/block-vertical-resize.component';
+import { EmbeddedEditorBlockBase } from '../shared/embedded-editor-block.base';
 
 function createDefaultStarterGrid(): SheetGrid {
   return {
@@ -49,41 +38,13 @@ function createDefaultStarterGrid(): SheetGrid {
   templateUrl: './sheet-block.component.html',
   styleUrls: ['./sheet-block.component.css'],
 })
-export class SheetBlockComponent implements OnInit, OnChanges, OnDestroy {
-  @Input({ required: true }) block!: Block;
-  @Input() active = false;
-  @Input() ownerNoteIdInput?: string;
-  @Output() readonly blockFocused = new EventEmitter<string>();
-
+export class SheetBlockComponent extends EmbeddedEditorBlockBase {
   @ViewChild(PureSheetEditorComponent) sheetEditor?: PureSheetEditorComponent;
 
-  readonly notesService = inject(NotesService);
-  private readonly aiDocuments = inject(AiDocumentService);
-
-  readonly syntheticNote = signal<Note>(this.createSyntheticNote());
-  readonly externalContent = signal<Record<string, any>>({});
   readonly heightPx = signal<number>(460);
 
-  private ownerNoteId?: string;
-  private unregisterAi?: () => void;
-
-  ngOnInit(): void {
-    this.ownerNoteId = this.ownerNoteIdInput || this.notesService.currentNote()?._id;
-    this.syncFromBlock();
-    this.registerAi();
-  }
-
-  ngOnChanges(changes: SimpleChanges): void {
-    if (changes['ownerNoteIdInput'] && this.ownerNoteIdInput) {
-      this.ownerNoteId = this.ownerNoteIdInput;
-    }
-    if (changes['block']) {
-      this.syncFromBlock();
-    }
-  }
-
-  ngOnDestroy(): void {
-    this.unregisterAi?.();
+  constructor() {
+    super('sheet', 'sheet-block');
   }
 
   onSheetContentChange(content: Record<string, any>): void {
@@ -104,11 +65,7 @@ export class SheetBlockComponent implements OnInit, OnChanges, OnDestroy {
     );
   }
 
-  onEditorFocused(): void {
-    this.blockFocused.emit(this.block.id);
-  }
-
-  private syncFromBlock(): void {
+  protected syncFromBlock(): void {
     this.syntheticNote.set(this.createSyntheticNote());
     const content = this.block?.content || {};
     const savedH = content['heightPx'];
@@ -130,23 +87,7 @@ export class SheetBlockComponent implements OnInit, OnChanges, OnDestroy {
     this.externalContent.set({ data: createDefaultStarterGrid() });
   }
 
-  private createSyntheticNote(): Note {
-    const now = new Date().toISOString();
-    return {
-      _id: this.block?.id || 'sheet-block',
-      userId: '',
-      title: '',
-      space: 'work',
-      blocks: [],
-      tags: [],
-      isFavorite: false,
-      docType: 'sheet',
-      createdAt: now,
-      updatedAt: now,
-    };
-  }
-
-  private registerAi(): void {
+  protected registerAi(): void {
     this.unregisterAi?.();
     this.unregisterAi = this.aiDocuments.register(
       sheetAiAdapter(

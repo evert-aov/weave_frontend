@@ -15,6 +15,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { IconComponent, IconName } from '../icon/icon.component';
+import { ModalShellComponent } from '../modal';
 import { I18nService } from '../../../core/services/i18n.service';
 import type { DocType, Note } from '../../../core/models/note.model';
 import type { StyleTemplate } from '../../../editor/pure-doc-editor/models/word-document.model';
@@ -61,7 +62,7 @@ export interface CreateDocumentSelection {
   selector: 'app-new-document-modal',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule, IconComponent],
+  imports: [CommonModule, FormsModule, IconComponent, ModalShellComponent],
   templateUrl: './new-document-modal.component.html',
   styleUrl: './new-document-modal.component.css',
 })
@@ -278,11 +279,6 @@ export class NewDocumentModalComponent implements OnInit {
         this.nameInputRef?.nativeElement.focus();
       }
     }, 30);
-  }
-
-  @HostListener('document:keydown.escape')
-  onEscape(): void {
-    this.close.emit();
   }
 
   toggleCategory(id: string): void {

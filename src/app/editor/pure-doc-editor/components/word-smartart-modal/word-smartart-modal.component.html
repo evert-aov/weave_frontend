@@ -1,21 +1,11 @@
 @if (isOpen) {
-  <div class="modal-backdrop" (click)="close.emit()" (keydown.escape)="close.emit()">
-    <div class="smartart-dialog" [class.dark-mode]="darkMode" (click)="$event.stopPropagation()">
-      <!-- Header -->
-      <div class="dialog-header">
-        <div class="title-group">
-          <svg lucideIcon="shapes" [size]="18" class="dialog-icon"></svg>
-          <span class="dialog-title">{{ t('word.smartart.title', 'Elegir un elemento gráfico SmartArt') }}</span>
-        </div>
-        <div class="actions-group">
-          <button type="button" class="btn-icon" [title]="t('common.help', 'Ayuda')">
-            <svg lucideIcon="help-circle" [size]="16"></svg>
-          </button>
-          <button type="button" class="btn-icon" (click)="close.emit()" [title]="t('common.close', 'Cerrar')">
-            <svg lucideIcon="x" [size]="16"></svg>
-          </button>
-        </div>
-      </div>
+  <app-modal-shell
+    [title]="t('word.smartart.title', 'Elegir un elemento gráfico SmartArt')"
+    icon="diagram"
+    maxWidth="780px"
+    (closed)="close.emit()"
+  >
+    <div class="smartart-dialog" [class.dark-mode]="darkMode">
 
       <!-- Main Body: 3 Columns -->
       <div class="dialog-body">
@@ -82,7 +72,7 @@
       </div>
 
       <!-- Footer Actions -->
-      <div class="dialog-footer">
+      <div modalFooter class="dialog-footer">
         <button type="button" class="btn-primary" (click)="confirm()">
           {{ t('word.smartart.ok', 'Aceptar') }}
         </button>
@@ -91,5 +81,5 @@
         </button>
       </div>
     </div>
-  </div>
+  </app-modal-shell>
 }

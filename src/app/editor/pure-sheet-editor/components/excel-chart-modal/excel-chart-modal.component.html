@@ -1,10 +1,11 @@
-<div class="chart-dialog-backdrop" (click)="close.emit()">
-  <section #dialog class="chart-dialog" (keydown)="onDialogKeydown($event)" role="dialog" aria-modal="true" aria-labelledby="chart-dialog-title"
-    [class.dark-dialog]="themeService.isDark()" (click)="$event.stopPropagation()" tabindex="-1">
-    <header class="dialog-titlebar">
-      <span id="chart-dialog-title">{{ i18n.currentLang() === 'es' ? 'Cambiar tipo de gráfico' : 'Change Chart Type' }}</span>
-      <button type="button" (click)="close.emit()" [attr.aria-label]="i18n.currentLang() === 'es' ? 'Cerrar' : 'Close'"><svg lucideIcon="x" [size]="16"></svg></button>
-    </header>
+<app-modal-shell
+  [title]="i18n.currentLang() === 'es' ? 'Cambiar tipo de gráfico' : 'Change Chart Type'"
+  icon="diagram"
+  maxWidth="690px"
+  (closed)="close.emit()"
+>
+  <section #dialog class="chart-dialog" (keydown)="onDialogKeydown($event)"
+    [class.dark-dialog]="themeService.isDark()" tabindex="-1">
     <div class="dialog-tabs" role="tablist">
       <button type="button" role="tab" [attr.aria-selected]="activeTab === 'recommended'" [class.active]="activeTab === 'recommended'" (click)="activeTab = 'recommended'">{{ i18n.currentLang() === 'es' ? 'Gráficos recomendados' : 'Recommended Charts' }}</button>
       <button type="button" role="tab" [attr.aria-selected]="activeTab === 'all'" [class.active]="activeTab === 'all'" (click)="activeTab = 'all'">{{ i18n.currentLang() === 'es' ? 'Todos los gráficos' : 'All Charts' }}</button>
@@ -63,9 +64,9 @@
         </div>
       </main>
     </div>
-    <footer class="dialog-footer">
-      <button type="button" class="confirm" (click)="handleConfirm()">{{ i18n.currentLang() === 'es' ? 'Aceptar' : 'OK' }}</button>
-      <button type="button" (click)="close.emit()">{{ i18n.currentLang() === 'es' ? 'Cancelar' : 'Cancel' }}</button>
-    </footer>
   </section>
-</div>
+  <div modalFooter class="dialog-footer">
+    <button type="button" class="confirm" (click)="handleConfirm()">{{ i18n.currentLang() === 'es' ? 'Aceptar' : 'OK' }}</button>
+    <button type="button" (click)="close.emit()">{{ i18n.currentLang() === 'es' ? 'Cancelar' : 'Cancel' }}</button>
+  </div>
+</app-modal-shell>

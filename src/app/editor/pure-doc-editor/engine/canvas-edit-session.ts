@@ -1,4 +1,6 @@
 import { numberModelHeadings } from './model-heading-numbering';
+import { buildApaAcademicStyleMap } from './model-academic';
+import { escapeHtml } from '../../../core/utils/text-escape';
 import { isFixedTableStyle, normalizeTableStyle, preserveModelTable, styleModelTable, updateModelTablePadding } from '../utils/table-styling';
 import { HeadingOutlineCounter } from '../utils/heading-outline-counter';
 import { findNodeById } from './document-model';
@@ -1954,15 +1956,7 @@ export class CanvasEditSession {
     let startPos = anchor;
     let endPos = focus;
     if ((ai < 0 || bi < 0) && leaves.length > 0) {
-      const orderMap = new Map<string, number>();
-      let seq = 0;
-      const indexTree = (nodes: readonly DocumentNode[]) => {
-        for (const n of nodes) {
-          orderMap.set(n.id, seq++);
-          if (n.kind === 'element') indexTree(n.children);
-        }
-      };
-      indexTree(roots);
+      const orderMap = this.buildNodeOrderMap(roots);
       const aOrd = orderMap.get(anchor.nodeId);
       const bOrd = orderMap.get(focus.nodeId);
       if (aOrd !== undefined && bOrd !== undefined) {
@@ -2888,22 +2882,7 @@ export class CanvasEditSession {
       children: [{ id: afterLeafId, kind: 'text', text: '' }],
     };
 
-    const path = this.selection ? findAncestorPath(roots, this.selection.focus.nodeId) : [];
-    const topRoot = path[0];
-    const rootIdx = topRoot ? roots.findIndex(r => r.id === topRoot.id) : roots.length - 1;
-    const isEmptyRootParagraph =
-      topRoot &&
-      topRoot.kind === 'element' &&
-      topRoot.tag === 'p' &&
-      textNodes([topRoot]).every(t => t.text.length === 0) &&
-      !topRoot.children.some(c => c.kind === 'element' && c.tag === 'img');
-
-    const nextRoots =
-      rootIdx >= 0
-        ? isEmptyRootParagraph
-          ? [...roots.slice(0, rootIdx), tableNode, trailingParagraph, ...roots.slice(rootIdx + 1)]
-          : [...roots.slice(0, rootIdx + 1), tableNode, trailingParagraph, ...roots.slice(rootIdx + 1)]
-        : [...roots, tableNode, trailingParagraph];
+    const nextRoots = this.insertNodesAtRootCaret(roots, [tableNode, trailingParagraph], this.selection?.focus.nodeId);
 
     const nextPos: DocumentPosition = { nodeId: firstCellLeafId, offset: 0 };
     return this.commitCustomState(nextRoots, { anchor: nextPos, focus: nextPos }, 'insert-table');
@@ -3105,21 +3084,7 @@ export class CanvasEditSession {
       }
     }
 
-    const topRoot = path[0];
-    const rootIdx = topRoot ? roots.findIndex(r => r.id === topRoot.id) : roots.length - 1;
-    const isEmptyRootParagraph =
-      topRoot &&
-      topRoot.kind === 'element' &&
-      topRoot.tag === 'p' &&
-      textNodes([topRoot]).every(t => t.text.length === 0) &&
-      !topRoot.children.some(c => c.kind === 'element' && c.tag === 'img');
-
-    const nextRoots =
-      rootIdx >= 0
-        ? isEmptyRootParagraph
-          ? [...roots.slice(0, rootIdx), tableNode, trailingParagraph, ...roots.slice(rootIdx + 1)]
-          : [...roots.slice(0, rootIdx + 1), tableNode, trailingParagraph, ...roots.slice(rootIdx + 1)]
-        : [...roots, tableNode, trailingParagraph];
+    const nextRoots = this.insertNodesAtRootCaret(roots, [tableNode, trailingParagraph], path[path.length - 1]?.id);
 
     const nextPos: DocumentPosition = firstCellLeafId
       ? { nodeId: firstCellLeafId, offset: 0 }
@@ -3659,15 +3624,7 @@ export class CanvasEditSession {
         targetPaths.push(findAncestorPath(roots, leaf.id));
       }
     } else if (anchor.nodeId !== focus.nodeId && leaves.length > 0) {
-      const orderMap = new Map<string, number>();
-      let seq = 0;
-      const indexTree = (nodes: readonly DocumentNode[]) => {
-        for (const n of nodes) {
-          orderMap.set(n.id, seq++);
-          if (n.kind === 'element') indexTree(n.children);
-        }
-      };
-      indexTree(roots);
+      const orderMap = this.buildNodeOrderMap(roots);
       const aOrd = orderMap.get(anchor.nodeId);
       const bOrd = orderMap.get(focus.nodeId);
       if (aOrd !== undefined && bOrd !== undefined) {
@@ -4166,22 +4123,7 @@ export class CanvasEditSession {
     const section = this.engine.getSections()[this.section];
     if (!section) return false;
     const roots = section.model.state.roots;
-    const path = this.selection ? findAncestorPath(roots, this.selection.focus.nodeId) : [];
-    const topRoot = path[0];
-    const rootIdx = topRoot ? roots.findIndex(r => r.id === topRoot.id) : roots.length - 1;
-    const isEmptyRootParagraph =
-      topRoot &&
-      topRoot.kind === 'element' &&
-      topRoot.tag === 'p' &&
-      textNodes([topRoot]).every(t => t.text.length === 0) &&
-      !topRoot.children.some(c => c.kind === 'element' && c.tag === 'img');
-
-    const nextRoots =
-      rootIdx >= 0
-        ? isEmptyRootParagraph
-          ? [...roots.slice(0, rootIdx), ...normalizeParsed, ...roots.slice(rootIdx + 1)]
-          : [...roots.slice(0, rootIdx + 1), ...normalizeParsed, ...roots.slice(rootIdx + 1)]
-        : [...roots, ...normalizeParsed];
+    const nextRoots = this.insertNodesAtRootCaret(roots, normalizeParsed, this.selection?.focus.nodeId);
 
     const formulaLeaves = textNodes([formulaNode]);
     const caretNodeId = trailingLeafId ?? formulaLeaves[0]?.id ?? this.selection?.focus.nodeId;
@@ -5920,42 +5862,11 @@ export class CanvasEditSession {
         }
         const focus = insertTarget;
         const newInsLeafId = this.uid('ins-t');
-        const injectInsLeaf = (nodes: readonly DocumentNode[]): readonly DocumentNode[] => {
-          let changed = false;
-          const out: DocumentNode[] = [];
-          for (const node of nodes) {
-            if (node.kind === 'text') {
-              if (node.id !== focus.nodeId) {
-                out.push(node);
-                continue;
-              }
-              changed = true;
-              const leftText = node.text.slice(0, focus.offset);
-              const rightText = node.text.slice(focus.offset);
-              if (leftText || !rightText) {
-                out.push({ id: node.id, kind: 'text', text: leftText });
-              }
-              out.push(this.buildRevisionNode('ins', [{ id: newInsLeafId, kind: 'text', text }]));
-              if (rightText) {
-                out.push({ id: leftText ? this.uid('txt-r') : node.id, kind: 'text', text: rightText });
-              }
-              continue;
-            }
-            if (!getSubtreeIds(node).has(focus.nodeId)) {
-              out.push(node);
-              continue;
-            }
-            const nextCh = injectInsLeaf(node.children);
-            if (nextCh !== node.children) {
-              changed = true;
-              out.push({ ...node, children: nextCh });
-            } else {
-              out.push(node);
-            }
-          }
-          return changed ? out : nodes;
-        };
-        const nextRoots = injectInsLeaf(workingRoots);
+        const nextRoots = this.injectInlineNodeAtCaret(
+          workingRoots,
+          focus,
+          this.buildRevisionNode('ins', [{ id: newInsLeafId, kind: 'text', text }]),
+        );
         if (nextRoots !== workingRoots) {
           const nextPos: DocumentPosition = { nodeId: newInsLeafId, offset: text.length };
           return this.commitCustomState(nextRoots, { anchor: nextPos, focus: nextPos }, 'track-insert');
@@ -5969,48 +5880,13 @@ export class CanvasEditSession {
         const spanStyle = serializeStyleMap(this.pendingInlineStyle);
         this.pendingInlineStyle = null;
         const newLeafId = this.uid('styled-t');
-        const injectStyledLeaf = (nodes: readonly DocumentNode[]): readonly DocumentNode[] => {
-          let changed = false;
-          const out: DocumentNode[] = [];
-          for (const node of nodes) {
-            if (node.kind === 'text') {
-              if (node.id !== focus.nodeId) {
-                out.push(node);
-                continue;
-              }
-              changed = true;
-              const leftText = node.text.slice(0, focus.offset);
-              const rightText = node.text.slice(focus.offset);
-              if (leftText || !rightText) {
-                out.push({ id: node.id, kind: 'text', text: leftText });
-              }
-              out.push({
-                id: this.uid('span'),
-                kind: 'element',
-                tag: 'span',
-                attributes: { style: spanStyle },
-                children: [{ id: newLeafId, kind: 'text', text }],
-              });
-              if (rightText) {
-                out.push({ id: leftText ? this.uid('txt-r') : node.id, kind: 'text', text: rightText });
-              }
-              continue;
-            }
-            if (!getSubtreeIds(node).has(focus.nodeId)) {
-              out.push(node);
-              continue;
-            }
-            const nextCh = injectStyledLeaf(node.children);
-            if (nextCh !== node.children) {
-              changed = true;
-              out.push({ ...node, children: nextCh });
-            } else {
-              out.push(node);
-            }
-          }
-          return changed ? out : nodes;
-        };
-        const nextRoots = injectStyledLeaf(section.model.state.roots);
+        const nextRoots = this.injectInlineNodeAtCaret(section.model.state.roots, focus, {
+          id: this.uid('span'),
+          kind: 'element',
+          tag: 'span',
+          attributes: { style: spanStyle },
+          children: [{ id: newLeafId, kind: 'text', text }],
+        });
         if (nextRoots !== section.model.state.roots) {
           const nextPos: DocumentPosition = { nodeId: newLeafId, offset: text.length };
           return this.commitCustomState(nextRoots, { anchor: nextPos, focus: nextPos }, 'insert');
@@ -6019,6 +5895,80 @@ export class CanvasEditSession {
     }
     this.commit({ type: 'replaceText', selection: this.selection, text }, 'insert');
     return true;
+  }
+
+  private buildNodeOrderMap(roots: readonly DocumentNode[]): Map<string, number> {
+    const orderMap = new Map<string, number>();
+    let seq = 0;
+    const indexTree = (nodes: readonly DocumentNode[]) => {
+      for (const n of nodes) {
+        orderMap.set(n.id, seq++);
+        if (n.kind === 'element') indexTree(n.children);
+      }
+    };
+    indexTree(roots);
+    return orderMap;
+  }
+
+  private insertNodesAtRootCaret(
+    roots: readonly DocumentNode[],
+    nodesToInsert: readonly DocumentNode[],
+    focusNodeId?: string,
+  ): readonly DocumentNode[] {
+    const path = focusNodeId ? findAncestorPath(roots, focusNodeId) : [];
+    const topRoot = path[0];
+    const rootIdx = topRoot ? roots.findIndex((r) => r.id === topRoot.id) : roots.length - 1;
+    const isEmptyRootParagraph =
+      topRoot &&
+      topRoot.kind === 'element' &&
+      topRoot.tag === 'p' &&
+      textNodes([topRoot]).every((t) => t.text.length === 0) &&
+      !topRoot.children.some((c) => c.kind === 'element' && c.tag === 'img');
+
+    if (rootIdx < 0) return [...roots, ...nodesToInsert];
+    return isEmptyRootParagraph
+      ? [...roots.slice(0, rootIdx), ...nodesToInsert, ...roots.slice(rootIdx + 1)]
+      : [...roots.slice(0, rootIdx + 1), ...nodesToInsert, ...roots.slice(rootIdx + 1)];
+  }
+
+  private injectInlineNodeAtCaret(
+    nodes: readonly DocumentNode[],
+    focus: DocumentPosition,
+    insertedNode: DocumentNode,
+  ): readonly DocumentNode[] {
+    let changed = false;
+    const out: DocumentNode[] = [];
+    for (const node of nodes) {
+      if (node.kind === 'text') {
+        if (node.id !== focus.nodeId) {
+          out.push(node);
+          continue;
+        }
+        changed = true;
+        const leftText = node.text.slice(0, focus.offset);
+        const rightText = node.text.slice(focus.offset);
+        if (leftText || !rightText) {
+          out.push({ id: node.id, kind: 'text', text: leftText });
+        }
+        out.push(insertedNode);
+        if (rightText) {
+          out.push({ id: leftText ? this.uid('txt-r') : node.id, kind: 'text', text: rightText });
+        }
+        continue;
+      }
+      if (!getSubtreeIds(node).has(focus.nodeId)) {
+        out.push(node);
+        continue;
+      }
+      const nextCh = this.injectInlineNodeAtCaret(node.children, focus, insertedNode);
+      if (nextCh !== node.children) {
+        changed = true;
+        out.push({ ...node, children: nextCh });
+      } else {
+        out.push(node);
+      }
+    }
+    return changed ? out : nodes;
   }
 
   private isEditableBlockEmpty(node: DocumentNode): boolean {
@@ -6079,11 +6029,10 @@ export class CanvasEditSession {
     const label = !cleanLang || cleanLang.toLowerCase() === 'none' || cleanLang.toLowerCase() === 'text'
       ? 'Texto'
       : cleanLang;
-    const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     return (
-      `<div class="word-code-block" data-lang="${esc(label)}" style="background-color: #f1f5f9; border: 1px solid #e2e8f0; padding: 10px 14px; margin: 10px 0;">` +
-        `<p class="word-code-lang" style="font-family: 'DM Sans', sans-serif; font-size: 9pt; color: #64748b; margin: 0 0 6px 0; line-height: 1.2;">${esc(label)}</p>` +
-        `<pre style="font-family: 'JetBrains Mono', monospace; font-size: 10pt; line-height: 1.45; color: #1e293b; margin: 0; padding: 0; border: none; background-color: transparent;"><code data-lang="${esc(label)}">${esc(codeText)}</code></pre>` +
+      `<div class="word-code-block" data-lang="${escapeHtml(label)}" style="background-color: #f1f5f9; border: 1px solid #e2e8f0; padding: 10px 14px; margin: 10px 0;">` +
+        `<p class="word-code-lang" style="font-family: 'DM Sans', sans-serif; font-size: 9pt; color: #64748b; margin: 0 0 6px 0; line-height: 1.2;">${escapeHtml(label)}</p>` +
+        `<pre style="font-family: 'JetBrains Mono', monospace; font-size: 10pt; line-height: 1.45; color: #1e293b; margin: 0; padding: 0; border: none; background-color: transparent;"><code data-lang="${escapeHtml(label)}">${escapeHtml(codeText)}</code></pre>` +
       `</div><p><br/></p>`
     );
   }
@@ -7506,8 +7455,6 @@ export class CanvasEditSession {
     if (nonEmptyLines.length === 1 && rawLines.filter(l => l.length > 0).length === 1) {
       return this.insert(nonEmptyLines[0]);
     }
-    const escapeHtml = (s: string) =>
-      s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const html = nonEmptyLines.map(line => `<p>${escapeHtml(line)}</p>`).join('');
     return this.pasteHtml(html);
   }
@@ -8745,35 +8692,7 @@ export class CanvasEditSession {
       node: Extract<DocumentNode, { kind: 'element' }>,
       role: string,
     ): Extract<DocumentNode, { kind: 'element' }> => {
-      const styleMap: Record<string, string> = {
-        'font-family': fontFamilyCss,
-        'font-size': role === 'footnote' ? `${Math.max(8, pRule.fontSizePt - 2)}pt` : `${pRule.fontSizePt}pt`,
-        color: '#000000',
-        'line-height': role === 'footnote' ? '1' : '2',
-        'margin-top': role === 'author-note-heading' ? `${pRule.fontSizePt * 2}pt` : '0pt',
-        'margin-bottom': role === 'cover-title' ? `${pRule.fontSizePt * 2}pt` : '0pt',
-        'margin-left': role === 'reference' ? '36pt' : '0pt',
-        'text-indent':
-          role === 'reference'
-            ? '-36pt'
-            : ['author-note', 'keywords', 'appendix-body', 'endnote'].includes(role)
-              ? '36pt'
-              : '0pt',
-        'text-align':
-          role === 'heading' ||
-          role.startsWith('cover-') ||
-          role === 'author-note-heading' ||
-          role === 'appendix-label' ||
-          role === 'appendix-title'
-            ? 'center'
-            : 'left',
-        'font-weight':
-          ['number', 'heading', 'cover-title', 'author-note-heading', 'appendix-label', 'appendix-title'].includes(role)
-            ? '700'
-            : '400',
-        'font-style': role === 'title' ? 'italic' : 'normal',
-        'text-decoration': 'none',
-      };
+      const styleMap = buildApaAcademicStyleMap(role, fontFamilyCss, pRule.fontSizePt, 'numeric');
       const nextAttrs: Record<string, string> = {
         ...node.attributes,
         'data-word-line-spacing': styleMap['line-height'],

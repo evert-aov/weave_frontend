@@ -6,6 +6,7 @@ import type {
   Sheet,
   SheetGrid,
 } from '../../editor/pure-sheet-editor/models/excel.model';
+import { escapeHtml } from '../../core/utils/text-escape';
 
 export interface LiveEmbedChartSeries {
   name: string;
@@ -482,13 +483,30 @@ export function extractLiveStyledSheetSlice(
   };
 }
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+export function buildLiveSheetEmbedPatch(params: {
+  sourceNoteId: string;
+  sourceTitle: string;
+  slice: LiveStyledSheetSliceResult;
+  mode?: 'table' | 'chart';
+  heightPx?: number;
+}): Record<string, unknown> {
+  return {
+    sourceNoteId: params.sourceNoteId,
+    sourceTitle: params.sourceTitle,
+    sheetName: params.slice.sheetName,
+    range: params.slice.rangeA1,
+    ...(params.mode !== undefined ? { mode: params.mode } : {}),
+    chartId: params.slice.chartId,
+    previewSheets: params.slice.sheets,
+    previewActiveSheetId: params.slice.activeSheetId,
+    previewChart: params.slice.selectedChart,
+    previewChartGrid: params.slice.chartGrid,
+    headers: params.slice.headers,
+    rows: params.slice.rows,
+    chartData: params.slice.chartData,
+    heightPx: params.heightPx ?? params.slice.recommendedHeightPx,
+    lastSyncedAt: new Date().toISOString(),
+  };
 }
 
 export function buildLiveEmbedTableHtml(

@@ -23,6 +23,7 @@ import { firstValueFrom } from 'rxjs';
 import { I18nService } from '../../../../core/services/i18n.service';
 import { NotesService } from '../../../../core/services/notes.service';
 import { ThemeService } from '../../../../core/services/theme.service';
+import { downloadDataUrl } from '../../../../core/utils/download';
 import {
   ArrowRouting,
   CanvasBounds,
@@ -822,12 +823,7 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
         : undefined;
     const dataUrl = exportSceneToPngDataUrl(this.elements, false, 32, notebook, this.canvasBackgroundColor());
     if (!dataUrl) return;
-    const link = document.createElement('a');
-    link.href = dataUrl;
-    link.download = `weave-canvas-${Date.now()}.png`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadDataUrl(dataUrl, `weave-canvas-${Date.now()}.png`);
   }
 
   // ---------------------------------------------------------------------------

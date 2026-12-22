@@ -1,80 +1,43 @@
 <div class="pdf-shell" [class.dark-mode]="isDark()">
-  <!-- Barra superior estilo exacto Word Ribbon -->
-  <header
-    class="word-style-ribbon border-b px-4 pt-2 pb-2.5 select-none sticky top-0 z-40 shrink-0 no-print overflow-visible transition-colors"
-    [ngClass]="isDark() ? 'bg-[#18181b]/95 border-[#27272a] text-[#f4f4f5]' : 'bg-slate-100/95 border-slate-200 text-slate-800'"
+  <app-ribbon-shell
+    class="no-print shrink-0 sticky top-0 z-40"
+    [tabs]="pdfRibbonTabs()"
+    [activeTab]="activeTab()"
+    [collapsed]="ribbonCollapsed()"
+    [darkMode]="isDark()"
+    (tabChange)="activeTab.set($event); ribbonCollapsed.set(false)"
+    (collapsedChange)="ribbonCollapsed.set($event)"
     (mousedown)="onRibbonMouseDown($event)"
   >
-    <div class="flex items-center justify-between mb-2 px-2 flex-wrap gap-2">
-      <div class="flex items-center gap-6 flex-wrap">
-        @for (tab of [
-          { id: 'file', key: 'pdf.tab.file' },
-          { id: 'home', key: 'pdf.tab.home' },
-          { id: 'edit', key: 'pdf.tab.edit' },
-          { id: 'pages', key: 'pdf.tab.pages' },
-          { id: 'review', key: 'pdf.tab.review' },
-          { id: 'forms', key: 'pdf.tab.forms' },
-          { id: 'convert', key: 'pdf.tab.convert' },
-          { id: 'security', key: 'pdf.tab.security' },
-          { id: 'ai', key: 'pdf.tab.ai' }
-        ]; track tab.id) {
-          <button
-            type="button"
-            class="relative pb-1.5 text-sm font-medium transition-colors"
-            [ngClass]="activeTab() === tab.id ? (isDark() ? 'text-white font-semibold' : 'text-slate-900 font-semibold') : (isDark() ? 'text-slate-400 hover:text-slate-200' : 'text-slate-500 hover:text-slate-800')"
-            (click)="activeTab.set($any(tab.id)); ribbonCollapsed.set(false)"
-          >
-            {{ t(tab.key) }}
-            @if (activeTab() === tab.id) {
-              <span class="absolute bottom-0 left-0 right-0 h-[3px] bg-blue-500 rounded-full"></span>
-            }
-          </button>
-        }
-      </div>
-
-      <div class="flex items-center gap-2">
-        @if (statusMessage()) {
-          <span class="pdf-status-pill">{{ statusMessage() }}</span>
-        }
-        <button
-          type="button"
-          [disabled]="isBusy()"
-          (click)="saveDocument()"
-          [ngClass]="isDark() ? 'bg-[#27272a] text-slate-200 border-[#3f3f46] hover:bg-[#323238]' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'"
-          class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors"
-        >
-          <app-icon name="save" [size]="14" class="icon-blue" />
-          <span>{{ t('pdf.top.save') }}</span>
-          @if (hasUnsavedChanges()) {
-            <span class="unsaved-dot" [title]="t('pdf.top.unsaved')"></span>
-          }
-        </button>
-        <button
-          type="button"
-          (click)="thumbsOpen.update(v => !v)"
-          [ngClass]="isDark() ? (thumbsOpen() ? 'bg-blue-950/60 text-blue-400 border-blue-800' : 'bg-[#27272a] text-slate-300 border-[#3f3f46] hover:bg-[#323238]') : (thumbsOpen() ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50')"
-          class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors"
-        >
-          <app-icon name="panel" [size]="14" />
-          <span>{{ t('pdf.top.index') }}</span>
-        </button>
-        <button
-          type="button"
-          (click)="ribbonCollapsed.update(v => !v)"
-          [ngClass]="isDark() ? 'text-slate-400 hover:text-slate-200 hover:bg-[#27272a] border-[#3f3f46] bg-[#202024]' : 'text-slate-500 hover:text-slate-800 hover:bg-white border-slate-200 bg-white'"
-          class="flex items-center justify-center w-7 h-7 rounded-lg border transition-colors"
-          [title]="ribbonCollapsed() ? t('pdf.top.expand') : t('pdf.top.collapse')"
-        >
-          <app-icon [name]="ribbonCollapsed() ? 'down' : 'up'" [size]="14" />
-        </button>
-      </div>
-    </div>
-
-    @if (!ribbonCollapsed()) {
-      <div
-        class="ribbon-pill-container rounded-xl shadow-sm border px-3 py-1.5 flex items-center flex-nowrap gap-1 min-h-[82px] h-[82px] overflow-x-auto overflow-y-hidden"
-        [ngClass]="isDark() ? 'bg-[#202024]/95 border-[#323238] text-[#f4f4f5] shadow-md' : 'bg-white border-slate-200/90 text-slate-800'"
+    <ng-container ribbonActions>
+      @if (statusMessage()) {
+        <span class="pdf-status-pill">{{ statusMessage() }}</span>
+      }
+      <button
+        type="button"
+        [disabled]="isBusy()"
+        (click)="saveDocument()"
+        class="btn-compact"
+        style="border: 1px solid var(--ribbon-border); background: var(--ribbon-panel); height: 26px; padding: 0 10px;"
       >
+        <app-icon name="save" [size]="14" class="icon-blue" />
+        <span>{{ t('pdf.top.save') }}</span>
+        @if (hasUnsavedChanges()) {
+          <span class="unsaved-dot" [title]="t('pdf.top.unsaved')"></span>
+        }
+      </button>
+      <button
+        type="button"
+        (click)="thumbsOpen.update(v => !v)"
+        class="btn-compact"
+        [class.active]="thumbsOpen()"
+        style="border: 1px solid var(--ribbon-border); background: var(--ribbon-panel); height: 26px; padding: 0 10px;"
+      >
+        <app-icon name="panel" [size]="14" />
+        <span>{{ t('pdf.top.index') }}</span>
+      </button>
+    </ng-container>
+
         @switch (activeTab()) {
           @case ('file') {
             <div class="ribbon-group">
@@ -232,15 +195,12 @@
 
             <div class="ribbon-group">
               <div class="stacked-rows">
-                <div class="row-controls">
-                  <button type="button" class="btn-compact" (click)="changeZoom(-0.15)" [title]="t('pdf.label.zoom_out')">
-                    <app-icon name="zoom-out" [size]="13" />
-                  </button>
-                  <span class="zoom-pill">{{ Math.round(zoom() * 100) }}%</span>
-                  <button type="button" class="btn-compact" (click)="changeZoom(0.15)" [title]="t('pdf.label.zoom_in')">
-                    <app-icon name="zoom-in" [size]="13" />
-                  </button>
-                </div>
+                <app-zoom-control
+                  [zoom]="zoom()"
+                  [zoomOutTitle]="t('pdf.label.zoom_out')"
+                  [zoomInTitle]="t('pdf.label.zoom_in')"
+                  (zoomChange)="setZoom($event)"
+                />
                 <div class="row-controls">
                   <button type="button" class="btn-compact" [disabled]="activePageIndex() <= 0" (click)="goToRelativePage(-1)">
                     <app-icon name="arrow-left" [size]="13" />
@@ -613,9 +573,7 @@
             </div>
           }
         }
-      </div>
-    }
-  </header>
+  </app-ribbon-shell>
 
   <!-- Cuerpo principal: Miniaturas / Índice + Lienzo Canvas (Continuo o Hoja por hoja) + Panel Contextual -->
   <div class="pdf-workspace">
@@ -774,58 +732,7 @@
                   (pointerup)="onCanvasPointerUp($event, idx)"
                 ></canvas>
 
-                @if (getSearchMatchesForPage(idx); as pageMatches) {
-                  @if (pageMatches.length) {
-                    <div class="pdf-search-highlights">
-                      @for (m of pageMatches; track m.id) {
-                        <div
-                          class="pdf-search-highlight"
-                          [class.active]="searchMatches()[activeSearchMatchIndex()]?.id === m.id"
-                          [style.left.px]="m.x * zoom()"
-                          [style.top.px]="m.y * zoom()"
-                          [style.width.px]="m.width * zoom()"
-                          [style.height.px]="m.height * zoom()"
-                        ></div>
-                      }
-                    </div>
-                  }
-                }
-
-                @if (activeTool() === 'select-text' || activeTool() === 'hand') {
-                  @if (pageLinks()[idx]; as links) {
-                    @if (links.length) {
-                      <div class="pdf-links-layer">
-                        @for (lnk of links; track lnk.id) {
-                          <a
-                            class="pdf-link-hotspot"
-                            [href]="lnk.url || '#'"
-                            [style.left.px]="lnk.x * zoom()"
-                            [style.top.px]="lnk.y * zoom()"
-                            [style.width.px]="lnk.width * zoom()"
-                            [style.height.px]="lnk.height * zoom()"
-                            [title]="lnk.targetPageIndex !== null ? t('pdf.label.page') + ' ' + (lnk.targetPageIndex + 1) : (lnk.url || '')"
-                            (click)="onPageLinkClick(lnk, $event)"
-                          ></a>
-                        }
-                      </div>
-                    }
-                  }
-                }
-
-                @if (activeTool() === 'select-text') {
-                  <div class="pdf-text-layer">
-                    @for (sp of getOverlayTextSpans(idx); track $index) {
-                      <span
-                        class="pdf-text-span"
-                        [style.left.px]="sp.x * zoom()"
-                        [style.top.px]="sp.y * zoom()"
-                        [style.fontSize.px]="sp.fontSize * zoom()"
-                        [style.fontFamily]="sp.fontFamily"
-                        [style.lineHeight.px]="sp.height * zoom()"
-                      >{{ sp.str }}</span>
-                    }
-                  </div>
-                }
+                <ng-container *ngTemplateOutlet="pdfPageOverlays; context: { pageIdx: idx }" />
               } @else {
                 <div class="pdf-page-lazy-placeholder">{{ t('pdf.label.page') }} {{ idx + 1 }}</div>
               }
@@ -846,60 +753,64 @@
             (pointerup)="onCanvasPointerUp($event, activePageIndex())"
           ></canvas>
 
-          @if (getSearchMatchesForPage(activePageIndex()); as pageMatches) {
-            @if (pageMatches.length) {
-              <div class="pdf-search-highlights">
-                @for (m of pageMatches; track m.id) {
-                  <div
-                    class="pdf-search-highlight"
-                    [class.active]="searchMatches()[activeSearchMatchIndex()]?.id === m.id"
-                    [style.left.px]="m.x * zoom()"
-                    [style.top.px]="m.y * zoom()"
-                    [style.width.px]="m.width * zoom()"
-                    [style.height.px]="m.height * zoom()"
-                  ></div>
+          <ng-container *ngTemplateOutlet="pdfPageOverlays; context: { pageIdx: activePageIndex() }" />
+        </div>
+      }
+
+      <ng-template #pdfPageOverlays let-pageIdx="pageIdx">
+        @if (getSearchMatchesForPage(pageIdx); as pageMatches) {
+          @if (pageMatches.length) {
+            <div class="pdf-search-highlights">
+              @for (m of pageMatches; track m.id) {
+                <div
+                  class="pdf-search-highlight"
+                  [class.active]="searchMatches()[activeSearchMatchIndex()]?.id === m.id"
+                  [style.left.px]="m.x * zoom()"
+                  [style.top.px]="m.y * zoom()"
+                  [style.width.px]="m.width * zoom()"
+                  [style.height.px]="m.height * zoom()"
+                ></div>
+              }
+            </div>
+          }
+        }
+
+        @if (activeTool() === 'select-text' || activeTool() === 'hand') {
+          @if (pageLinks()[pageIdx]; as links) {
+            @if (links.length) {
+              <div class="pdf-links-layer">
+                @for (lnk of links; track lnk.id) {
+                  <a
+                    class="pdf-link-hotspot"
+                    [href]="lnk.url || '#'"
+                    [style.left.px]="lnk.x * zoom()"
+                    [style.top.px]="lnk.y * zoom()"
+                    [style.width.px]="lnk.width * zoom()"
+                    [style.height.px]="lnk.height * zoom()"
+                    [title]="lnk.targetPageIndex !== null ? t('pdf.label.page') + ' ' + (lnk.targetPageIndex + 1) : (lnk.url || '')"
+                    (click)="onPageLinkClick(lnk, $event)"
+                  ></a>
                 }
               </div>
             }
           }
+        }
 
-          @if (activeTool() === 'select-text' || activeTool() === 'hand') {
-            @if (pageLinks()[activePageIndex()]; as links) {
-              @if (links.length) {
-                <div class="pdf-links-layer">
-                  @for (lnk of links; track lnk.id) {
-                    <a
-                      class="pdf-link-hotspot"
-                      [href]="lnk.url || '#'"
-                      [style.left.px]="lnk.x * zoom()"
-                      [style.top.px]="lnk.y * zoom()"
-                      [style.width.px]="lnk.width * zoom()"
-                      [style.height.px]="lnk.height * zoom()"
-                      [title]="lnk.targetPageIndex !== null ? t('pdf.label.page') + ' ' + (lnk.targetPageIndex + 1) : (lnk.url || '')"
-                      (click)="onPageLinkClick(lnk, $event)"
-                    ></a>
-                  }
-                </div>
-              }
+        @if (activeTool() === 'select-text') {
+          <div class="pdf-text-layer">
+            @for (sp of getOverlayTextSpans(pageIdx); track $index) {
+              <span
+                class="pdf-text-span"
+                [style.left.px]="sp.x * zoom()"
+                [style.top.px]="sp.y * zoom()"
+                [style.fontSize.px]="sp.fontSize * zoom()"
+                [style.fontFamily]="sp.fontFamily"
+                [style.lineHeight.px]="sp.height * zoom()"
+              >{{ sp.str }}</span>
             }
-          }
-
-          @if (activeTool() === 'select-text') {
-            <div class="pdf-text-layer">
-              @for (sp of getOverlayTextSpans(activePageIndex()); track $index) {
-                <span
-                  class="pdf-text-span"
-                  [style.left.px]="sp.x * zoom()"
-                  [style.top.px]="sp.y * zoom()"
-                  [style.fontSize.px]="sp.fontSize * zoom()"
-                  [style.fontFamily]="sp.fontFamily"
-                  [style.lineHeight.px]="sp.height * zoom()"
-                >{{ sp.str }}</span>
-              }
-            </div>
-          }
-        </div>
-      }
+          </div>
+        }
+      </ng-template>
     </main>
 
     @if (sidePanelMode() !== 'none') {
@@ -1044,11 +955,13 @@
       </button>
     </div>
 
-    <div class="pdf-status-group">
-      <button type="button" class="pdf-status-btn" (click)="changeZoom(-0.15)">-</button>
-      <span>{{ Math.round(zoom() * 100) }}%</span>
-      <button type="button" class="btn-compact" (click)="changeZoom(0.15)">+</button>
-      <button type="button" class="pdf-status-btn" (click)="fitToWidth()">{{ t('pdf.action.fit') }}</button>
-    </div>
+    <app-zoom-control
+      [zoom]="zoom()"
+      [compact]="true"
+      [showFit]="true"
+      [fitLabel]="t('pdf.action.fit')"
+      (zoomChange)="setZoom($event)"
+      (fit)="fitToWidth()"
+    />
   </footer>
 </div>

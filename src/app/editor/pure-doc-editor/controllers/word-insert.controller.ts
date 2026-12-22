@@ -1,4 +1,5 @@
 import { documentHref } from '../../../core/utils/document-link';
+import { escapeHtml } from '../../../core/utils/text-escape';
 import { WordArtPreset } from '../models/word-insert.model';
 
 import type { PureDocEditorComponent } from '../pure-doc-editor.component';
@@ -110,11 +111,10 @@ export class WordInsertController {
       ? '[ Bloque A ]  <----->  [ Bloque B ]'
       : `// Código ${label}\nfunction ejemplo() {\n  return "Hola Mundo";\n}`;
     const body = (selectedText || defaultBody).replace(/\r\n?/g, '\n').replace(/\t/g, '  ');
-    const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const codeHtml =
-      `<div class="word-code-block" data-lang="${esc(label)}" style="background-color: #f1f5f9; border: 1px solid #e2e8f0; padding: 10px 14px; margin: 10px 0;">` +
-        `<p class="word-code-lang" style="font-family: 'DM Sans', sans-serif; font-size: 9pt; color: #64748b; margin: 0 0 6px 0; line-height: 1.2;">${esc(label)}</p>` +
-        `<pre style="font-family: 'JetBrains Mono', monospace; font-size: 10pt; line-height: 1.45; color: #1e293b; margin: 0; padding: 0; border: none; background-color: transparent;"><code data-lang="${esc(label)}">${esc(body)}</code></pre>` +
+      `<div class="word-code-block" data-lang="${escapeHtml(label)}" style="background-color: #f1f5f9; border: 1px solid #e2e8f0; padding: 10px 14px; margin: 10px 0;">` +
+        `<p class="word-code-lang" style="font-family: 'DM Sans', sans-serif; font-size: 9pt; color: #64748b; margin: 0 0 6px 0; line-height: 1.2;">${escapeHtml(label)}</p>` +
+        `<pre style="font-family: 'JetBrains Mono', monospace; font-size: 10pt; line-height: 1.45; color: #1e293b; margin: 0; padding: 0; border: none; background-color: transparent;"><code data-lang="${escapeHtml(label)}">${escapeHtml(body)}</code></pre>` +
       `</div><p><br/></p>`;
     this.insertHtmlAtCursorOrActivePage(codeHtml);
     this.hooks.showToast(`Bloque de código (${label}) insertado`);
@@ -322,10 +322,7 @@ export class WordInsertController {
 
   handleInsertNote(): void {
     const selectedText = (this.hooks.selectedText?.() ?? (window.getSelection()?.toString() || '')).trim();
-    const safeText = (selectedText || 'Escribe tu nota aquí.')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
+    const safeText = escapeHtml(selectedText || 'Escribe tu nota aquí.');
     const noteHtml = `
       <blockquote class="word-note" style="border-left:4px solid #3b82f6;background:#f8fafc;padding:10px 16px;margin:10px 0;font-style:normal;color:#1e293b;">${safeText}</blockquote><p><br/></p>
     `;

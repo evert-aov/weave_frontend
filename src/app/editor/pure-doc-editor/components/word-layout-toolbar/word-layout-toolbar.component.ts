@@ -105,13 +105,11 @@ export class WordLayoutToolbarComponent implements OnInit, OnChanges {
   readonly Math = Math;
 
   t(key: string, fallback?: string): string {
-    return this.i18n?.t ? this.i18n.t(key) : fallback || key;
+    return this.i18n?.tf ? this.i18n.tf(key, fallback) : fallback || key;
   }
 
   getMarginLabel(key: string, fallback: string): string {
-    const i18nKey = `word.margin.${key}`;
-    const translated = this.t(i18nKey);
-    return translated !== i18nKey ? translated : fallback;
+    return this.t(`word.margin.${key}`, fallback);
   }
 
   ngOnInit(): void {

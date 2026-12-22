@@ -1,25 +1,13 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  EventEmitter,
-  Input,
-  OnChanges,
-  OnDestroy,
-  OnInit,
-  Output,
-  SimpleChanges,
   ViewChild,
-  inject,
-  signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { Block } from '../../core/models/block.model';
-import { Note } from '../../core/models/note.model';
-import { NotesService } from '../../core/services/notes.service';
-import { AiDocumentService } from '../../core/services/ai-document.service';
 import { applyHtmlText, domTextFields } from '../../core/utils/ai-edit-text';
 import { markdownHtml } from '../../shared/markdown/markdown-document';
 import { PureDocEditorComponent } from '../../editor/pure-doc-editor/pure-doc-editor.component';
+import { EmbeddedEditorBlockBase } from '../shared/embedded-editor-block.base';
 
 @Component({
   selector: 'app-text-block',
@@ -29,51 +17,19 @@ import { PureDocEditorComponent } from '../../editor/pure-doc-editor/pure-doc-ed
   templateUrl: './text-block.component.html',
   styleUrls: ['./text-block.component.css'],
 })
-export class TextBlockComponent implements OnInit, OnChanges, OnDestroy {
-  @Input({ required: true }) block!: Block;
-  @Input() active = false;
-  @Input() ownerNoteIdInput?: string;
-  @Output() readonly blockFocused = new EventEmitter<string>();
-
+export class TextBlockComponent extends EmbeddedEditorBlockBase {
   @ViewChild(PureDocEditorComponent) wordEditor?: PureDocEditorComponent;
 
-  readonly notesService = inject(NotesService);
-  private readonly aiDocuments = inject(AiDocumentService);
-
-  readonly syntheticNote = signal<Note>(this.createSyntheticNote());
-  readonly externalContent = signal<Record<string, any>>({ html: '<p></p>' });
-
-  private ownerNoteId?: string;
-  private unregisterAi?: () => void;
-
-  ngOnInit(): void {
-    this.ownerNoteId = this.ownerNoteIdInput || this.notesService.currentNote()?._id;
-    this.syncFromBlock();
-    this.registerAi();
-  }
-
-  ngOnChanges(changes: SimpleChanges): void {
-    if (changes['ownerNoteIdInput'] && this.ownerNoteIdInput) {
-      this.ownerNoteId = this.ownerNoteIdInput;
-    }
-    if (changes['block']) {
-      this.syncFromBlock();
-    }
-  }
-
-  ngOnDestroy(): void {
-    this.unregisterAi?.();
+  constructor() {
+    super('doc', 'word-block');
+    this.externalContent.set({ html: '<p></p>' });
   }
 
   onWordContentChange(content: Record<string, any>): void {
     this.notesService.updateBlockContent(this.block.id, content, this.ownerNoteId);
   }
 
-  onEditorFocused(): void {
-    this.blockFocused.emit(this.block.id);
-  }
-
-  private syncFromBlock(): void {
+  protected syncFromBlock(): void {
     this.syntheticNote.set(this.createSyntheticNote());
     const content = this.block?.content || {};
     if (content['docData']) {
@@ -89,23 +45,7 @@ export class TextBlockComponent implements OnInit, OnChanges, OnDestroy {
     this.externalContent.set({ ...content, html });
   }
 
-  private createSyntheticNote(): Note {
-    const now = new Date().toISOString();
-    return {
-      _id: this.block?.id || 'word-block',
-      userId: '',
-      title: '',
-      space: 'work',
-      blocks: [],
-      tags: [],
-      isFavorite: false,
-      docType: 'doc',
-      createdAt: now,
-      updatedAt: now,
-    };
-  }
-
-  private registerAi(): void {
+  protected registerAi(): void {
     this.unregisterAi?.();
     this.unregisterAi = this.aiDocuments.register({
       owner: () => this.ownerNoteId,

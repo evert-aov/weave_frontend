@@ -100,8 +100,21 @@ function parseMarkdownTables(text: string): string | null {
   return found ? output.join('') : null;
 }
 
+import { escapeHtml } from '../../core/utils/text-escape';
+
+export const SAFE_CLIPBOARD_TABLE_ATTRS = new Set([
+  'data-apa-table',
+  'data-word-table-style',
+  'data-word-table-binding',
+  'data-word-table-rule',
+  'data-word-table-padding',
+  'data-word-table-header-rows',
+  'data-repeat-header',
+  'data-word-top-border',
+]);
+
 function escapedLines(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
+  return escapeHtml(text).replace(/\n/g, '<br>');
 }
 
 function renderTable(rows: string[][], header = false, alignments: string[] = []): string {
@@ -112,16 +125,7 @@ function renderTable(rows: string[][], header = false, alignments: string[] = []
   }).join('') + '</tr>').join('') + '</tbody></table>';
 }
 
-const SAFE_TABLE_DATA_ATTRS = new Set([
-  'data-apa-table',
-  'data-word-table-style',
-  'data-word-table-binding',
-  'data-word-table-rule',
-  'data-word-table-padding',
-  'data-word-table-header-rows',
-  'data-repeat-header',
-  'data-word-top-border',
-]);
+const SAFE_TABLE_DATA_ATTRS = SAFE_CLIPBOARD_TABLE_ATTRS;
 
 const ALLOWED_TABLE_FRAGMENT_STYLES = new Set([
   'color', 'background-color', 'font-size', 'font-family', 'font-weight', 'font-style',

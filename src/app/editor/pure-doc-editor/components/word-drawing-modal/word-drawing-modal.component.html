@@ -1,0 +1,50 @@
+@if (isOpen) {
+  <div
+    class="drawing-modal-backdrop"
+    [class.dark]="darkMode"
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-label]="isEs ? (editing ? 'Editar dibujo en lienzo' : 'Nuevo dibujo en lienzo') : (editing ? 'Edit canvas drawing' : 'New canvas drawing')"
+    (mousedown)="onBackdropMouseDown($event)"
+  >
+    <div class="drawing-modal-shell" (mousedown)="$event.stopPropagation()">
+      <header class="drawing-modal-header">
+        <div class="drawing-modal-title-group">
+          <span class="drawing-modal-icon" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z" />
+              <rect x="3" y="14" width="7" height="7" rx="1" />
+              <circle cx="17.5" cy="17.5" r="3.5" />
+            </svg>
+          </span>
+          <div>
+            <h2 class="drawing-modal-title">{{ isEs ? (editing ? 'Editar dibujo' : 'Dibujo en lienzo') : (editing ? 'Edit drawing' : 'Canvas drawing') }}</h2>
+            <p class="drawing-modal-subtitle">{{ isEs ? 'Crea figuras, flechas o diagramas vectoriales e insértalos en el documento.' : 'Create vector shapes, arrows or diagrams and insert them into the document.' }}</p>
+          </div>
+        </div>
+
+        <div class="drawing-modal-actions">
+          @if (emptyNotice()) {
+            <span class="drawing-empty-notice" role="status">{{ emptyNotice() }}</span>
+          }
+          <button type="button" class="btn-secondary" (click)="onClose()">
+            {{ isEs ? 'Cancelar' : 'Cancel' }}
+          </button>
+          <button type="button" class="btn-primary" (click)="onSaveAndClose()">
+            {{ isEs ? 'Guardar y cerrar' : 'Save and close' }}
+          </button>
+        </div>
+      </header>
+
+      <div class="drawing-modal-canvas-host">
+        <app-weave-canvas
+          #canvasRef
+          [sceneData]="initialScene"
+          [sceneKey]="sceneKey"
+          [compact]="false"
+          (sceneChange)="onSceneActivity()"
+        />
+      </div>
+    </div>
+  </div>
+}
