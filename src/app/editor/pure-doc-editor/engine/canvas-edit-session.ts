@@ -161,6 +161,7 @@ export interface CanvasHistoryMeta {
   bibliographicSources?: readonly BibliographicSource[];
   floatingArtwork?: readonly unknown[];
   drawings?: Record<string, unknown>;
+  embeddedSheets?: Record<string, unknown>;
 }
 
 interface Snapshot {
@@ -5496,15 +5497,43 @@ export class CanvasEditSession {
       const node = findNodeById(section.model.state.roots, nodeId);
       if (node?.kind !== 'element' || (node.tag !== 'img' && !node.attributes['data-drawing-id'])) continue;
       const style = parseStyleMap(node.attributes['style'] || '');
-      const attrs: Record<string, string> = { 'data-word-wrap': wrap };
+      const attrs: Record<string, string | null> = { 'data-word-wrap': wrap };
       if ((wrap === 'square' || wrap === 'tight') && !style['margin-left'] && !style['margin-right']) {
         style['text-align'] = 'left';
         style['margin-left'] = '0';
         style['margin-right'] = 'auto';
         attrs['style'] = serializeStyleMap(style);
       }
+      if (wrap !== 'behind' && wrap !== 'infront') {
+        attrs['data-word-x'] = null;
+        attrs['data-word-y'] = null;
+        attrs['data-word-page'] = null;
+      }
       this.section = index;
       this.commit({ type: 'setAttributes', nodeId, attributes: attrs }, 'wrap-image');
+      this.typingAt = 0;
+      return true;
+    }
+    return false;
+  }
+
+  /** Moves an image or drawing to free page coordinates (`data-word-x`, `data-word-y`) and optional target page (`data-word-page`). */
+  moveImagePosition(nodeId: string, x: number, y: number, pageIndex?: number): boolean {
+    for (const [index, section] of this.engine.getSections().entries()) {
+      const node = findNodeById(section.model.state.roots, nodeId);
+      if (node?.kind !== 'element' || (node.tag !== 'img' && !node.attributes['data-drawing-id'])) continue;
+      const rawWrap = node.attributes['data-word-wrap'];
+      const wrap = rawWrap === 'behind' || rawWrap === 'infront' ? rawWrap : 'infront';
+      const attributes: Record<string, string | null> = {
+        'data-word-wrap': wrap,
+        'data-word-x': String(Math.max(0, Math.round(x))),
+        'data-word-y': String(Math.max(0, Math.round(y))),
+      };
+      if (pageIndex !== undefined && Number.isInteger(pageIndex) && pageIndex >= 0) {
+        attributes['data-word-page'] = String(pageIndex);
+      }
+      this.section = index;
+      this.commit({ type: 'setAttributes', nodeId, attributes }, 'move-image');
       this.typingAt = 0;
       return true;
     }

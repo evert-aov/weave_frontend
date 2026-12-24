@@ -28,6 +28,16 @@
   border-bottom: none;
 }
 
+.canvas-gridlines-overlay {
+  position: absolute;
+  pointer-events: none;
+  z-index: 2;
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.28) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.28) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
 .canvas-a11y-tree {
   position: absolute;
   width: 1px;
@@ -143,6 +153,17 @@
   background: #eff6ff;
   border-color: #93c5fd;
   color: #1d4ed8;
+}
+
+.canvas-img-tool-move {
+  cursor: grab;
+  color: #1d4ed8;
+  border-color: #93c5fd;
+  background: #eff6ff;
+}
+
+.canvas-img-tool-move:active {
+  cursor: grabbing;
 }
 
 .canvas-img-tool-accent {

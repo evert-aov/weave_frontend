@@ -22,7 +22,7 @@
   />
 
   <!-- Floating Exit Button when in Focus Mode or Read Mode -->
-  @if (!embeddedMode && (focusMode() || isReadMode())) {
+  @if (!embeddedMode && (focusMode() || viewMode() === 'read')) {
     <div class="fixed top-4 right-5 z-50 flex items-center gap-2 no-print">
       <button
         type="button"
@@ -36,7 +36,7 @@
   }
 
   <!-- Main Ribbon Toolbar (Hidden in Focus Mode, Read Mode, or when hoisted to DocumentEditor) -->
-  @if (!hideRibbon && !focusMode() && !isReadMode()) {
+  @if (!hideRibbon && !focusMode() && viewMode() !== 'read') {
     <app-word-ribbon-host [editor]="this"></app-word-ribbon-host>
   }
 
@@ -140,11 +140,12 @@
           <div class="h-3.5 w-3/4 rounded" [ngClass]="darkMode() ? 'bg-slate-800' : 'bg-slate-200'"></div>
         </div>
       } @else if (canvasEnabled() && viewMode() !== 'outline') {
-        <app-word-canvas-editor [pages]="pages()" [modelSections]="loadedModelSections()" [viewMode]="viewMode()" [continuous]="embeddedMode" [embedded]="embeddedMode" [geometry]="canvasGeometry()" [defaults]="canvasDefaults()"
+      <div (dblclick)="onDocumentDoubleClick($event)" class="contents">
+        <app-word-canvas-editor [pages]="pages()" [modelSections]="loadedModelSections()" [viewMode]="viewMode()" [pageMovement]="pageMovement()" [showGridlines]="showGridlines()" [continuous]="embeddedMode" [embedded]="embeddedMode" [geometry]="canvasGeometry()" [defaults]="canvasDefaults()"
           [styleTemplate]="canvasStyleTemplate()" [headingNumbering]="headingNumbering()" [scale]="zoom()/100" [readOnly]="isReadMode()" [enabled]="active()"
           [layoutConfig]="layoutConfig()" [darkSheet]="darkMode() && darkCanvas() && !layoutConfig().apa"
           [trackChangesEnabled]="trackChangesEnabled()" [hideComments]="hideCommentsOnExport()"
-          [floatingArtwork]="floatingArtwork()" [selectedArtworkId]="selectedArtworkId()" [drawings]="drawings()"
+          [floatingArtwork]="floatingArtwork()" [selectedArtworkId]="selectedArtworkId()" [drawings]="drawings()" [embeddedSheets]="embeddedSheets()"
           [pageLabel]="i18n.t('word.status.page')" [ofLabel]="i18n.t('word.status.of')"
           (changed)="acceptCanvasPages($event)" (checkpoint)="canvasCheckpoint()"
           (history)="$event ? handleGlobalRedo() : handleGlobalUndo()"
@@ -163,7 +164,9 @@
           (endArtworkChange)="finishArtworkChange()"
           (removeArtwork)="removeArtwork($event)"
           (editArtwork)="handleEditDrawingArtwork($event)"
-          (editDrawing)="handleEditDrawing($event)" />
+          (editDrawing)="handleEditDrawing($event)"
+          (editChart)="openSheetEditorById($event)" />
+      </div>
       } @else if (viewMode() === 'outline') {
         <div
           class="max-w-4xl w-full rounded-xl shadow-md border p-8 space-y-4 transition-colors"
@@ -413,6 +416,23 @@
       }
     </main>
 
+    @if (!focusMode() && !isReadMode() && !embeddedMode && activeImageProperties; as imgProps) {
+      <app-word-image-properties-sidebar
+        [isOpen]="true"
+        [darkMode]="darkMode()"
+        [image]="imgProps"
+        (close)="closeImagePropertiesSidebar()"
+        (resizeImage)="resizeActiveImage($event)"
+        (wrapChange)="setActiveImageWrap($event)"
+        (alignChange)="alignActiveImage($event)"
+        (positionChange)="moveActiveImage($event)"
+        (editChart)="openSheetEditorById($event)"
+        (editDrawing)="editActiveImageDrawing()"
+        (addCaption)="addActiveImageCaption()"
+        (deleteImage)="deleteActiveImage()"
+      />
+    }
+
     @defer (when commentsPanelOpen() && !focusMode() && !isReadMode()) {
       @if (commentsPanelOpen() && !focusMode() && !isReadMode()) {
         <app-word-comments-panel
@@ -635,6 +655,18 @@
       (save)="handleSaveDrawing($event)"
       (close)="closeDrawingModal()"
     ></app-word-drawing-modal>
+  }
+
+  <!-- Embedded Spreadsheet Metrics & Charts Modal -->
+  @defer (when sheetModalOpen()) {
+    <app-word-sheet-modal
+      [isOpen]="sheetModalOpen()"
+      [darkMode]="darkMode()"
+      [editingId]="editingSheetId()"
+      [initialState]="sheetModalInitialState()"
+      (insert)="handleSaveSheetModal($event)"
+      (close)="closeSheetModal()"
+    ></app-word-sheet-modal>
   }
 
   <!-- Panoramic Document Screenshot Capture Overlay -->

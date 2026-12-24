@@ -29,6 +29,7 @@ type WordPersistenceControllerHost = Pick<PureDocEditorComponent,
   | 'comments'
   | 'commentsPanelOpen'
   | 'drawings'
+  | 'embeddedSheets'
   | 'floatingArtwork'
   | 'selectedArtworkId'
   | 'activeCommentId'
@@ -152,6 +153,11 @@ export class WordPersistenceController {
     this.editor.headingNumbering.set(doc?.headingNumbering === true);
     this.editor.comments.set(Array.isArray(doc?.comments) ? doc.comments : []);
     this.editor.drawings.set(doc?.drawings && typeof doc.drawings === 'object' ? JSON.parse(JSON.stringify(doc.drawings)) : {});
+    this.editor.embeddedSheets.set(
+      doc?.embeddedSheets && typeof doc.embeddedSheets === 'object'
+        ? JSON.parse(JSON.stringify(doc.embeddedSheets))
+        : {},
+    );
     this.editor.floatingArtwork.set(Array.isArray(doc?.floatingArtwork) ? doc.floatingArtwork.map(item => ({ ...item })) : []);
     this.editor.selectedArtworkId.set(null);
     this.editor.trackChangesEnabled.set(doc?.trackChangesEnabled === true);
@@ -286,6 +292,7 @@ export class WordPersistenceController {
       headingNumbering: this.editor.headingNumbering(),
       comments: this.editor.comments(),
       drawings: this.editor.drawings(),
+      embeddedSheets: JSON.parse(JSON.stringify(this.editor.embeddedSheets())),
       floatingArtwork: this.editor.floatingArtwork(),
       trackChangesEnabled: this.editor.trackChangesEnabled(),
       hideCommentsOnExport: this.editor.hideCommentsOnExport(),

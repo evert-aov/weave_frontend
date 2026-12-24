@@ -4,20 +4,51 @@
   color: var(--text, #0f172a);
 }
 
+.shared-shell-full {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
 .shared-topbar {
-  height: 52px;
-  padding: 0 24px;
+  height: 48px;
+  padding: 0 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 16px;
   background: var(--surface, #ffffff);
   border-bottom: 1px solid var(--border, #e2e8f0);
+  flex-shrink: 0;
+  position: sticky;
+  top: 0;
+  z-index: 50;
 }
 
 .shared-brand {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+}
+
+.shared-doc-title {
+  margin-left: 8px;
+  padding-left: 12px;
+  border-left: 1px solid var(--border, #e2e8f0);
+  color: var(--muted, #64748b);
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shared-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
 .brand-badge {
@@ -30,6 +61,7 @@
   align-items: center;
   justify-content: center;
   font-weight: 700;
+  flex-shrink: 0;
 }
 
 .shared-mode-badge {
@@ -38,6 +70,27 @@
   border-radius: 999px;
   border: 1px solid var(--border, #cbd5e1);
   background: var(--soft, #f1f5f9);
+}
+
+.shared-comments-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border, #cbd5e1);
+  background: var(--bg, #ffffff);
+  color: var(--text, #0f172a);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.shared-comments-toggle:hover,
+.shared-comments-toggle.active {
+  background: var(--accent-soft, rgba(37, 99, 235, 0.1));
+  border-color: var(--accent, #2563eb);
+  color: var(--accent, #2563eb);
 }
 
 .shared-state {
@@ -54,6 +107,33 @@
   color: #b91c1c;
 }
 
+.shared-editor-layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  overflow: hidden;
+}
+
+.shared-editor-layout.comments-closed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.shared-editor-host {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.shared-editor-host app-pure-doc-editor {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .shared-grid {
   max-width: 1200px;
   margin: 0 auto;
@@ -68,6 +148,7 @@
   border: 1px solid var(--border, #e2e8f0);
   border-radius: 12px;
   padding: 28px 34px;
+  min-width: 0;
 }
 
 .shared-document-body h1 {
@@ -88,11 +169,11 @@
   font-size: 12px;
 }
 
-.shared-doc-page {
-  padding: 18px;
+.shared-info-box {
+  padding: 20px;
   border: 1px solid var(--border, #e2e8f0);
   border-radius: 8px;
-  margin-bottom: 14px;
+  background: var(--surface, #ffffff);
 }
 
 .shared-comments-panel {
@@ -101,6 +182,14 @@
   border-radius: 12px;
   padding: 16px;
   height: fit-content;
+}
+
+.shared-comments-docked {
+  height: 100%;
+  border-radius: 0;
+  border: 0;
+  border-left: 1px solid var(--border, #e2e8f0);
+  overflow-y: auto;
 }
 
 .shared-comments-head {
@@ -166,4 +255,17 @@
   margin-top: 6px;
   padding-top: 6px;
   border-top: 1px solid var(--border, #e2e8f0);
+}
+
+@media (max-width: 1024px) {
+  .shared-grid,
+  .shared-editor-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .shared-comments-docked {
+    border-left: 0;
+    border-top: 1px solid var(--border, #e2e8f0);
+    max-height: 280px;
+  }
 }

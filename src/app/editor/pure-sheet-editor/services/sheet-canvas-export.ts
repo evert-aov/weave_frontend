@@ -1,4 +1,4 @@
-import { CellStyle, Sheet, SheetGrid } from '../models/excel.model';
+import { CellStyle, EmbeddedChart, Sheet, SheetGrid } from '../models/excel.model';
 import { formatStandardCellNumber } from '../utils/number-format.util';
 import {
   bindWorkbookFormulaContext,
@@ -203,6 +203,52 @@ function renderChartSheetToCanvasPage(
   return {
     sheetId: sheet.id,
     sheetName: sheet.name,
+    width,
+    height,
+    dataUrl: canvas.toDataURL('image/png'),
+    orientation: sheet.pageLayout?.orientation || 'landscape',
+  };
+}
+
+export function renderEmbeddedChartToDataUrl(
+  chart: EmbeddedChart,
+  sheet: Sheet,
+  allSheets: Sheet[],
+  scale = 2
+): SheetRenderedCanvasPage | null {
+  const sourceSheet = chart.sourceSheetId
+    ? allSheets.find((s) => s.id === chart.sourceSheetId) || sheet
+    : sheet.type === 'grid' && Object.keys(sheet.data || {}).length > 0
+      ? sheet
+      : allSheets.find((s) => s.type === 'grid' && Object.keys(s.data || {}).length > 0) || allSheets[0];
+  const sourceGrid = sourceSheet?.data || sheet.data || {};
+  const width = Math.max(320, Math.min(860, Math.round(chart.width || 600)));
+  const height = Math.max(220, Math.min(540, Math.round(chart.height || 360)));
+  const created = createExportCanvas(width * scale, height * scale);
+  if (!created) return null;
+  const { canvas, ctx } = created;
+  ctx.save();
+  ctx.scale(scale, scale);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, width, height);
+  const data = extractChartDataFromGrid(sourceGrid, chart.range, chart.dataConfig);
+  const plotState = buildChartPlotState(sourceGrid, chart, false, width - 48, height - 96);
+  paintEmbeddedChartCard(ctx, {
+    chart: { ...chart, x: 8, y: 8, width: width - 16, height: height - 16 },
+    typeLabel: chart.chartTitle || chart.title || sheet.name,
+    rangeLabel: formatChartRangeLabel(chart),
+    plotState,
+    legendKeys: data.seriesKeys,
+    selected: false,
+    isDark: false,
+    offsetX: 0,
+    offsetY: 0,
+    interactiveButtons: false,
+  });
+  ctx.restore();
+  return {
+    sheetId: sheet.id,
+    sheetName: chart.chartTitle || chart.title || sheet.name,
     width,
     height,
     dataUrl: canvas.toDataURL('image/png'),

@@ -152,19 +152,6 @@
   }
 }
 
-/* ==================== ARRANGE GROUP (Image 1) ==================== */
-.arrange-row {
-  gap: 6px;
-}
-
-.arrange-col {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-  min-width: 95px;
-}
-
 .icon-blue { color: #2563eb; }
 
 /* Dropdowns */

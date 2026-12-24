@@ -21,12 +21,37 @@ import {resolveDocumentPageSections, type ResolvedPageSectionInfo} from '../../u
 import {stripCommentMarkersFromNodes} from '../../utils/document-review';
 import {DocumentCanvasEngine} from '../../engine/document-engine';
 import {WordFloatingArtworkComponent} from '../word-floating-artwork/word-floating-artwork.component';
+import {WordLiveChartOverlayComponent} from '../word-live-chart-overlay/word-live-chart-overlay.component';
+
+function findNodeSheetId(root: unknown, nodeId: string): string | null {
+  if (!root || typeof root !== 'object') return null;
+  const docRoots = (root as { roots?: unknown[] }).roots;
+  const stack: unknown[] = Array.isArray(docRoots) ? [...docRoots] : [root];
+  while (stack.length) {
+    const cur = stack.pop() as { id?: string; attributes?: Record<string, string>; children?: unknown[] } | null;
+    if (!cur || typeof cur !== 'object') continue;
+    if (cur.id === nodeId) {
+      return cur.attributes?.['data-weave-sheet-id'] ?? null;
+    }
+    if (Array.isArray(cur.children)) {
+      for (let i = cur.children.length - 1; i >= 0; i--) stack.push(cur.children[i]);
+    }
+  }
+  return null;
+}
+
+function savedSheetHasChart(state: unknown): boolean {
+  if (!state || typeof state !== 'object') return false;
+  const sheets = (state as { sheets?: Array<{ charts?: unknown[] }> }).sheets;
+  if (!Array.isArray(sheets)) return false;
+  return sheets.some((s) => Array.isArray(s?.charts) && s.charts.length > 0);
+}
 
 @Component({
   selector: 'app-word-canvas-editor',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CanvasPageSurfaceDirective, WordFloatingArtworkComponent],
+  imports: [CanvasPageSurfaceDirective, WordFloatingArtworkComponent, WordLiveChartOverlayComponent],
   templateUrl: './word-canvas-editor.component.html',
   styleUrl: './word-canvas-editor.component.css',
 })
@@ -45,6 +70,8 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
  readonly ofLabel=input('de');
  readonly layoutConfig=input<DocumentLayoutConfig|undefined>(undefined);
  readonly viewMode=input<DocumentViewMode>('print');
+ readonly pageMovement=input<'vertical'|'sideBySide'>('vertical');
+ readonly showGridlines=input(false);
  readonly continuous=input(false);
  readonly embedded=input(false);
  readonly modelSections=input<SerializedDocSectionModel[]|undefined>(undefined);
@@ -54,6 +81,7 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
  readonly floatingArtwork=input<DocFloatingArtwork[]>([]);
  readonly selectedArtworkId=input<string|null>(null);
  readonly drawings=input<Record<string,CanvasSceneData>>({});
+ readonly embeddedSheets=input<Record<string,unknown>>({});
  readonly changed=output<DocumentPage[]>();
  readonly checkpoint=output<void>();
  readonly history=output<boolean>();
@@ -73,6 +101,7 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
  readonly removeArtwork=output<string>();
  readonly editArtwork=output<DocFloatingArtwork>();
  readonly editDrawing=output<{drawingId:string;nodeId:string}>();
+ readonly editChart=output<string>();
  readonly proxy=viewChild<ElementRef<HTMLTextAreaElement>>('proxy');
  readonly regionContainer=viewChild<ElementRef<HTMLElement>>('regionContainer');
  session?:CanvasEditSession;
@@ -80,6 +109,68 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
  readonly visibleArtwork=computed(()=>{
   const visibleIdx=new Set(this.visiblePages().map(slot=>slot.index));
   return this.floatingArtwork().filter(item=>visibleIdx.has(item.pageIndex));
+ });
+ readonly visibleLiveCharts=computed(()=>{
+  const sheetsMap=this.embeddedSheets();
+  if(!sheetsMap||!Object.keys(sheetsMap).length)return [];
+  const z=this.scale();
+  const out:{key:string;pageId:string;pageIndex:number;nodeId:string;assetId:string;sheetId:string;state:unknown;top:number;left:number;x:number;y:number;logicalWidth:number;logicalHeight:number}[]=[];
+  const sections=this.session?.engine.getSections()??[];
+  for(const slot of this.visiblePages()){
+   const doc=slot.page.document;
+   for(const cmd of slot.page.commands){
+    if(cmd.kind!=='image'||!cmd.nodeId)continue;
+    let sheetId=doc?findNodeSheetId(doc,cmd.nodeId):null;
+    if(!sheetId){
+     for(const sec of sections){
+      sheetId=findNodeSheetId(sec.model.state,cmd.nodeId);
+      if(sheetId)break;
+     }
+    }
+    if(!sheetId)continue;
+    const state=sheetsMap[sheetId];
+    if(!savedSheetHasChart(state))continue;
+    out.push({
+     key:`${slot.page.id}:${cmd.nodeId}`,
+     pageId:slot.page.id,
+     pageIndex:slot.index,
+     nodeId:cmd.nodeId,
+     assetId:cmd.assetId,
+     sheetId,
+     state,
+     top:slot.top+cmd.y*z,
+     left:slot.left+cmd.x*z,
+     x:cmd.x,
+     y:cmd.y,
+     logicalWidth:Math.max(120,cmd.width),
+     logicalHeight:Math.max(80,cmd.height),
+    });
+   }
+  }
+  return out;
+ });
+ readonly selectedImage=signal<CanvasImageHit|null>(null);
+ readonly selectedImageMeta=computed(()=>{
+  const img=this.selectedImage();
+  if(!img||!this.session)return null;
+  const props=this.session.getImageProperties(img.nodeId);
+  const page=this.session.displayLists[img.pageIndex];
+  let sheetId=page?.document?findNodeSheetId(page.document,img.nodeId):null;
+  if(!sheetId){
+   for(const sec of this.session.engine.getSections()){
+    sheetId=findNodeSheetId(sec.model.state,img.nodeId);
+    if(sheetId)break;
+   }
+  }
+  const wrap=props?.wrap??'inline';
+  const align=props?.align??'left';
+  return {
+   wrap,
+   align,
+   sheetId,
+   isDrawing:img.assetId.startsWith('weave-drawing://'),
+   canFreeDrag:wrap==='infront'||wrap==='behind',
+  };
  });
  readonly accessibleBlocks=signal<CanvasAccessibleBlock[]>([]);
  readonly activeA11yBlockId=signal<string|null>(null);
@@ -89,7 +180,6 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
  readonly proxyTop=signal(0);
  readonly proxyLeft=signal(0);
  dragging=false;composing=false;
- readonly selectedImage=signal<CanvasImageHit|null>(null);
  readonly wrapMenuOpen=signal<boolean>(false);
  isResizingImage=false;
  isResizingTable=false;
@@ -128,6 +218,7 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
    this.scale();
    this.layoutConfig();
    this.viewMode();
+   this.pageMovement();
    const continuous=this.continuous();
    this.embedded();
    this.darkSheet();
@@ -184,21 +275,52 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
  pageLeftFor(index:number):number { return this.pageLefts[index] ?? 0; }
  private computePageBoxes(pages:readonly PageDisplayList[]):{tops:number[];lefts:number[];heights:number[];maxWidth:number;totalHeight:number} {
   const scale=this.scale();
+  const isSideBySide=this.pageMovement()==='sideBySide'&&!this.embedded()&&this.viewMode()!=='web'&&this.viewMode()!=='draft'&&pages.length>1;
   const gap=this.viewMode()==='web'||this.viewMode()==='draft'?4:32;
-  const maxWidth=pages.length
-   ? Math.max(...pages.map(p=>p.width*scale))
-   : this.effectiveGeometry().width*scale;
+  const colGap=24;
   const tops:number[]=[];
   const lefts:number[]=[];
   const heights:number[]=[];
   let y=0;
-  for(const page of pages){
-   const w=page.width*scale;
-   const h=page.height*scale;
-   tops.push(y);
-   lefts.push(Math.max(0,(maxWidth-w)/2));
-   heights.push(h);
-   y+=h+gap;
+  let maxWidth=this.effectiveGeometry().width*scale;
+  if(isSideBySide){
+   maxWidth=0;
+   for(let i=0;i<pages.length;i+=2){
+    const w0=pages[i].width*scale;
+    const w1=i+1<pages.length?pages[i+1].width*scale:0;
+    const rowW=w1>0?w0+colGap+w1:w0;
+    if(rowW>maxWidth)maxWidth=rowW;
+   }
+   for(let i=0;i<pages.length;i+=2){
+    const w0=pages[i].width*scale;
+    const h0=pages[i].height*scale;
+    const hasSecond=i+1<pages.length;
+    const w1=hasSecond?pages[i+1].width*scale:0;
+    const h1=hasSecond?pages[i+1].height*scale:0;
+    const rowW=hasSecond?w0+colGap+w1:w0;
+    const startX=Math.max(0,(maxWidth-rowW)/2);
+    tops.push(y);
+    lefts.push(startX);
+    heights.push(h0);
+    if(hasSecond){
+     tops.push(y);
+     lefts.push(startX+w0+colGap);
+     heights.push(h1);
+    }
+    y+=Math.max(h0,h1)+gap;
+   }
+  } else {
+   maxWidth=pages.length
+    ? Math.max(...pages.map(p=>p.width*scale))
+    : this.effectiveGeometry().width*scale;
+   for(const page of pages){
+    const w=page.width*scale;
+    const h=page.height*scale;
+    tops.push(y);
+    lefts.push(Math.max(0,(maxWidth-w)/2));
+    heights.push(h);
+    y+=h+gap;
+   }
   }
   return {tops,lefts,heights,maxWidth,totalHeight:y+(this.embedded()?0:40)};
  }
@@ -330,6 +452,11 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
     this.selectionChange.emit();
     if(clickCount>=2&&!this.readOnly()&&imageHit.assetId.startsWith('weave-drawing://')){
      this.editDrawing.emit({drawingId:imageHit.assetId.slice('weave-drawing://'.length),nodeId:imageHit.nodeId});
+     return;
+    }
+    const imgProps=this.session.getImageProperties(imageHit.nodeId);
+    if(clickCount<2&&!this.readOnly()&&(imgProps?.wrap==='infront'||imgProps?.wrap==='behind')){
+     this.startImageDrag(event,imageHit);
     }
     return;
    }
@@ -662,11 +789,110 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
  toggleWrapMenu():void {
   this.wrapMenuOpen.update(v=>!v);
  }
+ selectLiveChart(chart:{pageId:string;pageIndex:number;nodeId:string;assetId:string;x:number;y:number;logicalWidth:number;logicalHeight:number}):void {
+  if(this.readOnly())return;
+  this.selectedImage.set({
+   pageId:chart.pageId,
+   pageIndex:chart.pageIndex,
+   nodeId:chart.nodeId,
+   assetId:chart.assetId,
+   x:chart.x,
+   y:chart.y,
+   width:chart.logicalWidth,
+   height:chart.logicalHeight,
+  });
+  this.wrapMenuOpen.set(false);
+  this.activePage.emit(chart.pageIndex);
+  this.selectionChange.emit();
+ }
+ clearSelectedImage():void {
+  this.selectedImage.set(null);
+  this.wrapMenuOpen.set(false);
+  this.selectionChange.emit();
+ }
+ moveSelectedImage(x:number,y:number,pageIndex?:number):void {
+  const img=this.selectedImage();
+  if(!img||!this.session||this.readOnly())return;
+  const geom=this.effectiveGeometry();
+  const maxPage=Math.max(0,this.session.displayLists.length-1);
+  const targetPage=pageIndex!==undefined&&Number.isInteger(pageIndex)?Math.max(0,Math.min(maxPage,pageIndex)):img.pageIndex;
+  const clampedX=Math.max(0,Math.min(Math.max(0,geom.width-img.width),Math.round(x)));
+  const clampedY=Math.max(0,Math.min(Math.max(0,geom.height-img.height),Math.round(y)));
+  if(this.session.moveImagePosition(img.nodeId,clampedX,clampedY,targetPage)){
+   this.publishNow();
+   this.refreshSelectedImageFromModel({...img,pageIndex:targetPage,pageId:this.session.displayLists[targetPage]?.id??img.pageId,x:clampedX,y:clampedY});
+   this.activePage.emit(targetPage);
+   const targetCanvas=this.host.querySelector(`[data-canvas-index="${targetPage}"]`) as HTMLElement|null;
+   targetCanvas?.scrollIntoView({behavior:'smooth',block:'nearest'});
+   this.selectionChange.emit();
+  }
+ }
+ startImageDrag(event:PointerEvent,img:CanvasImageHit):void {
+  if(!this.session||this.readOnly()||event.button!==0)return;
+  event.preventDefault();event.stopPropagation();
+  const startX=event.clientX,startY=event.clientY;
+  const initialPageIdx=img.pageIndex;
+  const scale=this.scale();
+  const docSpace=this.host.querySelector('.canvas-document-space') as HTMLElement|null;
+  const docRect=docSpace?.getBoundingClientRect();
+  const initialDocX=this.pageLeftFor(initialPageIdx)+img.x*scale;
+  const initialDocY=this.pageTopFor(initialPageIdx)+img.y*scale;
+  const geom=this.effectiveGeometry();
+  const maxX=Math.max(0,geom.width-img.width);
+  const maxY=Math.max(0,geom.height-img.height);
+  let moved=false;
+  this.isResizingImage=true;
+  const onMove=(e:PointerEvent)=>{
+   if(!moved&&Math.hypot(e.clientX-startX,e.clientY-startY)<3)return;
+   moved=true;
+   const liveDocRect=docSpace?.getBoundingClientRect()??docRect;
+   const nextDocX=initialDocX+(e.clientX-startX);
+   const nextDocY=initialDocY+(e.clientY-startY);
+   const pointerDocY=liveDocRect?e.clientY-liveDocRect.top:nextDocY;
+   let targetSlot=this.visiblePages().find(s=>pointerDocY>=s.top&&pointerDocY<=s.top+s.page.height*scale);
+   if(!targetSlot){
+    const slots=this.visiblePages();
+    let bestDist=Infinity;
+    for(const s of slots){
+     const center=s.top+(s.page.height*scale)/2;
+     const dist=Math.abs(pointerDocY-center);
+     if(dist<bestDist){bestDist=dist;targetSlot=s;}
+    }
+   }
+   const targetPageIdx=targetSlot?targetSlot.index:initialPageIdx;
+   const targetPageId=targetSlot?targetSlot.page.id:img.pageId;
+   const pageLeft=this.pageLeftFor(targetPageIdx);
+   const pageTop=this.pageTopFor(targetPageIdx);
+   const nextX=Math.max(0,Math.min(maxX,Math.round((nextDocX-pageLeft)/scale)));
+   const nextY=Math.max(0,Math.min(maxY,Math.round((nextDocY-pageTop)/scale)));
+   this.selectedImage.set({...img,pageIndex:targetPageIdx,pageId:targetPageId,x:nextX,y:nextY});
+  };
+  const onUp=()=>{
+   window.removeEventListener('pointermove',onMove);
+   window.removeEventListener('pointerup',onUp);
+   window.removeEventListener('pointercancel',onUp);
+   this.isResizingImage=false;
+   const currentImg=this.selectedImage();
+   if(moved&&currentImg&&this.session){
+    this.session.moveImagePosition(img.nodeId,currentImg.x,currentImg.y,currentImg.pageIndex);
+    this.publishNow();
+    this.refreshSelectedImageFromModel(currentImg);
+    this.activePage.emit(currentImg.pageIndex);
+    this.selectionChange.emit();
+   }
+  };
+  window.addEventListener('pointermove',onMove);
+  window.addEventListener('pointerup',onUp,{once:true});
+  window.addEventListener('pointercancel',onUp,{once:true});
+ }
  setSelectedImageWrap(wrap:'inline'|'square'|'tight'|'behind'|'infront'):void {
   const img=this.selectedImage();
   this.wrapMenuOpen.set(false);
   if(!img||!this.session||this.readOnly())return;
   if(this.session.setImageWrap(img.nodeId,wrap)){
+   if(wrap==='infront'||wrap==='behind'){
+    this.session.moveImagePosition(img.nodeId,img.x,img.y,img.pageIndex);
+   }
    this.publishNow();
    this.refreshSelectedImageFromModel(img);
    this.selectionChange.emit();
@@ -674,7 +900,7 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
  }
  private refreshSelectedImageFromModel(img:CanvasImageHit):void {
   if(!this.session)return;
-  const page=this.session.displayLists[img.pageIndex]??this.session.displayLists.find(p=>p.commands.some(c=>c.kind==='image'&&c.nodeId===img.nodeId));
+  const page=this.session.displayLists.find(p=>p.commands.some(c=>c.kind==='image'&&c.nodeId===img.nodeId))??this.session.displayLists[img.pageIndex];
   const cmd=page?.commands.find(c=>c.kind==='image'&&c.nodeId===img.nodeId);
   const pageIndex=page?this.session.displayLists.indexOf(page):img.pageIndex;
   if(cmd&&cmd.kind==='image'&&page){
@@ -754,8 +980,7 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
    if(currentImg&&this.session){
     this.session.resizeImage(img.nodeId,currentImg.width,currentImg.height);
     this.publishNow();
-    const updated=this.session.hitImage(img.pageId,img.x+2,img.y+2);
-    if(updated)this.selectedImage.set(updated);
+    this.refreshSelectedImageFromModel(currentImg);
     this.selectionChange.emit();
    }
   };

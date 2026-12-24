@@ -146,6 +146,7 @@ const BORDER_STYLES_LIST: { id: PageBorderStyle; label: string; preview: string 
 })
 export class WordRibbonComponent implements OnInit, OnChanges, OnDestroy {
   @Input() activeTab: RibbonTab = 'home';
+  @Input() readOnly = false;
   @Input() formats!: EditorActiveFormats;
   @Input() layoutConfig!: DocumentLayoutConfig;
   @Input() styleTemplates: StyleTemplate[] = [];
@@ -301,11 +302,21 @@ export class WordRibbonComponent implements OnInit, OnChanges, OnDestroy {
   readonly i18n = inject(I18nService, { optional: true });
   readonly isCollapsed = signal<boolean>(false);
 
+  get effectiveTab(): RibbonTab {
+    if (this.readOnly && this.activeTab !== 'file' && this.activeTab !== 'view') {
+      return 'view';
+    }
+    return this.activeTab;
+  }
+
   get shellTabs(): RibbonTabItem<RibbonTab>[] {
-    return this.tabs.map((tab) => ({
+    const visibleTabs = this.readOnly
+      ? this.tabs.filter((tab) => tab.id === 'file' || tab.id === 'view')
+      : this.tabs;
+    return visibleTabs.map((tab) => ({
       id: tab.id,
       label: this.t(tab.labelKey),
-      dot: (tab.id === 'table' && this.hasActiveTable) || (tab.id === 'image' && this.hasActiveImage),
+      dot: !this.readOnly && ((tab.id === 'table' && this.hasActiveTable) || (tab.id === 'image' && this.hasActiveImage)),
     }));
   }
 
@@ -342,8 +353,6 @@ export class WordRibbonComponent implements OnInit, OnChanges, OnDestroy {
     { id: 'read', labelKey: 'word.view.read', icon: 'book-open' },
     { id: 'print', labelKey: 'word.view.print', icon: 'file-text' },
     { id: 'web', labelKey: 'word.view.web', icon: 'globe' },
-    { id: 'outline', labelKey: 'word.view.outline', icon: 'list-tree' },
-    { id: 'draft', labelKey: 'word.view.draft', icon: 'align-left' },
   ];
   readonly columnOptions: { id: SectionColumnsPreset; label: string; desc: string }[] = [
     { id: '1', label: 'Una columna (1)', desc: 'Restaurar sección a 1 columna' },

@@ -51,6 +51,7 @@ export interface DocDataV2 {
   comments?: DocumentCommentThread[];
   floatingArtwork?: DocFloatingArtwork[];
   drawings?: Record<string, CanvasSceneData>;
+  embeddedSheets?: Record<string, unknown>;
   trackChangesEnabled?: boolean;
   hideCommentsOnExport?: boolean;
 }

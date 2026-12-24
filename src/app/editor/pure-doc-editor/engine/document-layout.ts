@@ -42,7 +42,7 @@ export interface ParagraphBlock {
   preserveWhitespace?: boolean;
 }
 export type ImageWrapMode = 'inline' | 'square' | 'tight' | 'behind' | 'infront';
-export interface ImageBlock { align?: 'left'|'center'|'right'; wrap?: ImageWrapMode; kind: 'image'; nodeId?: string; assetId: string; width: number; height: number }
+export interface ImageBlock { align?: 'left'|'center'|'right'; wrap?: ImageWrapMode; posX?: number; posY?: number; posPage?: number; kind: 'image'; nodeId?: string; assetId: string; width: number; height: number }
 export interface RuleBlock { kind: 'rule'; nodeId?: string; height: number; thickness?: number; color: string; before?: number; after?: number }
 export interface FormulaBlock {
   kind: 'formula';
@@ -189,6 +189,7 @@ export function layoutDocument(
     return next ?? pageFootnoteIds;
   };
   let activeFloat: { textOffsetX: number; availW: number; endY: number } | null = null;
+  const pinnedImages: { pageIndex: number; cmds: PageDrawCommand[] }[] = [];
   const flush = () => {
     activeFloat = null;
     let fnEndY = 0;
@@ -326,8 +327,20 @@ export function layoutDocument(
     } else if (block.kind === 'image') {
       const box = imageBox(block, usableWidth, !continuous && options?.allowOversized ? usableHeight : undefined);
       if (block.wrap === 'behind' || block.wrap === 'infront') {
-        if (!continuous && y > 0 && y + box.height > usableHeight) flush();
-        commands.push(...getMovedCommands(box, left, top + y));
+        if (block.posX !== undefined || block.posY !== undefined || block.posPage !== undefined) {
+          const baseCmd = box.commands[0];
+          const imgW = baseCmd && baseCmd.kind === 'image' ? baseCmd.width : block.width;
+          const imgH = baseCmd && baseCmd.kind === 'image' ? baseCmd.height : block.height;
+          const absX = Math.max(0, Math.min(Math.max(0, geometry.width - imgW), block.posX ?? (left + (baseCmd?.kind === 'image' ? baseCmd.x : 0))));
+          const absY = Math.max(0, Math.min(Math.max(0, geometry.height - imgH), block.posY ?? (top + y)));
+          const placedCmds = baseCmd && baseCmd.kind === 'image'
+            ? [{ ...baseCmd, x: absX, y: absY }]
+            : getMovedCommands(box, absX, absY);
+          commands.push(...placedCmds);
+        } else {
+          if (!continuous && y > 0 && y + box.height > usableHeight) flush();
+          commands.push(...getMovedCommands(box, left, top + y));
+        }
       } else if ((block.wrap === 'square' || block.wrap === 'tight') && (block.align === 'left' || block.align === 'right')) {
         if (activeFloat) {
           y = Math.max(y, activeFloat.endY);
@@ -480,6 +493,16 @@ export function layoutDocument(
     }
   }
   if (commands.length || !pages.length) flush();
+  if (pinnedImages.length && pages.length) {
+    for (const pin of pinnedImages) {
+      const targetIdx = Math.max(0, Math.min(pages.length - 1, pin.pageIndex));
+      const target = pages[targetIdx];
+      pages[targetIdx] = {
+        ...target,
+        commands: [...target.commands, ...pin.cmds],
+      };
+    }
+  }
   return pages;
 }
 
@@ -536,6 +559,7 @@ function paragraphLines(block: ParagraphBlock, width: number, measure: MeasureTe
   let line: Glyph[] = [], used = 0;
   const lineLimit = (lineIndex: number) => Math.max(1, width - indentLeft - indentRight - rightReserve - (lineIndex === 0 ? firstLineIndent : 0));
   let activeFloat: { textOffsetX: number; availW: number; endY: number } | null = null;
+  const pinnedImages: { pageIndex: number; cmds: PageDrawCommand[] }[] = [];
   const flush = () => {
     activeFloat = null; lines.push(line); line = []; used = 0; };
   for (const token of words) {

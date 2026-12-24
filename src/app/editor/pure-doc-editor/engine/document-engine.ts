@@ -193,15 +193,87 @@ export class DocumentCanvasEngine {
   }
 
   getDisplayLists(): PageDisplayList[] {
-    return this.sections.flatMap(s => s.displayLists);
+    const raw = this.sections.flatMap(s => s.displayLists);
+    if (raw.length <= 1) return raw;
+    const pinned = this.collectPinnedImageTargets();
+    if (!pinned.size) return raw;
+
+    const extracted = new Map<string, { cmd: PageDisplayList['commands'][number]; asset?: CanvasImageSource }>();
+    let modified = false;
+    const next = raw.map(page => {
+      if (!page.commands.some(c => c.kind === 'image' && c.nodeId && pinned.has(c.nodeId))) {
+        return page;
+      }
+      const remaining: PageDisplayList['commands'][number][] = [];
+      for (const cmd of page.commands) {
+        if (cmd.kind === 'image' && cmd.nodeId && pinned.has(cmd.nodeId)) {
+          extracted.set(cmd.nodeId, { cmd, asset: page.assets?.get(cmd.assetId) });
+          modified = true;
+        } else {
+          remaining.push(cmd);
+        }
+      }
+      return { ...page, commands: remaining };
+    });
+
+    if (!modified && !extracted.size) return raw;
+    for (const [nodeId, targetPageRaw] of pinned.entries()) {
+      const entry = extracted.get(nodeId);
+      if (!entry) continue;
+      const targetIdx = Math.max(0, Math.min(next.length - 1, targetPageRaw));
+      const target = next[targetIdx];
+      let nextAssets = target.assets;
+      if (entry.asset && entry.cmd.kind === 'image' && !target.assets?.has(entry.cmd.assetId)) {
+        const cloned = new Map(target.assets ?? []);
+        cloned.set(entry.cmd.assetId, entry.asset);
+        nextAssets = cloned;
+      }
+      next[targetIdx] = {
+        ...target,
+        commands: [...target.commands, entry.cmd],
+        ...(nextAssets !== target.assets ? { assets: nextAssets } : {}),
+      };
+    }
+    return next;
+  }
+
+  private collectPinnedImageTargets(): Map<string, number> {
+    const targets = new Map<string, number>();
+    for (const section of this.sections) {
+      const stack: unknown[] = [...section.model.state.roots];
+      while (stack.length) {
+        const node = stack.pop() as {
+          id?: string;
+          kind?: string;
+          tag?: string;
+          attributes?: Record<string, string>;
+          children?: unknown[];
+        } | null;
+        if (!node || typeof node !== 'object') continue;
+        if (
+          node.kind === 'element' &&
+          node.id &&
+          (node.tag === 'img' || Boolean(node.attributes?.['data-drawing-id']))
+        ) {
+          const wrap = node.attributes?.['data-word-wrap'];
+          const rawPage = node.attributes?.['data-word-page'];
+          if ((wrap === 'infront' || wrap === 'behind') && rawPage !== undefined) {
+            const parsed = Number(rawPage);
+            if (Number.isInteger(parsed) && parsed >= 0) {
+              targets.set(node.id, parsed);
+            }
+          }
+        }
+        if (Array.isArray(node.children)) {
+          for (let i = node.children.length - 1; i >= 0; i--) stack.push(node.children[i]);
+        }
+      }
+    }
+    return targets;
   }
 
   getDisplayListByPageId(pageId: string): PageDisplayList | undefined {
-    for (const section of this.sections) {
-      const found = section.displayLists.find(d => d.id === pageId);
-      if (found) return found;
-    }
-    return undefined;
+    return this.getDisplayLists().find(d => d.id === pageId);
   }
 
   /**

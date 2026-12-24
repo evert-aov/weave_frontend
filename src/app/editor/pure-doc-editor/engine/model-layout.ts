@@ -635,12 +635,21 @@ export function layoutModelDocument(
       const w = Math.max(24, style.width || parsePx(node.attributes['data-width'], 280));
       const h = Math.max(24, style.height || parsePx(node.attributes['data-height'], 180));
       const wrap = (node.attributes['data-word-wrap'] as 'inline' | 'square' | 'tight' | 'behind' | 'infront' | undefined) || 'inline';
+      const rawPosX = Number(node.attributes['data-word-x']);
+      const rawPosY = Number(node.attributes['data-word-y']);
+      const posX = node.attributes['data-word-x'] !== undefined && Number.isFinite(rawPosX) ? rawPosX : undefined;
+      const posY = node.attributes['data-word-y'] !== undefined && Number.isFinite(rawPosY) ? rawPosY : undefined;
+      const rawPosPage = Number(node.attributes['data-word-page']);
+      const posPage = node.attributes['data-word-page'] !== undefined && Number.isInteger(rawPosPage) && rawPosPage >= 0 ? rawPosPage : undefined;
       return [{
         kind: 'image',
         nodeId: node.id,
         assetId: `weave-drawing://${node.attributes['data-drawing-id']}`,
         align: style.align === 'justify' ? 'left' : (style.align ?? 'center'),
         wrap,
+        ...(posX !== undefined ? { posX } : {}),
+        ...(posY !== undefined ? { posY } : {}),
+        ...(posPage !== undefined ? { posPage } : {}),
         width: w,
         height: h,
       }];
@@ -927,7 +936,13 @@ export function layoutModelDocument(
     if (node.tag === 'img') {
       if (!node.attributes['src'] || !style.width || !style.height) throw new Error('Unresolved image resource/dimensions');
       const wrap = (node.attributes['data-word-wrap'] as 'inline' | 'square' | 'tight' | 'behind' | 'infront' | undefined) || 'inline';
-      return [{ kind: 'image', nodeId: node.id, assetId: node.attributes['src'], align: style.align==='justify'?'left':style.align, wrap, width: style.width, height: style.height }];
+      const rawPosX = Number(node.attributes['data-word-x']);
+      const rawPosY = Number(node.attributes['data-word-y']);
+      const posX = node.attributes['data-word-x'] !== undefined && Number.isFinite(rawPosX) ? rawPosX : undefined;
+      const posY = node.attributes['data-word-y'] !== undefined && Number.isFinite(rawPosY) ? rawPosY : undefined;
+      const rawPosPage = Number(node.attributes['data-word-page']);
+      const posPage = node.attributes['data-word-page'] !== undefined && Number.isInteger(rawPosPage) && rawPosPage >= 0 ? rawPosPage : undefined;
+      return [{ kind: 'image', nodeId: node.id, assetId: node.attributes['src'], align: style.align==='justify'?'left':style.align, wrap, ...(posX !== undefined ? { posX } : {}), ...(posY !== undefined ? { posY } : {}), ...(posPage !== undefined ? { posPage } : {}), width: style.width, height: style.height }];
     }
     if (node.tag === 'table') {
       if (!style.columns) throw new Error('Unresolved table columns');

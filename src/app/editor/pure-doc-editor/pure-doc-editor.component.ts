@@ -73,6 +73,10 @@ import {
   WordSearchConfig,
 } from './components/word-search-panel/word-search-panel.component';
 import { WordTocSidebarComponent } from './components/word-toc-sidebar/word-toc-sidebar.component';
+import {
+  WordImagePropertiesSidebarComponent,
+  type WordSelectedImageProps,
+} from './components/word-image-properties-sidebar/word-image-properties-sidebar.component';
 import { WordDocxBannerComponent } from './components/word-docx-banner/word-docx-banner.component';
 import {
   WordStyleTemplatesModalComponent,
@@ -81,6 +85,7 @@ import { WordLatexModalComponent } from './components/word-latex-modal/word-late
 import { WordSmartArtModalComponent } from './components/word-smartart-modal/word-smartart-modal.component';
 import { WordIconsModalComponent } from './components/word-icons-modal/word-icons-modal.component';
 import { WordDrawingModalComponent, type WordDrawingSavePayload } from './components/word-drawing-modal/word-drawing-modal.component';
+import { WordSheetModalComponent, type WordSheetInsertPayload, type WordSheetSavedState } from './components/word-sheet-modal/word-sheet-modal.component';
 import { WordScreenshotOverlayComponent, type DocumentCaptureBounds } from './components/word-screenshot-overlay/word-screenshot-overlay.component';
 import { normalizeCanvasScene, type CanvasSceneData } from '../pure-canvas-editor/engine/canvas-model';
 import { createDiagramPreset, type DiagramPresetKind } from '../pure-canvas-editor/engine/canvas-graph';
@@ -121,12 +126,14 @@ import type { WordEditorHooks } from './controllers/word-editor-hooks';
     WordRibbonHostComponent,
     WordSearchPanelComponent,
     WordTocSidebarComponent,
+    WordImagePropertiesSidebarComponent,
     WordDocxBannerComponent,
     WordStyleTemplatesModalComponent,
     WordLatexModalComponent,
     WordSmartArtModalComponent,
     WordIconsModalComponent,
     WordDrawingModalComponent,
+    WordSheetModalComponent,
     WordScreenshotOverlayComponent,
     WordAcademicPanelComponent,
     WordCommentsPanelComponent,
@@ -160,7 +167,11 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
   @Input() externalBlockId?: string;
   @Input() externalContent?: Record<string, any>;
   @Input() set readOnly(value: boolean) {
-    this.embeddedReadOnly.set(Boolean(value));
+    const isRead = Boolean(value);
+    this.embeddedReadOnly.set(isRead);
+    if (isRead && this.activeTab() !== 'view' && this.activeTab() !== 'file') {
+      this.activeTab.set('view');
+    }
   }
   @Output() readonly blockContentChange = new EventEmitter<Record<string, any>>();
   @Output() readonly editorFocused = new EventEmitter<void>();
@@ -303,6 +314,10 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
   readonly iconsModalOpen = signal<boolean>(false);
   readonly screenshotModeOpen = signal<boolean>(false);
   readonly drawingModalOpen = signal<boolean>(false);
+  readonly sheetModalOpen = signal<boolean>(false);
+  readonly embeddedSheets = signal<Record<string, WordSheetSavedState>>({});
+  readonly editingSheetId = signal<string | null>(null);
+  readonly sheetModalInitialState = signal<WordSheetSavedState | null>(null);
   readonly editingDrawingTarget = signal<{ drawingId: string; nodeId?: string } | null>(null);
   readonly drawingInitialScene = signal<CanvasSceneData | null>(null);
   readonly drawingModalKey = signal<string>('doc-drawing-0');
@@ -1314,6 +1329,7 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
       bibliographicSources: [...this.bibliographicSources()],
       floatingArtwork: this.floatingArtwork().map(item => ({ ...item })),
       drawings: JSON.parse(JSON.stringify(this.drawings())),
+      embeddedSheets: JSON.parse(JSON.stringify(this.embeddedSheets())),
     };
   }
 
@@ -1330,6 +1346,9 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
     }
     if (meta.drawings) {
       this.drawings.set(JSON.parse(JSON.stringify(meta.drawings)) as Record<string, CanvasSceneData>);
+    }
+    if (meta?.embeddedSheets && typeof meta.embeddedSheets === 'object') {
+      this.embeddedSheets.set(JSON.parse(JSON.stringify(meta.embeddedSheets)) as Record<string, WordSheetSavedState>);
     }
   }
 
@@ -1761,6 +1780,37 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
     this.canvasEditor?.setSelectedImageWrap(wrap);
   }
 
+  moveActiveImage(pos: { x: number; y: number; pageIndex?: number }): void {
+    this.canvasEditor?.moveSelectedImage(pos.x, pos.y, pos.pageIndex);
+  }
+
+  closeImagePropertiesSidebar(): void {
+    this.canvasEditor?.clearSelectedImage();
+  }
+
+  get activeImageProperties(): WordSelectedImageProps | null {
+    const img = this.canvasEditor?.selectedImage();
+    const meta = this.canvasEditor?.selectedImageMeta();
+    if (!img || !meta) return null;
+    const geom = this.canvasGeometry();
+    return {
+      nodeId: img.nodeId,
+      width: img.width,
+      height: img.height,
+      x: img.x,
+      y: img.y,
+      pageIndex: img.pageIndex,
+      pageCount: Math.max(1, this.canvasEditor?.session?.displayLists.length ?? this.pages().length),
+      wrap: meta.wrap,
+      align: meta.align,
+      sheetId: meta.sheetId,
+      isDrawing: meta.isDrawing,
+      maxWidth: Math.max(120, geom.width - geom.left - geom.right),
+      pageWidth: geom.width,
+      pageHeight: geom.height,
+    };
+  }
+
   addActiveImageCaption(): void {
     this.canvasEditor?.addCaptionToSelectedImage();
   }
@@ -2025,7 +2075,189 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
 
   handleInsertCalloutBox(): void { return this.insertController.handleInsertCalloutBox(); }
 
-  handleInsertChartTable(): void { return this.insertController.handleInsertChartTable(); }
+  handleInsertChartTable(): void {
+    if (this.isReadMode()) return;
+    this.editingSheetId.set(null);
+    this.sheetModalInitialState.set(null);
+    this.sheetModalOpen.set(true);
+  }
+
+  openSheetEditorById(id: string): void {
+    if (this.isReadMode()) return;
+    const saved = this.embeddedSheets()[id];
+    if (!saved) return;
+    this.editingSheetId.set(id);
+    this.sheetModalInitialState.set(saved);
+    this.sheetModalOpen.set(true);
+  }
+
+  onDocumentDoubleClick(event: MouseEvent): void {
+    if (this.isReadMode()) return;
+    const target = event.target as HTMLElement | null;
+    const el = target?.closest?.('[data-weave-sheet-id]') as HTMLElement | null;
+    const sheetId = el?.getAttribute('data-weave-sheet-id');
+    if (sheetId && this.embeddedSheets()[sheetId]) {
+      event.preventDefault();
+      this.openSheetEditorById(sheetId);
+      return;
+    }
+    // Canvas mode: only open when double-click actually hits an embedded sheet image/chart
+    if (target?.tagName === 'CANVAS' && this.canvasEditor?.session) {
+      const pageIdx = Number(target.getAttribute('data-canvas-index'));
+      const displayList = Number.isInteger(pageIdx) ? this.canvasEditor.session.displayLists[pageIdx] : undefined;
+      if (!displayList) return;
+      const rect = target.getBoundingClientRect();
+      const scale = Math.max(0.1, this.zoom() / 100);
+      const x = (event.clientX - rect.left) / scale;
+      const y = (event.clientY - rect.top) / scale;
+      const imageHit = this.canvasEditor.session.hitImage(displayList.id, x, y);
+      if (imageHit) {
+        const sheetId = this.findSheetIdForCanvasNode(imageHit.nodeId);
+        if (sheetId && this.embeddedSheets()[sheetId]) {
+          event.preventDefault();
+          this.openSheetEditorById(sheetId);
+        }
+      }
+    }
+  }
+
+  private findSheetIdForCanvasNode(nodeId: string): string | null {
+    const sections = this.canvasEditor?.session?.engine.getSections() ?? [];
+    for (const sec of sections) {
+      const stack: unknown[] = [...sec.model.state.roots];
+      while (stack.length) {
+        const node = stack.pop() as {
+          id?: string;
+          attributes?: Record<string, string>;
+          children?: unknown[];
+        } | null;
+        if (!node || typeof node !== 'object') continue;
+        if (node.id === nodeId) {
+          return node.attributes?.['data-weave-sheet-id'] ?? null;
+        }
+        if (Array.isArray(node.children)) {
+          for (let i = node.children.length - 1; i >= 0; i--) stack.push(node.children[i]);
+        }
+      }
+    }
+    return null;
+  }
+
+  handleSaveSheetModal(payload: WordSheetInsertPayload): void {
+    this.embeddedSheets.update((prev) => ({
+      ...prev,
+      [payload.id]: payload.state,
+    }));
+    if (payload.editing && payload.saveInPlace) {
+      const updated = this.updateEmbeddedSheetInPlace(
+        this.pages(),
+        payload.id,
+        payload.tableHtml,
+        payload.chartDataUrl,
+        payload.chartTitle,
+      );
+      if (updated.updated) {
+        this.pages.set(updated.pages);
+        this.loadedModelSections.set(undefined);
+      }
+      this.scheduleAutoSave(this.collectDocData());
+      this.closeSheetModal();
+      return;
+    }
+    if (payload.editing) {
+      const updated = this.replaceEmbeddedSheetHtml(this.pages(), payload.id, payload.html);
+      if (updated.replaced) {
+        this.pages.set(updated.pages);
+        this.loadedModelSections.set(undefined);
+        this.scheduleAutoSave(this.collectDocData());
+        this.closeSheetModal();
+        return;
+      }
+    }
+    this.insertHtmlAtCursorOrActivePage(payload.html);
+    this.scheduleAutoSave(this.collectDocData());
+    this.closeSheetModal();
+  }
+
+  private updateEmbeddedSheetInPlace(
+    pages: DocumentPage[],
+    sheetId: string,
+    tableHtml?: string,
+    chartDataUrl?: string,
+    chartTitle?: string,
+  ): { pages: DocumentPage[]; updated: boolean } {
+    if (typeof DOMParser === 'undefined') return { pages, updated: false };
+    let updated = false;
+    const nextPages = pages.map((page) => {
+      if (!page.html.includes(sheetId)) return page;
+      const doc = new DOMParser().parseFromString(`<div>${page.html}</div>`, 'text/html');
+      const root = doc.body.firstElementChild as HTMLElement | null;
+      if (!root) return page;
+      let pageChanged = false;
+      const nodes = Array.from(root.querySelectorAll(`[data-weave-sheet-id="${sheetId}"]`));
+      for (const node of nodes) {
+        if (node.tagName === 'TABLE' && tableHtml) {
+          const tpl = doc.createElement('div');
+          tpl.innerHTML = tableHtml;
+          const nextTable = tpl.firstElementChild;
+          if (nextTable) {
+            for (const attr of Array.from(node.attributes)) {
+              if (attr.name.startsWith('data-word-')) {
+                nextTable.setAttribute(attr.name, attr.value);
+              }
+            }
+            node.replaceWith(nextTable);
+            pageChanged = true;
+          }
+        } else if (node.tagName === 'IMG' && chartDataUrl) {
+          node.setAttribute('src', chartDataUrl);
+          if (chartTitle) node.setAttribute('alt', chartTitle);
+          pageChanged = true;
+        }
+      }
+      if (!pageChanged) return page;
+      updated = true;
+      return { ...page, html: root.innerHTML };
+    });
+    return { pages: nextPages, updated };
+  }
+
+  private replaceEmbeddedSheetHtml(
+    pages: DocumentPage[],
+    sheetId: string,
+    replacementHtml: string
+  ): { pages: DocumentPage[]; replaced: boolean } {
+    if (typeof DOMParser === 'undefined') return { pages, replaced: false };
+    let replaced = false;
+    const nextPages = pages.map((page) => {
+      if (!page.html.includes(sheetId)) return page;
+      const doc = new DOMParser().parseFromString(`<div>${page.html}</div>`, 'text/html');
+      const root = doc.body.firstElementChild as HTMLElement | null;
+      if (!root) return page;
+      const nodes = Array.from(root.querySelectorAll(`[data-weave-sheet-id="${sheetId}"]`));
+      if (!nodes.length) return page;
+      const first = nodes[0];
+      const anchor = first.tagName === 'IMG' && first.parentElement?.tagName === 'P' ? first.parentElement : first;
+      const tpl = doc.createElement('div');
+      tpl.innerHTML = replacementHtml;
+      anchor.before(...Array.from(tpl.childNodes));
+      for (const node of nodes) {
+        const toRemove = node.tagName === 'IMG' && node.parentElement?.tagName === 'P' && node.parentElement.children.length === 1
+          ? node.parentElement
+          : node;
+        toRemove.remove();
+      }
+      replaced = true;
+      return { ...page, html: root.innerHTML };
+    });
+    return { pages: nextPages, replaced };
+  }
+
+  closeSheetModal(): void {
+    this.sheetModalOpen.set(false);
+    this.editingSheetId.set(null);
+    this.sheetModalInitialState.set(null);
+  }
 
   handleInsertAudioPlaceholder(): void { return this.insertController.handleInsertAudioPlaceholder(); }
 

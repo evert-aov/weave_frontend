@@ -1,0 +1,38 @@
+@if (resolved(); as data) {
+  <div
+    class="word-live-chart-host"
+    [class.word-live-chart-dark]="darkMode"
+    [class.word-live-chart-readonly]="readOnly"
+    (dblclick)="onDoubleClick($event)"
+    (pointerdown)="onPointerDown($event)"
+  >
+    <div class="word-live-chart-body">
+      <app-excel-chart-renderer
+        [grid]="data.sourceGrid"
+        [range]="data.chart.range"
+        [chartTitle]="data.chart.chartTitle || data.chart.title || ''"
+        [appearance]="data.chart.appearance"
+        [seriesColors]="data.chart.seriesColors"
+        [dataConfig]="data.chart.dataConfig"
+        [category]="data.chart.category || 'column'"
+        [subType]="data.chart.subType || 'clusteredColumn'"
+        [dataRevision]="revision()"
+        [compact]="logicalHeight * zoom < 240"
+      />
+    </div>
+    @if (!readOnly) {
+      <button
+        type="button"
+        class="word-live-chart-edit-btn"
+        (click)="onEditClick($event)"
+        [title]="t('word.image.edit_chart_data', 'Editar datos y gráfico')"
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 20h9"/>
+          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+        </svg>
+        <span>{{ t('word.image.edit_chart_btn', 'Editar gráfico') }}</span>
+      </button>
+    }
+  </div>
+}

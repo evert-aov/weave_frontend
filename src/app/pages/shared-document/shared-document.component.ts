@@ -16,6 +16,8 @@ import {
   SharedDocumentPayload,
 } from '../../core/services/collaboration.service';
 import { IconComponent } from '../../shared/components/icon/icon.component';
+import { PureDocEditorComponent } from '../../editor/pure-doc-editor/pure-doc-editor.component';
+import type { Note } from '../../core/models/note.model';
 
 function stripUnsafeHtml(raw: string): string {
   return (raw || '')
@@ -27,7 +29,7 @@ function stripUnsafeHtml(raw: string): string {
 @Component({
   selector: 'app-shared-document',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent],
+  imports: [CommonModule, FormsModule, IconComponent, PureDocEditorComponent],
   templateUrl: './shared-document.component.html',
   styleUrls: ['./shared-document.component.css'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -45,12 +47,24 @@ export class SharedDocumentComponent implements OnInit {
   readonly authorName = signal('');
   readonly newComment = signal('');
   readonly busy = signal(false);
+  readonly commentsOpen = signal(true);
 
   private token = '';
 
   readonly rootThreads = computed(() =>
     this.comments().filter((c) => !c.parentId),
   );
+
+  readonly sharedNote = computed<Note | null>(() => {
+    const raw = this.payload()?.note;
+    if (!raw) return null;
+    return {
+      ...raw,
+      userId: '',
+      space: 'Shared',
+      docType: (raw.docType as Note['docType']) || 'block',
+    };
+  });
 
   ngOnInit(): void {
     this.token = this.route.snapshot.paramMap.get('token') || '';
@@ -80,11 +94,6 @@ export class SharedDocumentComponent implements OnInit {
     return this.sanitizer.bypassSecurityTrustHtml(
       stripUnsafeHtml(typeof raw === 'string' ? raw : ''),
     );
-  }
-
-  docPages(): Array<{ html?: string }> {
-    const pages = this.payload()?.note.docData?.pages;
-    return Array.isArray(pages) ? pages : [];
   }
 
   sheetNames(): string[] {

@@ -4,6 +4,7 @@
   (updateAcademic)="ed.handleUpdateAcademic()"
   (insertBibliography)="ed.handleInsertBibliography()"
   [activeTab]="ed.activeTab()"
+  [readOnly]="ed.embeddedReadOnly()"
   [totalPages]="ed.pages().length"
   [activeSectionInfo]="ed.activeSectionInfo()"
   (setActiveTab)="ed.activeTab.set($event)"

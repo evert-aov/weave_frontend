@@ -1,0 +1,267 @@
+@if (isOpen && image) {
+  <aside
+    class="w-72 flex flex-col h-full max-h-full shrink-0 select-none shadow-sm overflow-hidden no-print transition-colors"
+    [class]="darkMode ? 'bg-[#18181b] border-l border-[#27272a] text-[#f4f4f5]' : 'bg-white border-l border-slate-200 text-slate-800'"
+  >
+    <!-- Header -->
+    <div
+      class="px-4 py-3 border-b flex items-center justify-between shrink-0"
+      [class]="darkMode ? 'border-[#27272a]' : 'border-slate-100'"
+    >
+      <div class="flex items-center gap-2 min-w-0">
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-blue-500 shrink-0" aria-hidden="true">
+          <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>
+        </svg>
+        <h2 class="text-sm font-semibold truncate" [class]="darkMode ? 'text-slate-100' : 'text-slate-800'">
+          {{ image.sheetId ? t('word.image.chart_props_title', 'Propiedades del gráfico') : t('word.image.props_title', 'Propiedades de imagen') }}
+        </h2>
+      </div>
+      <button
+        type="button"
+        (click)="close.emit()"
+        class="text-xs px-1.5 py-0.5 rounded transition-colors shrink-0"
+        [class]="darkMode ? 'text-slate-400 hover:text-slate-200 hover:bg-[#27272a]' : 'text-slate-400 hover:text-slate-600 hover:bg-slate-100'"
+        [title]="t('word.image.close_panel', 'Cerrar panel')"
+      >
+        {{ t('word.toc.close', 'Cerrar') }}
+      </button>
+    </div>
+
+    <!-- Body -->
+    <div class="flex-1 overflow-y-auto p-4 space-y-5 text-xs">
+      <!-- 1. Redimensionamiento -->
+      <section class="space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h3 class="font-semibold uppercase tracking-wider text-[11px]" [class]="darkMode ? 'text-slate-400' : 'text-slate-500'">
+            {{ t('word.image.size_group', 'Tamaño') }}
+          </h3>
+          <button
+            type="button"
+            (click)="lockAspect.set(!lockAspect())"
+            class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium border transition-colors"
+            [class]="lockAspect()
+              ? (darkMode ? 'bg-blue-500/20 border-blue-500/50 text-blue-300' : 'bg-blue-50 border-blue-200 text-blue-700')
+              : (darkMode ? 'border-[#27272a] text-slate-400 hover:text-slate-200' : 'border-slate-200 text-slate-500 hover:text-slate-700')"
+            [title]="t('word.image.lock_aspect', 'Mantener proporción')"
+          >
+            <span>{{ lockAspect() ? t('word.image.aspect_locked', 'Proporción fija') : t('word.image.aspect_free', 'Libre') }}</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <label class="flex flex-col gap-1">
+            <span class="text-[11px]" [class]="darkMode ? 'text-slate-400' : 'text-slate-500'">{{ t('word.image.width_short', 'Ancho') }} (px)</span>
+            <input
+              type="number"
+              min="24"
+              max="1400"
+              [ngModel]="widthDraft"
+              (change)="onWidthInput(+$any($event.target).value)"
+              class="w-full px-2.5 py-1.5 rounded-md border text-xs outline-none transition-colors"
+              [class]="darkMode ? 'bg-[#202024] border-[#27272a] text-slate-100 focus:border-blue-500' : 'bg-slate-50 border-slate-200 text-slate-800 focus:border-blue-500 focus:bg-white'"
+            />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-[11px]" [class]="darkMode ? 'text-slate-400' : 'text-slate-500'">{{ t('word.image.height_short', 'Alto') }} (px)</span>
+            <input
+              type="number"
+              min="24"
+              max="1400"
+              [ngModel]="heightDraft"
+              (change)="onHeightInput(+$any($event.target).value)"
+              class="w-full px-2.5 py-1.5 rounded-md border text-xs outline-none transition-colors"
+              [class]="darkMode ? 'bg-[#202024] border-[#27272a] text-slate-100 focus:border-blue-500' : 'bg-slate-50 border-slate-200 text-slate-800 focus:border-blue-500 focus:bg-white'"
+            />
+          </label>
+        </div>
+
+        <div class="grid grid-cols-4 gap-1.5">
+          @for (pct of widthPresets; track pct) {
+            <button
+              type="button"
+              (click)="applyWidthPercent(pct)"
+              class="py-1 rounded-md border text-[11px] font-medium transition-colors"
+              [class]="darkMode ? 'border-[#27272a] bg-[#202024] text-slate-300 hover:border-blue-500/60 hover:text-white' : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700'"
+            >
+              {{ pct }}%
+            </button>
+          }
+        </div>
+      </section>
+
+      <!-- 2. Ajuste de texto -->
+      <section class="space-y-2">
+        <h3 class="font-semibold uppercase tracking-wider text-[11px]" [class]="darkMode ? 'text-slate-400' : 'text-slate-500'">
+          {{ t('word.image.wrap_group', 'Ajuste de texto') }}
+        </h3>
+
+        <div class="space-y-1.5">
+          @for (opt of wrapOptions; track opt.id) {
+            <button
+              type="button"
+              (click)="wrapChange.emit(opt.id)"
+              class="w-full flex items-start gap-2.5 p-2 rounded-lg border text-left transition-all"
+              [class]="image.wrap === opt.id
+                ? (darkMode ? 'bg-blue-500/15 border-blue-500 text-blue-200' : 'bg-blue-50 border-blue-500 text-blue-900')
+                : (darkMode ? 'bg-[#202024]/60 border-[#27272a] text-slate-300 hover:border-slate-600' : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50')"
+            >
+              <span class="mt-0.5 shrink-0" [class]="image.wrap === opt.id ? 'text-blue-500' : (darkMode ? 'text-slate-400' : 'text-slate-500')">
+                @switch (opt.id) {
+                  @case ('inline') {
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="5" x2="21" y2="5"/><rect x="3" y="9" width="7" height="7" rx="1"/><line x1="13" y1="16" x2="21" y2="16"/><line x1="3" y1="20" x2="21" y2="20"/></svg>
+                  }
+                  @case ('square') {
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="5" x2="21" y2="5"/><rect x="3" y="9" width="8" height="7" rx="1"/><line x1="14" y1="10" x2="21" y2="10"/><line x1="14" y1="13" x2="21" y2="13"/><line x1="14" y1="16" x2="21" y2="16"/><line x1="3" y1="20" x2="21" y2="20"/></svg>
+                  }
+                  @case ('tight') {
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="5" x2="21" y2="5"/><polygon points="7,9 11,13 7,17 3,13"/><line x1="13" y1="10" x2="21" y2="10"/><line x1="14" y1="13" x2="21" y2="13"/><line x1="13" y1="16" x2="21" y2="16"/><line x1="3" y1="20" x2="21" y2="20"/></svg>
+                  }
+                  @case ('behind') {
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="7" width="12" height="10" rx="1" stroke-dasharray="2 2"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="3" y1="14" x2="21" y2="14"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+                  }
+                  @case ('infront') {
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="6" y2="6"/><line x1="18" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="6" y2="18"/><line x1="18" y1="18" x2="21" y2="18"/><rect x="7" y="6" width="10" height="12" rx="1" fill="rgba(37,99,235,0.16)"/></svg>
+                  }
+                }
+              </span>
+              <span class="min-w-0">
+                <span class="block font-semibold text-xs leading-tight">{{ t(opt.labelKey, opt.labelFallback) }}</span>
+                <span class="block text-[10.5px] leading-snug mt-0.5" [class]="darkMode ? 'text-slate-400' : 'text-slate-500'">{{ t(opt.hintKey, opt.hintFallback) }}</span>
+              </span>
+            </button>
+          }
+        </div>
+      </section>
+
+      <!-- 3. Posición o Alineación -->
+      <section class="space-y-2.5">
+        @if (isFreePositionMode) {
+          <h3 class="font-semibold uppercase tracking-wider text-[11px]" [class]="darkMode ? 'text-slate-400' : 'text-slate-500'">
+            {{ t('word.image.free_position_group', 'Posición libre en página') }}
+          </h3>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px]" [class]="darkMode ? 'text-slate-400' : 'text-slate-500'">{{ t('word.image.pos_x', 'Horizontal X (px)') }}</span>
+              <input
+                type="number"
+                min="0"
+                [max]="image.pageWidth"
+                [(ngModel)]="xDraft"
+                (change)="onPositionInput()"
+                class="w-full px-2.5 py-1.5 rounded-md border text-xs outline-none transition-colors"
+                [class]="darkMode ? 'bg-[#202024] border-[#27272a] text-slate-100 focus:border-blue-500' : 'bg-slate-50 border-slate-200 text-slate-800 focus:border-blue-500 focus:bg-white'"
+              />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px]" [class]="darkMode ? 'text-slate-400' : 'text-slate-500'">{{ t('word.image.pos_y', 'Vertical Y (px)') }}</span>
+              <input
+                type="number"
+                min="0"
+                [max]="image.pageHeight"
+                [(ngModel)]="yDraft"
+                (change)="onPositionInput()"
+                class="w-full px-2.5 py-1.5 rounded-md border text-xs outline-none transition-colors"
+                [class]="darkMode ? 'bg-[#202024] border-[#27272a] text-slate-100 focus:border-blue-500' : 'bg-slate-50 border-slate-200 text-slate-800 focus:border-blue-500 focus:bg-white'"
+              />
+            </label>
+          </div>
+          @if (image.pageCount > 1) {
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px]" [class]="darkMode ? 'text-slate-400' : 'text-slate-500'">{{ t('word.image.target_page', 'Página') }} (1–{{ image.pageCount }})</span>
+              <input
+                type="number"
+                min="1"
+                [max]="image.pageCount"
+                [ngModel]="pageDraft"
+                (ngModelChange)="onPageInput($event)"
+                (change)="onPositionInput()"
+                class="w-full px-2.5 py-1.5 rounded-md border text-xs outline-none transition-colors"
+                [class]="darkMode ? 'bg-[#202024] border-[#27272a] text-slate-100 focus:border-blue-500' : 'bg-slate-50 border-slate-200 text-slate-800 focus:border-blue-500 focus:bg-white'"
+              />
+            </label>
+          }
+          <p class="text-[11px] leading-relaxed rounded-md px-2.5 py-2 border"
+             [class]="darkMode ? 'bg-blue-500/10 border-blue-500/30 text-blue-200' : 'bg-blue-50 border-blue-200 text-blue-800'">
+            {{ t('word.image.free_drag_hint', 'Arrastra el objeto directamente en la página (o usa el icono de mover en su barra superior) para ubicarlo en cualquier lugar.') }}
+          </p>
+        } @else {
+          <h3 class="font-semibold uppercase tracking-wider text-[11px]" [class]="darkMode ? 'text-slate-400' : 'text-slate-500'">
+            {{ t('word.image.align_group', 'Alineación') }}
+          </h3>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button
+              type="button"
+              (click)="alignChange.emit('left')"
+              class="py-1.5 rounded-md border text-xs font-medium transition-colors"
+              [class]="image.align === 'left'
+                ? (darkMode ? 'bg-blue-600 border-blue-500 text-white' : 'bg-blue-50 border-blue-500 text-blue-700')
+                : (darkMode ? 'border-[#27272a] bg-[#202024] text-slate-300 hover:text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50')"
+            >
+              {{ t('word.image.align_left_short', 'Izquierda') }}
+            </button>
+            <button
+              type="button"
+              (click)="alignChange.emit('center')"
+              class="py-1.5 rounded-md border text-xs font-medium transition-colors"
+              [class]="image.align === 'center'
+                ? (darkMode ? 'bg-blue-600 border-blue-500 text-white' : 'bg-blue-50 border-blue-500 text-blue-700')
+                : (darkMode ? 'border-[#27272a] bg-[#202024] text-slate-300 hover:text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50')"
+            >
+              {{ t('word.image.align_center_short', 'Centro') }}
+            </button>
+            <button
+              type="button"
+              (click)="alignChange.emit('right')"
+              class="py-1.5 rounded-md border text-xs font-medium transition-colors"
+              [class]="image.align === 'right'
+                ? (darkMode ? 'bg-blue-600 border-blue-500 text-white' : 'bg-blue-50 border-blue-500 text-blue-700')
+                : (darkMode ? 'border-[#27272a] bg-[#202024] text-slate-300 hover:text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50')"
+            >
+              {{ t('word.image.align_right_short', 'Derecha') }}
+            </button>
+          </div>
+        }
+      </section>
+
+      <!-- 4. Acciones -->
+      <section class="pt-2 border-t space-y-2" [class]="darkMode ? 'border-[#27272a]' : 'border-slate-100'">
+        @if (image.sheetId) {
+          <button
+            type="button"
+            (click)="editChart.emit(image.sheetId)"
+            class="w-full py-2 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition-colors"
+          >
+            {{ t('word.image.edit_chart_data', 'Editar datos y gráfico') }}
+          </button>
+        }
+        @if (image.isDrawing) {
+          <button
+            type="button"
+            (click)="editDrawing.emit()"
+            class="w-full py-2 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition-colors"
+          >
+            {{ t('word.image.edit_drawing_full', 'Editar dibujo') }}
+          </button>
+        }
+        <div class="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            (click)="addCaption.emit()"
+            class="py-1.5 px-2.5 rounded-lg border text-xs font-medium transition-colors"
+            [class]="darkMode ? 'border-[#27272a] bg-[#202024] text-slate-200 hover:bg-[#27272a]' : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'"
+          >
+            {{ t('word.image.add_caption_full', '+ Pie de figura') }}
+          </button>
+          <button
+            type="button"
+            (click)="deleteImage.emit()"
+            class="py-1.5 px-2.5 rounded-lg border text-xs font-medium transition-colors"
+            [class]="darkMode ? 'border-red-500/30 bg-red-500/10 text-red-300 hover:bg-red-500/20' : 'border-red-200 bg-red-50 text-red-600 hover:bg-red-100'"
+          >
+            {{ t('word.image.delete_short', 'Eliminar') }}
+          </button>
+        </div>
+      </section>
+    </div>
+  </aside>
+}

@@ -6,7 +6,7 @@
 >
   <app-ribbon-shell
     [tabs]="shellTabs"
-    [activeTab]="activeTab"
+    [activeTab]="effectiveTab"
     [collapsed]="isCollapsed()"
     [overflowVisible]="true"
     [darkMode]="darkMode"
@@ -26,7 +26,7 @@
         <span>{{ t('word.ribbon.index') }}</span>
       </button>
     </ng-container>
-    @if (activeTab === 'references') {
+    @if (effectiveTab === 'references') {
       <div class="ribbon-tab-container references-toolbar">
         <section class="ribbon-group" [attr.aria-label]="t('word.group.references_toc', 'Índice')">
           <div class="control-row">
@@ -154,7 +154,7 @@
         </section>
       </div>
     }
-    @if (activeTab === 'review') {
+    @if (effectiveTab === 'review') {
       <div class="flex items-center h-full w-full overflow-x-auto">
         <div class="ribbon-group">
           <div class="control-row">
@@ -252,7 +252,7 @@
     }
 
     <!-- ==================== HOME TAB ==================== -->
-    @if (activeTab === 'home') {
+    @if (effectiveTab === 'home') {
       <app-word-home-toolbar
         [darkMode]="darkMode"
         [formats]="formats" [template]="activeStyleTemplate"
@@ -264,7 +264,7 @@
     }
 
     <!-- ==================== DESIGN TAB ==================== -->
-    @if (activeTab === 'styles') {
+    @if (effectiveTab === 'styles') {
       <app-word-design-toolbar
         [darkMode]="darkMode"
         [styleTemplates]="styleTemplates"
@@ -279,7 +279,7 @@
     }
 
     <!-- ==================== INSERT TAB ==================== -->
-    @if (activeTab === 'insert') {
+    @if (effectiveTab === 'insert') {
       <app-word-insert-toolbar
         [darkMode]="darkMode"
         [totalPages]="totalPages"
@@ -314,7 +314,7 @@
     }
 
     <!-- ==================== TABLE TAB ==================== -->
-    @if (activeTab === 'table') {
+    @if (effectiveTab === 'table') {
       <app-word-table-toolbar
         [darkMode]="darkMode"
         [hasActiveTable]="hasActiveTable"
@@ -340,7 +340,7 @@
     }
 
     <!-- ==================== IMAGE TAB ==================== -->
-    @if (activeTab === 'image') {
+    @if (effectiveTab === 'image') {
       <app-word-image-toolbar
         [darkMode]="darkMode"
         [hasActiveImage]="hasActiveImage"
@@ -363,7 +363,7 @@
     }
 
     <!-- ==================== LAYOUT TAB ==================== -->
-    @if (activeTab === 'layout') {
+    @if (effectiveTab === 'layout') {
       <app-word-layout-toolbar
         [darkMode]="darkMode"
         [layoutConfig]="layoutConfig"
@@ -388,7 +388,7 @@
     }
 
     <!-- ==================== VIEW TAB ==================== -->
-    @if (activeTab === 'view') {
+    @if (effectiveTab === 'view') {
       <div class="ribbon-tab-container">
         <!-- Group 1: Views -->
         <div class="ribbon-group">
@@ -572,8 +572,9 @@
     }
 
     <!-- ==================== FILE TAB ==================== -->
-    @if (activeTab === 'file') {
+    @if (effectiveTab === 'file') {
       <div class="ribbon-tab-container file-toolbar">
+        @if (!readOnly) {
         <div class="ribbon-group">
           <div class="control-row">
             <button
@@ -617,6 +618,7 @@
           </div>
           <div class="group-label">{{ t('word.tab.import') }}</div>
         </div>
+        }
         <div class="ribbon-group">
           <div class="control-row">
             <button

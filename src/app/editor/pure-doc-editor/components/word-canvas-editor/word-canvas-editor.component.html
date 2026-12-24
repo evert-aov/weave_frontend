@@ -6,6 +6,14 @@
    (contextmenu)="onCanvasContextMenu($event,slot.page)"
    (dragover)="onCanvasDragOver($event)" (drop)="onCanvasDrop($event,slot.index)"
    aria-hidden="true"></canvas>
+  @if (showGridlines()) {
+   <div class="canvas-gridlines-overlay"
+        [style.top.px]="slot.top"
+        [style.left.px]="slot.left"
+        [style.width.px]="slot.page.width * scale()"
+        [style.height.px]="slot.page.height * scale()"
+        aria-hidden="true"></div>
+  }
   @if (!embedded() && pages().length > 1 && !readOnly()) {
    <div class="canvas-page-badge"
         [style.top.px]="slot.top + 8"
@@ -70,6 +78,12 @@
       }
      </div>
      <span class="canvas-img-tool-sep" aria-hidden="true"></span>
+     @if (selectedImageMeta()?.canFreeDrag) {
+      <button type="button" class="canvas-img-tool-btn canvas-img-tool-move" (pointerdown)="startImageDrag($event, img)" [title]="t('word.image.move_free', 'Arrastrar para mover libremente')">
+       <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/></svg>
+      </button>
+      <span class="canvas-img-tool-sep" aria-hidden="true"></span>
+     }
      @if (img.assetId.startsWith('weave-drawing://')) {
       <button type="button" class="canvas-img-tool-btn canvas-img-tool-accent" (pointerdown)="$event.stopPropagation()" (click)="editSelectedDrawing()" [title]="t('word.image.edit_drawing_title', 'Editar dibujo en lienzo')">{{ t('word.image.edit_drawing', 'Editar') }}</button>
      }
@@ -109,6 +123,25 @@
     (remove)="removeArtwork.emit(art.id)"
     (edit)="editArtwork.emit(art)"
   />
+ }
+ @defer (when visibleLiveCharts().length > 0) {
+  @for (chart of visibleLiveCharts(); track chart.key) {
+   <app-word-live-chart-overlay
+     [sheetId]="chart.sheetId"
+     [savedState]="chart.state"
+     [logicalWidth]="chart.logicalWidth"
+     [logicalHeight]="chart.logicalHeight"
+     [zoom]="scale()"
+     [readOnly]="readOnly()"
+     [darkMode]="darkSheet()"
+     [style.top.px]="chart.top"
+     [style.left.px]="chart.left"
+     [style.width.px]="chart.logicalWidth * scale()"
+     [style.height.px]="chart.logicalHeight * scale()"
+     (selectChart)="selectLiveChart(chart)"
+     (editChart)="editChart.emit($event)"
+   />
+  }
  }
  @if (tableResizeGuide(); as guide) {
   <div class="canvas-table-resize-guide"
