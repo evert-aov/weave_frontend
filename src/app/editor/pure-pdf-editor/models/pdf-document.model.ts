@@ -2,12 +2,10 @@ export type PdfRibbonTab =
   | 'file'
   | 'home'
   | 'edit'
+  | 'design'
   | 'pages'
   | 'review'
-  | 'forms'
-  | 'convert'
-  | 'security'
-  | 'ai';
+  | 'view';
 
 export type PdfViewMode = 'scroll' | 'single';
 
@@ -16,16 +14,10 @@ export type PdfToolMode =
   | 'select-text'
   | 'hand'
   | 'edit-text'
-  | 'add-image'
   | 'highlight'
-  | 'underline'
-  | 'strike'
   | 'sticky'
   | 'stamp'
-  | 'draw'
-  | 'redact'
-  | 'form-field'
-  | 'sign';
+  | 'draw';
 
 export interface PdfCropMarginsPt {
   top: number;
@@ -68,6 +60,8 @@ export interface PdfTextBlock {
   strike?: boolean;
   highlightColor?: string;
   transparentBg?: boolean;
+  /** Rotación del bloque de texto en coordenadas de pantalla/Canvas (0, -90, 90, 180). */
+  rotationDeg?: number;
   edited: boolean;
   deleted?: boolean;
 }
@@ -79,12 +73,23 @@ export interface PdfImageOverlay {
   y: number;
   width: number;
   height: number;
+  originX?: number;
+  originY?: number;
+  originWidth?: number;
+  originHeight?: number;
+  deleted?: boolean;
   dataUrl: string;
   mime: string;
   cropTopPct: number;
   cropRightPct: number;
   cropBottomPct: number;
   cropLeftPct: number;
+  /** Capa respecto al texto: delante o detrás. */
+  layer?: 'front' | 'behind';
+  /** Opacidad de la imagen (0.1 a 1). */
+  opacity?: number;
+  /** Rotación en grados (0, 90, 180, 270). */
+  rotationDeg?: number;
 }
 
 export interface PdfLinkItem {
@@ -94,8 +99,16 @@ export interface PdfLinkItem {
   y: number;
   width: number;
   height: number;
+  originX?: number;
+  originY?: number;
+  originWidth?: number;
+  originHeight?: number;
+  deleted?: boolean;
   url: string;
   label: string;
+  /** 'text' muestra el texto azul subrayado; 'area' crea un área clickeable sobre contenido existente. */
+  style?: 'text' | 'area';
+  fontSize?: number;
 }
 
 export interface PdfMediaItem {
@@ -103,17 +116,36 @@ export interface PdfMediaItem {
   pageIndex: number;
   x: number;
   y: number;
+  width?: number;
+  height?: number;
+  originX?: number;
+  originY?: number;
+  originWidth?: number;
+  originHeight?: number;
+  deleted?: boolean;
   kind: 'audio' | 'video';
   title: string;
   url: string;
+  mime?: string;
+  sourceType?: 'file' | 'url';
+  /** Miniatura/fotograma de vista previa para videos. */
+  posterDataUrl?: string;
 }
 
 export interface PdfStructuralConfig {
   headerText: string;
   footerText: string;
+  headerAlign?: 'left' | 'center' | 'right';
+  footerAlign?: 'left' | 'center' | 'right';
+  showPageNumbers?: boolean;
+  showHeaderFooterDivider?: boolean;
+  headerFooterFontSize?: number;
   watermarkText: string;
   watermarkOpacity: number;
   backgroundColor: string;
+  pageBorderStyle?: 'none' | 'solid' | 'double' | 'dashed';
+  pageBorderColor?: string;
+  pageBorderWidth?: number;
   links: PdfLinkItem[];
   media: PdfMediaItem[];
 }
@@ -129,12 +161,18 @@ export interface PdfBatesConfig {
 export interface PdfAnnotationItem {
   id: string;
   pageIndex: number;
-  kind: 'highlight' | 'underline' | 'strike' | 'sticky' | 'comment' | 'stamp' | 'draw';
+  kind: 'highlight' | 'sticky' | 'stamp' | 'draw';
   x: number;
   y: number;
   width: number;
   height: number;
+  originX?: number;
+  originY?: number;
+  originWidth?: number;
+  originHeight?: number;
+  deleted?: boolean;
   color: string;
+  strokeWidth?: number;
   text?: string;
   author: string;
   createdAt: string;
@@ -142,67 +180,10 @@ export interface PdfAnnotationItem {
   stampLabel?: string;
 }
 
-export interface PdfFormFieldItem {
-  id: string;
-  pageIndex: number;
-  kind: 'text' | 'checkbox' | 'dropdown' | 'signature';
-  name: string;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  value: string | boolean;
-  options?: string[];
-  required?: boolean;
-}
-
-export interface PdfSignatureRequest {
-  id: string;
-  recipientName: string;
-  recipientEmail: string;
-  status: 'pending' | 'sent' | 'signed';
-  requestedAt: string;
-}
-
-export interface PdfRedactionRegion {
-  id: string;
-  pageIndex: number;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  applied: boolean;
-}
-
-export type PdfIsoStandard = 'none' | 'PDF/A-1b' | 'PDF/A-2b' | 'PDF/X-1a' | 'PDF/E-1';
-
-export interface PdfSecurityProfile {
-  password: string;
-  allowPrint: boolean;
-  allowCopy: boolean;
-  allowEdit: boolean;
-  sanitizeMetadata: boolean;
-  isoStandard: PdfIsoStandard;
-  redactions: PdfRedactionRegion[];
-}
-
 export interface PdfComparisonDiff {
   pageIndex: number;
   kind: 'added' | 'removed' | 'modified' | 'layout';
   summary: string;
-}
-
-export interface PdfAccessibilityIssue {
-  severity: 'pass' | 'warning' | 'error';
-  rule: string;
-  detail: string;
-}
-
-export interface PdfAiSpaceEntry {
-  noteId: string;
-  title: string;
-  pageCount: number;
-  excerpt: string;
 }
 
 export interface PdfDocumentState {
@@ -217,10 +198,6 @@ export interface PdfDocumentState {
   structural: PdfStructuralConfig;
   bates: PdfBatesConfig;
   annotations: PdfAnnotationItem[];
-  formFields: PdfFormFieldItem[];
-  signatureRequests: PdfSignatureRequest[];
-  security: PdfSecurityProfile;
-  aiSpaceNotes: PdfAiSpaceEntry[];
 }
 
 export function createDefaultPdfState(title = 'Documento PDF', fileName = 'documento.pdf'): PdfDocumentState {
@@ -248,18 +225,6 @@ export function createDefaultPdfState(title = 'Documento PDF', fileName = 'docum
       position: 'bottom-right',
     },
     annotations: [],
-    formFields: [],
-    signatureRequests: [],
-    security: {
-      password: '',
-      allowPrint: true,
-      allowCopy: true,
-      allowEdit: true,
-      sanitizeMetadata: false,
-      isoStandard: 'none',
-      redactions: [],
-    },
-    aiSpaceNotes: [],
   };
 }
 
@@ -281,6 +246,7 @@ export interface PdfTextSpan {
   height: number;
   fontSize: number;
   fontFamily: string;
+  rotationDeg?: number;
 }
 
 export interface PdfPageLink {

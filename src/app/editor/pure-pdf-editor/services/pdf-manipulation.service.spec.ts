@@ -20,7 +20,14 @@ describe('PdfManipulationService (CU-29)', () => {
     expect(extracted.byteLength).toBeGreaterThan(200);
   });
 
-  it('detects form fields, audits accessibility, encrypts AES-256 and exports DOCX/HTML', async () => {
+  it('adds blank pages, duplicates pages and exports DOCX/HTML cleanly', async () => {
+    const pdfA = await service.createBlankPdfBytes('Contrato Prueba');
+    const withBlank = await service.addBlankPageAfter(pdfA, 0, 612, 792);
+    expect(withBlank.byteLength).toBeGreaterThan(200);
+
+    const duplicated = await service.duplicatePageAt(withBlank, 0);
+    expect(duplicated.byteLength).toBeGreaterThan(200);
+
     const state = createDefaultPdfState('Contrato Prueba', 'contrato.pdf');
     state.pages = [
       {
@@ -41,39 +48,14 @@ describe('PdfManipulationService (CU-29)', () => {
         y: 100,
         width: 140,
         height: 20,
-        text: 'Nombre:',
-        originalText: 'Nombre:',
-        fontFamily: 'Helvetica',
-        fontSize: 12,
-        color: '#111827',
-        edited: false,
-      },
-      {
-        id: 'tb2',
-        pageIndex: 0,
-        x: 60,
-        y: 140,
-        width: 140,
-        height: 20,
-        text: '[ ] Acepto términos',
-        originalText: '[ ] Acepto términos',
+        text: 'Contenido de prueba',
+        originalText: 'Contenido de prueba',
         fontFamily: 'Helvetica',
         fontSize: 12,
         color: '#111827',
         edited: false,
       },
     ];
-
-    const detected = service.autoDetectFormFields(state.textBlocks);
-    expect(detected.length).toBe(2);
-    expect(detected[0].kind).toBe('text');
-    expect(detected[1].kind).toBe('checkbox');
-
-    const audit = service.runAccessibilityAudit(state);
-    expect(audit.some((i) => i.rule === 'Título del documento' && i.severity === 'pass')).toBe(true);
-
-    const enc = await service.encryptBytesAes256(new Uint8Array([1, 2, 3, 4]), 'ClaveSegura256');
-    expect(new TextDecoder().decode(enc.subarray(0, 10))).toBe('WEAVEPDF25');
 
     const docx = await service.exportToDocxBytes(state);
     expect(docx.byteLength).toBeGreaterThan(200);

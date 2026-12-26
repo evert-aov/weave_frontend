@@ -1,8 +1,6 @@
 import type {
-  PdfAccessibilityIssue,
   PdfComparisonDiff,
   PdfDocumentState,
-  PdfFormFieldItem,
   PdfTextBlock,
 } from '../models/pdf-document.model';
 import type { PdfCanvasEngine } from '../engine/pdf-canvas.engine';
@@ -107,7 +105,7 @@ export class PdfManipulationService {
     state: PdfDocumentState,
     engine: PdfCanvasEngine,
   ): Promise<Uint8Array> {
-    const { PDFDocument, StandardFonts, rgb, degrees } = await import('pdf-lib');
+    const { PDFDocument, StandardFonts, rgb, degrees, PDFName, PDFString, PDFArray } = await import('pdf-lib');
     const srcDoc = await PDFDocument.load(sourceBytes, { ignoreEncryption: true });
     const outDoc = await PDFDocument.create();
     const font = await outDoc.embedFont(StandardFonts.Helvetica);
@@ -140,22 +138,6 @@ export class PdfManipulationService {
 
     for (let i = 0; i < activePages.length; i++) {
       const meta = activePages[i];
-      const pageRedactions = state.security.redactions.filter(
-        (r) => r.pageIndex === meta.pageIndex && r.applied,
-      );
-
-      // Si existen regiones de censura irreversible (Redaction), rasterizamos la página
-      // con las máscaras negras quemadas para eliminar el texto/imágenes originales del flujo PDF.
-      if (pageRedactions.length > 0) {
-        const pngBytes = await engine.rasterizePageToPngBytes(meta, state, 2);
-        const page = outDoc.addPage([meta.widthPt, meta.heightPt]);
-        if (pngBytes.byteLength > 0) {
-          const embedded = await outDoc.embedPng(pngBytes);
-          page.drawImage(embedded, { x: 0, y: 0, width: meta.widthPt, height: meta.heightPt });
-        }
-        continue;
-      }
-
       const page = outDoc.addPage(copiedPages[i]);
       const { width: pageW, height: pageH } = page.getSize();
       if (meta.rotationDeg) {
@@ -182,6 +164,52 @@ export class PdfManipulationService {
           size: block.fontSize,
           font: blockFont,
           opacity: 0,
+        });
+      }
+
+      // Enmascarar posiciones originales de imágenes/enlaces/multimedia movidos o eliminados (reimportados de Weave)
+      const maskBg = this.hexToRgb(state.structural.backgroundColor || '#ffffff', rgb);
+      const maskMovedOrDeleted = (item: { x: number; y: number; width?: number; height?: number; originX?: number; originY?: number; originWidth?: number; originHeight?: number; deleted?: boolean }, fallbackW: number, fallbackH: number) => {
+        if (item.originX === undefined || item.originY === undefined) return;
+        const ow = item.originWidth ?? item.width ?? fallbackW;
+        const oh = item.originHeight ?? item.height ?? fallbackH;
+        const moved = item.deleted || item.x !== item.originX || item.y !== item.originY || (item.width ?? fallbackW) !== ow || (item.height ?? fallbackH) !== oh;
+        if (!moved) return;
+        page.drawRectangle({
+          x: Math.max(0, item.originX - 2),
+          y: Math.max(0, pageH - item.originY - oh - 2),
+          width: ow + 4,
+          height: oh + 4,
+          color: maskBg,
+        });
+      };
+      for (const imgItem of state.images.filter((img) => img.pageIndex === meta.pageIndex)) {
+        maskMovedOrDeleted(imgItem, imgItem.width, imgItem.height);
+      }
+      for (const lnk of state.structural.links.filter((l) => l.pageIndex === meta.pageIndex)) {
+        maskMovedOrDeleted(lnk, lnk.width, lnk.height);
+      }
+      for (const m of state.structural.media.filter((item) => item.pageIndex === meta.pageIndex)) {
+        maskMovedOrDeleted(m, m.kind === 'video' ? 320 : 240, m.kind === 'video' ? 180 : 44);
+      }
+      for (const a of state.annotations.filter((ann) => ann.pageIndex === meta.pageIndex)) {
+        maskMovedOrDeleted(a, a.width, a.height);
+      }
+
+      // Imágenes detrás del texto
+      for (const imgItem of state.images.filter((img) => img.pageIndex === meta.pageIndex && !img.deleted && img.layer === 'behind')) {
+        const raw = this.dataUrlToBytes(imgItem.dataUrl);
+        if (!raw) continue;
+        const embedded = imgItem.mime.includes('png')
+          ? await outDoc.embedPng(raw)
+          : await outDoc.embedJpg(raw);
+        page.drawImage(embedded, {
+          x: imgItem.x,
+          y: pageH - imgItem.y - imgItem.height,
+          width: imgItem.width,
+          height: imgItem.height,
+          opacity: imgItem.opacity ?? 0.85,
+          rotate: imgItem.rotationDeg ? degrees(-imgItem.rotationDeg) : undefined,
         });
       }
 
@@ -214,40 +242,79 @@ export class PdfManipulationService {
         }
         const blockFont = resolveFont(block.fontFamily, block.bold, block.italic);
         const textColor = this.hexToRgb(block.color || '#111827', rgb);
-        const lines = this.wrapPdfLines(block.text, blockFont, block.fontSize, Math.max(40, block.width));
+        const rot = block.rotationDeg ?? 0;
+        const isVertical = rot === -90 || rot === 90;
+        const wrapLimit = Math.max(40, isVertical ? block.height : block.width);
+        const lines = this.wrapPdfLines(block.text, blockFont, block.fontSize, wrapLimit);
+        const lineStep = block.fontSize * 1.3;
         lines.forEach((line, li) => {
-          const ly = pageH - block.y - block.fontSize - li * block.fontSize * 1.3;
-          page.drawText(line, {
-            x: block.x,
-            y: ly,
-            size: block.fontSize,
-            font: blockFont,
-            color: textColor,
-          });
-          if (block.underline || block.strike) {
-            const lw = blockFont.widthOfTextAtSize(line, block.fontSize);
-            if (block.underline) {
-              page.drawLine({
-                start: { x: block.x, y: ly - 2 },
-                end: { x: block.x + lw, y: ly - 2 },
-                thickness: Math.max(0.8, block.fontSize * 0.06),
-                color: textColor,
-              });
-            }
-            if (block.strike) {
-              page.drawLine({
-                start: { x: block.x, y: ly + block.fontSize * 0.32 },
-                end: { x: block.x + lw, y: ly + block.fontSize * 0.32 },
-                thickness: Math.max(0.8, block.fontSize * 0.06),
-                color: textColor,
-              });
+          if (rot === -90) {
+            const lx = block.x + block.fontSize + li * lineStep;
+            const ly = pageH - (block.y + block.height);
+            page.drawText(line, {
+              x: lx,
+              y: ly,
+              size: block.fontSize,
+              font: blockFont,
+              color: textColor,
+              rotate: degrees(90),
+            });
+          } else if (rot === 90) {
+            const lx = block.x + block.width - block.fontSize - li * lineStep;
+            const ly = pageH - block.y;
+            page.drawText(line, {
+              x: lx,
+              y: ly,
+              size: block.fontSize,
+              font: blockFont,
+              color: textColor,
+              rotate: degrees(-90),
+            });
+          } else if (rot === 180) {
+            const lx = block.x + block.width;
+            const ly = pageH - block.y - block.height + block.fontSize + li * lineStep;
+            page.drawText(line, {
+              x: lx,
+              y: ly,
+              size: block.fontSize,
+              font: blockFont,
+              color: textColor,
+              rotate: degrees(180),
+            });
+          } else {
+            const ly = pageH - block.y - block.fontSize - li * lineStep;
+            page.drawText(line, {
+              x: block.x,
+              y: ly,
+              size: block.fontSize,
+              font: blockFont,
+              color: textColor,
+            });
+            if (block.underline || block.strike) {
+              const lw = blockFont.widthOfTextAtSize(line, block.fontSize);
+              if (block.underline) {
+                page.drawLine({
+                  start: { x: block.x, y: ly - 2 },
+                  end: { x: block.x + lw, y: ly - 2 },
+                  thickness: Math.max(0.8, block.fontSize * 0.06),
+                  color: textColor,
+                });
+              }
+              if (block.strike) {
+                page.drawLine({
+                  start: { x: block.x, y: ly + block.fontSize * 0.32 },
+                  end: { x: block.x + lw, y: ly + block.fontSize * 0.32 },
+                  thickness: Math.max(0.8, block.fontSize * 0.06),
+                  color: textColor,
+                });
+              }
             }
           }
         });
       }
 
-      // Imágenes insertadas / reemplazadas
-      for (const imgItem of state.images.filter((img) => img.pageIndex === meta.pageIndex)) {
+      // Imágenes delante del texto
+      for (const imgItem of state.images.filter((img) => img.pageIndex === meta.pageIndex && !img.deleted && img.layer !== 'behind')) {
         const raw = this.dataUrlToBytes(imgItem.dataUrl);
         if (!raw) continue;
         const embedded = imgItem.mime.includes('png')
@@ -258,28 +325,87 @@ export class PdfManipulationService {
           y: pageH - imgItem.y - imgItem.height,
           width: imgItem.width,
           height: imgItem.height,
+          opacity: imgItem.opacity ?? 1,
+          rotate: imgItem.rotationDeg ? degrees(-imgItem.rotationDeg) : undefined,
         });
       }
 
-      // Estructurales: encabezado, pie, marca de agua
+      // Estructurales: encabezado, pie, marca de agua (estilo Word)
+      const hfSize = state.structural.headerFooterFontSize || 9.5;
+      const hfMargin = 36;
+      const showDivider = state.structural.showHeaderFooterDivider !== false;
+      const showPageNums = state.structural.showPageNumbers !== false;
       if (state.structural.headerText) {
-        page.drawText(state.structural.headerText, {
-          x: pageW / 2 - font.widthOfTextAtSize(state.structural.headerText, 10) / 2,
-          y: pageH - 24,
-          size: 10,
+        const ht = state.structural.headerText;
+        const hAlign = state.structural.headerAlign ?? 'center';
+        const hw = font.widthOfTextAtSize(ht, hfSize);
+        const hx = hAlign === 'left' ? hfMargin : hAlign === 'right' ? pageW - hfMargin - hw : (pageW - hw) / 2;
+        page.drawText(ht, {
+          x: hx,
+          y: pageH - 22,
+          size: hfSize,
           font,
-          color: rgb(0.3, 0.35, 0.42),
+          color: rgb(0.39, 0.45, 0.55),
+        });
+        if (showDivider) {
+          page.drawLine({
+            start: { x: hfMargin, y: pageH - 30 },
+            end: { x: pageW - hfMargin, y: pageH - 30 },
+            thickness: 0.75,
+            color: rgb(0.8, 0.84, 0.88),
+          });
+        }
+      }
+      const footerParts: string[] = [];
+      if (state.structural.footerText) footerParts.push(state.structural.footerText);
+      if (showPageNums && (state.structural.footerText || state.structural.headerText)) {
+        footerParts.push(`Pág. ${i + 1} de ${activePages.length}`);
+      }
+      if (footerParts.length > 0) {
+        const ft = footerParts.join('  ·  ');
+        const fAlign = state.structural.footerAlign ?? 'center';
+        const fw = font.widthOfTextAtSize(ft, hfSize);
+        const fx = fAlign === 'left' ? hfMargin : fAlign === 'right' ? pageW - hfMargin - fw : (pageW - fw) / 2;
+        if (showDivider) {
+          page.drawLine({
+            start: { x: hfMargin, y: 28 },
+            end: { x: pageW - hfMargin, y: 28 },
+            thickness: 0.75,
+            color: rgb(0.8, 0.84, 0.88),
+          });
+        }
+        page.drawText(ft, {
+          x: fx,
+          y: 14,
+          size: hfSize,
+          font,
+          color: rgb(0.39, 0.45, 0.55),
         });
       }
-      if (state.structural.footerText) {
-        const ft = `${state.structural.footerText} · Pág. ${i + 1}`;
-        page.drawText(ft, {
-          x: pageW / 2 - font.widthOfTextAtSize(ft, 10) / 2,
-          y: 16,
-          size: 10,
-          font,
-          color: rgb(0.3, 0.35, 0.42),
+      if (state.structural.pageBorderStyle && state.structural.pageBorderStyle !== 'none') {
+        const inset = 18;
+        const bw = Math.max(1, Math.min(8, state.structural.pageBorderWidth || 1.5));
+        const borderColor = this.hexToRgb(state.structural.pageBorderColor || '#334155', rgb);
+        page.drawRectangle({
+          x: inset,
+          y: inset,
+          width: pageW - inset * 2,
+          height: pageH - inset * 2,
+          borderColor,
+          borderWidth: bw,
+          borderDashArray: state.structural.pageBorderStyle === 'dashed' ? [6, 4] : undefined,
         });
+        if (state.structural.pageBorderStyle === 'double') {
+          const inner = inset + bw + 3;
+          page.drawRectangle({
+            x: inner,
+            y: inner,
+            width: pageW - inner * 2,
+            height: pageH - inner * 2,
+            borderColor,
+            borderWidth: Math.max(0.8, bw * 0.7),
+          });
+        }
       }
       if (state.structural.watermarkText) {
         page.drawText(state.structural.watermarkText, {
@@ -304,92 +430,260 @@ export class PdfManipulationService {
         });
       }
 
-      // Anotaciones
-      for (const ann of state.annotations.filter((a) => a.pageIndex === meta.pageIndex)) {
+      // Enlaces interactivos (anotación /Link real + texto azul subrayado)
+      const addUriAnnotation = (rect: [number, number, number, number], rawUrl: string) => {
+        const cleanUrl = rawUrl.trim();
+        if (!/^https?:\/\//i.test(cleanUrl) && !/^mailto:/i.test(cleanUrl)) return;
+        const linkAnnot = outDoc.context.obj({
+          Type: 'Annot',
+          Subtype: 'Link',
+          Rect: rect,
+          Border: [0, 0, 0],
+          A: {
+            Type: 'Action',
+            S: 'URI',
+            URI: PDFString.of(cleanUrl),
+          },
+        });
+        const linkRef = outDoc.context.register(linkAnnot);
+        const existingAnnots = page.node.lookupMaybe(PDFName.of('Annots'), PDFArray);
+        if (existingAnnots) {
+          existingAnnots.push(linkRef);
+        } else {
+          page.node.set(PDFName.of('Annots'), outDoc.context.obj([linkRef]));
+        }
+      };
+
+      for (const lnk of state.structural.links.filter((l) => l.pageIndex === meta.pageIndex && !l.deleted)) {
+        const yPdf = pageH - lnk.y - lnk.height;
+        if (lnk.style !== 'area') {
+          const fs = Math.max(9, Math.min(28, lnk.fontSize || 12));
+          const label = (lnk.label || lnk.url || 'Enlace').trim();
+          const textY = yPdf + (lnk.height - fs) / 2 + 2;
+          const linkColor = rgb(0.11, 0.31, 0.85);
+          page.drawText(label, {
+            x: lnk.x + 2,
+            y: textY,
+            size: fs,
+            font,
+            color: linkColor,
+          });
+          const tw = Math.min(lnk.width - 4, font.widthOfTextAtSize(label, fs));
+          page.drawLine({
+            start: { x: lnk.x + 2, y: textY - 2 },
+            end: { x: lnk.x + 2 + tw, y: textY - 2 },
+            thickness: Math.max(0.75, fs * 0.06),
+            color: linkColor,
+          });
+        }
+        addUriAnnotation([lnk.x, yPdf, lnk.x + lnk.width, yPdf + lnk.height], lnk.url);
+      }
+
+      // Multimedia (solo preview en imagen + enlace clickeable si tiene URL externa; nunca incrusta el video)
+      for (const m of state.structural.media.filter((item) => item.pageIndex === meta.pageIndex && !item.deleted)) {
+        const mw = Math.max(120, m.width || (m.kind === 'video' ? 320 : 240));
+        const mh = Math.max(m.kind === 'video' ? 80 : 34, m.height || (m.kind === 'video' ? 180 : 44));
+        const yPdf = pageH - m.y - mh;
+        const accent = m.kind === 'audio' ? rgb(0.85, 0.47, 0.02) : rgb(0.49, 0.23, 0.93);
+        page.drawRectangle({
+          x: m.x,
+          y: yPdf,
+          width: mw,
+          height: mh,
+          color: rgb(0.06, 0.09, 0.16),
+          borderColor: accent,
+          borderWidth: 1.2,
+        });
+        if (m.posterDataUrl) {
+          const poster = await this.fetchImageBytes(m.posterDataUrl);
+          if (poster) {
+            try {
+              const posterImg = poster.isPng
+                ? await outDoc.embedPng(poster.bytes)
+                : await outDoc.embedJpg(poster.bytes);
+              page.drawImage(posterImg, { x: m.x, y: yPdf, width: mw, height: mh });
+            } catch {
+              // Si el formato no es PNG/JPG estándar, mantenemos la tarjeta oscura limpia
+            }
+          }
+        }
+        // Barra inferior semitransparente para legibilidad del título
+        const barH = m.kind === 'video' ? Math.min(26, mh * 0.28) : mh;
+        page.drawRectangle({
+          x: m.x,
+          y: yPdf,
+          width: mw,
+          height: barH,
+          color: rgb(0.06, 0.09, 0.16),
+          opacity: m.kind === 'video' ? 0.78 : 0.92,
+        });
+        if (m.kind === 'video') {
+          const playR = Math.max(14, Math.min(22, Math.min(mw, mh) * 0.14));
+          page.drawCircle({
+            x: m.x + mw / 2,
+            y: yPdf + mh / 2 + 4,
+            size: playR,
+            color: rgb(0.06, 0.09, 0.16),
+            opacity: 0.72,
+            borderColor: rgb(1, 1, 1),
+            borderWidth: 1.5,
+          });
+          page.drawText('>', {
+            x: m.x + mw / 2 - 4,
+            y: yPdf + mh / 2 - 1,
+            size: 14,
+            font: boldFont,
+            color: rgb(1, 1, 1),
+          });
+        }
+        const label = m.title || (m.kind === 'audio' ? 'Audio' : 'Video');
+        page.drawText(label, {
+          x: m.x + 10,
+          y: yPdf + (barH - 10) / 2 + 2,
+          size: 10,
+          font: boldFont,
+          color: rgb(0.97, 0.98, 0.99),
+        });
+        if (m.url && /^https?:\/\//i.test(m.url)) {
+          addUriAnnotation([m.x, yPdf, m.x + mw, yPdf + mh], m.url);
+        }
+      }
+
+      // Anotaciones (resaltado, dibujo a mano alzada, sellos y notas adhesivas /Text)
+      for (const ann of state.annotations.filter((a) => a.pageIndex === meta.pageIndex && !a.deleted)) {
         const yPdf = pageH - ann.y - ann.height;
+        const annColor = this.hexToRgb(ann.color || '#fde047', rgb);
         if (ann.kind === 'highlight') {
           page.drawRectangle({
             x: ann.x,
             y: yPdf,
             width: ann.width,
             height: ann.height,
-            color: rgb(0.99, 0.88, 0.28),
+            color: annColor,
             opacity: 0.35,
           });
+        } else if (ann.kind === 'draw' && ann.points && ann.points.length > 1) {
+          const thickness = Math.max(1, ann.strokeWidth || 2.5);
+          for (let pi = 1; pi < ann.points.length; pi++) {
+            const p0 = ann.points[pi - 1];
+            const p1 = ann.points[pi];
+            page.drawLine({
+              start: { x: p0.x, y: pageH - p0.y },
+              end: { x: p1.x, y: pageH - p1.y },
+              thickness,
+              color: annColor,
+            });
+          }
         } else if (ann.kind === 'stamp') {
           page.drawRectangle({
             x: ann.x,
             y: yPdf,
             width: ann.width,
             height: ann.height,
-            borderColor: rgb(0.86, 0.15, 0.15),
+            borderColor: annColor,
             borderWidth: 1.8,
           });
-          page.drawText(ann.stampLabel || 'APROBADO', {
-            x: ann.x + 10,
-            y: yPdf + ann.height / 2 - 5,
+          const label = ann.stampLabel || 'APROBADO';
+          const tw = boldFont.widthOfTextAtSize(label, 12);
+          page.drawText(label, {
+            x: ann.x + Math.max(6, (ann.width - tw) / 2),
+            y: yPdf + ann.height / 2 - 4,
             size: 12,
             font: boldFont,
-            color: rgb(0.86, 0.15, 0.15),
+            color: annColor,
           });
-        } else if (ann.kind === 'sticky' || ann.kind === 'comment') {
+        } else if (ann.kind === 'sticky') {
+          const nw = Math.max(26, ann.width || 28);
+          const nh = Math.max(26, ann.height || 28);
+          const ny = pageH - ann.y - nh;
           page.drawRectangle({
             x: ann.x,
-            y: pageH - ann.y - 24,
-            width: 24,
-            height: 24,
-            color: rgb(0.99, 0.94, 0.54),
+            y: ny,
+            width: nw,
+            height: nh,
+            color: annColor,
+            borderColor: rgb(0.79, 0.54, 0.02),
+            borderWidth: 1.1,
           });
-        }
-      }
-
-      // Formularios AcroForm
-      const form = outDoc.getForm();
-      for (const field of state.formFields.filter((f) => f.pageIndex === meta.pageIndex)) {
-        const yPdf = pageH - field.y - field.height;
-        const uniqueName = `${field.name}_${field.id.slice(0, 4)}`;
-        if (field.kind === 'checkbox') {
-          const cb = form.createCheckBox(uniqueName);
-          cb.addToPage(page, { x: field.x, y: yPdf, width: field.width, height: field.height });
-          if (field.value) cb.check();
-        } else if (field.kind === 'dropdown') {
-          const dd = form.createDropdown(uniqueName);
-          dd.addOptions(field.options?.length ? field.options : ['Opción 1', 'Opción 2']);
-          if (typeof field.value === 'string' && field.value) dd.select(field.value);
-          dd.addToPage(page, { x: field.x, y: yPdf, width: field.width, height: field.height });
-        } else {
-          const tf = form.createTextField(uniqueName);
-          tf.setText(String(field.value || ''));
-          tf.addToPage(page, { x: field.x, y: yPdf, width: field.width, height: field.height });
+          if (ann.text?.trim()) {
+            const textAnnot = outDoc.context.obj({
+              Type: 'Annot',
+              Subtype: 'Text',
+              Rect: [ann.x, ny, ann.x + nw, ny + nh],
+              Contents: PDFString.of(ann.text.trim()),
+              T: PDFString.of(ann.author || 'Weave'),
+              Name: PDFName.of('Comment'),
+            });
+            const annotRef = outDoc.context.register(textAnnot);
+            const existingAnnots = page.node.lookupMaybe(PDFName.of('Annots'), PDFArray);
+            if (existingAnnots) {
+              existingAnnots.push(annotRef);
+            } else {
+              page.node.set(PDFName.of('Annots'), outDoc.context.obj([annotRef]));
+            }
+          }
         }
       }
     }
 
-    // Metadatos, sanitización y estándares ISO
-    if (state.security.sanitizeMetadata) {
-      outDoc.setTitle('');
-      outDoc.setAuthor('');
-      outDoc.setSubject('');
-      outDoc.setKeywords([]);
-      outDoc.setProducer('Weave');
-      outDoc.setCreator('Weave');
-    } else {
-      outDoc.setTitle(state.title || 'Documento PDF');
-      const kw: string[] = [];
-      if (state.security.isoStandard !== 'none') {
-        kw.push(`ISO:${state.security.isoStandard}`);
-        outDoc.setSubject(`Conformidad ${state.security.isoStandard}`);
-      }
-      if (state.security.password) {
-        kw.push(
-          `SEC:AES256`,
-          `PRINT:${state.security.allowPrint}`,
-          `COPY:${state.security.allowCopy}`,
-          `EDIT:${state.security.allowEdit}`,
-        );
-      }
-      if (kw.length) outDoc.setKeywords(kw);
+    // Incrustar metadatos editables ligeros de Weave (sin binarios de video/audio) para reimportación 100% editable
+    try {
+      const editableSnapshot = {
+        version: 1,
+        images: state.images
+          .filter((im) => !im.deleted)
+          .map((im) => ({
+            ...im,
+            originX: im.x,
+            originY: im.y,
+            originWidth: im.width,
+            originHeight: im.height,
+          })),
+        structural: {
+          ...state.structural,
+          links: state.structural.links
+            .filter((l) => !l.deleted)
+            .map((l) => ({
+              ...l,
+              originX: l.x,
+              originY: l.y,
+              originWidth: l.width,
+              originHeight: l.height,
+            })),
+          media: state.structural.media
+            .filter((m) => !m.deleted)
+            .map((m) => ({
+              ...m,
+              url: m.url?.startsWith('blob:') ? '' : m.url,
+              sourceType: m.url?.startsWith('http') ? 'url' : m.sourceType,
+              originX: m.x,
+              originY: m.y,
+              originWidth: m.width || (m.kind === 'video' ? 320 : 240),
+              originHeight: m.height || (m.kind === 'video' ? 180 : 44),
+            })),
+        },
+        annotations: state.annotations
+          .filter((a) => !a.deleted)
+          .map((a) => ({
+            ...a,
+            originX: a.x,
+            originY: a.y,
+            originWidth: a.width,
+            originHeight: a.height,
+          })),
+        bates: state.bates,
+      };
+      const jsonBytes = new TextEncoder().encode(JSON.stringify(editableSnapshot));
+      await outDoc.attach(jsonBytes, 'weave-pdf-state.json', {
+        mimeType: 'application/json',
+        description: 'Weave editable PDF layers metadata',
+      });
+    } catch {
+      // No bloquear la exportación del PDF si el adjunto de metadatos falla
     }
+
+    outDoc.setTitle(state.title || 'Documento PDF');
+    outDoc.setProducer('Weave PDF Suite');
 
     return outDoc.save({ useObjectStreams: true });
   }
@@ -430,6 +724,28 @@ export class PdfManipulationService {
     return out.save();
   }
 
+  async addBlankPageAfter(
+    bytes: Uint8Array,
+    afterZeroBasedIndex: number,
+    widthPt = 612,
+    heightPt = 792,
+  ): Promise<Uint8Array> {
+    const { PDFDocument } = await import('pdf-lib');
+    const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+    const insertAt = Math.max(0, Math.min(doc.getPageCount(), afterZeroBasedIndex + 1));
+    doc.insertPage(insertAt, [Math.max(120, widthPt), Math.max(120, heightPt)]);
+    return doc.save({ useObjectStreams: true });
+  }
+
+  async duplicatePageAt(bytes: Uint8Array, zeroBasedIndex: number): Promise<Uint8Array> {
+    const { PDFDocument } = await import('pdf-lib');
+    const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+    const idx = Math.max(0, Math.min(doc.getPageCount() - 1, zeroBasedIndex));
+    const [copied] = await doc.copyPages(doc, [idx]);
+    doc.insertPage(idx + 1, copied);
+    return doc.save({ useObjectStreams: true });
+  }
+
   async compressPdf(
     state: PdfDocumentState,
     engine: PdfCanvasEngine,
@@ -437,12 +753,32 @@ export class PdfManipulationService {
   ): Promise<Uint8Array> {
     const { PDFDocument } = await import('pdf-lib');
     const out = await PDFDocument.create();
+    const clampedQ = Math.max(0.3, Math.min(0.95, jpegQuality));
+    // Escala de compresión real (sin inflar por el supersampling 2x del visor)
+    const targetScale = clampedQ <= 0.5 ? 0.95 : clampedQ <= 0.75 ? 1.15 : 1.35;
     for (const meta of state.pages) {
-      const canvas = document.createElement('canvas');
-      await engine.renderPageToCanvas(canvas, meta, state, 1.25, null);
+      const renderCanvas = document.createElement('canvas');
+      await engine.renderPageToCanvas(renderCanvas, meta, state, 1, null);
+      const outW = Math.max(120, Math.round(meta.widthPt * targetScale));
+      const outH = Math.max(120, Math.round(meta.heightPt * targetScale));
+      const downCanvas = document.createElement('canvas');
+      downCanvas.width = outW;
+      downCanvas.height = outH;
+      const dCtx = downCanvas.getContext('2d', { alpha: false });
+      if (!dCtx) continue;
+      dCtx.fillStyle = state.structural.backgroundColor || '#ffffff';
+      dCtx.fillRect(0, 0, outW, outH);
+      dCtx.imageSmoothingEnabled = true;
+      dCtx.imageSmoothingQuality = 'high';
+      dCtx.drawImage(renderCanvas, 0, 0, outW, outH);
+      renderCanvas.width = 0;
+      renderCanvas.height = 0;
+
       const blob = await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob(resolve, 'image/jpeg', jpegQuality),
+        downCanvas.toBlob(resolve, 'image/jpeg', clampedQ),
       );
+      downCanvas.width = 0;
+      downCanvas.height = 0;
       if (!blob) continue;
       const jpgBytes = new Uint8Array(await blob.arrayBuffer());
       const embedded = await out.embedJpg(jpgBytes);
@@ -450,36 +786,6 @@ export class PdfManipulationService {
       page.drawImage(embedded, { x: 0, y: 0, width: meta.widthPt, height: meta.heightPt });
     }
     return out.save({ useObjectStreams: true });
-  }
-
-  async encryptBytesAes256(bytes: Uint8Array, password: string): Promise<Uint8Array> {
-    const enc = new TextEncoder();
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const keyMaterial = await crypto.subtle.importKey(
-      'raw',
-      enc.encode(password),
-      'PBKDF2',
-      false,
-      ['deriveKey'],
-    );
-    const key = await crypto.subtle.deriveKey(
-      { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
-      keyMaterial,
-      { name: 'AES-GCM', length: 256 },
-      false,
-      ['encrypt'],
-    );
-    const cipher = new Uint8Array(
-      await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes as unknown as BufferSource),
-    );
-    const magic = enc.encode('WEAVEPDF256');
-    const out = new Uint8Array(magic.length + salt.length + iv.length + cipher.length);
-    out.set(magic, 0);
-    out.set(salt, magic.length);
-    out.set(iv, magic.length + salt.length);
-    out.set(cipher, magic.length + salt.length + iv.length);
-    return out;
   }
 
   async comparePdfBytes(
@@ -511,91 +817,226 @@ export class PdfManipulationService {
     return diffs;
   }
 
-  autoDetectFormFields(textBlocks: PdfTextBlock[]): PdfFormFieldItem[] {
-    const detected: PdfFormFieldItem[] = [];
-    for (const block of textBlocks) {
-      const t = block.text.trim();
-      if (/_{3,}|\.{4,}|\[ ?\]|:\s*$/.test(t)) {
-        const isCheck = /\[ ?\]/.test(t);
-        const isSig = /firma|signature/i.test(t);
-        detected.push({
-          id: `fld-${crypto.randomUUID().slice(0, 6)}`,
-          pageIndex: block.pageIndex,
-          kind: isCheck ? 'checkbox' : isSig ? 'signature' : 'text',
-          name: t.replace(/[:_\[\].]/g, '').trim() || 'Campo',
-          x: block.x + (isCheck ? 0 : Math.min(block.width + 8, 120)),
-          y: block.y,
-          width: isCheck ? 18 : 160,
-          height: isCheck ? 18 : isSig ? 34 : 22,
-          value: isCheck ? false : '',
-        });
+  private async collectAllPageBlocks(
+    state: PdfDocumentState,
+    engine?: PdfCanvasEngine,
+  ): Promise<Map<number, PdfTextBlock[]>> {
+    const byPage = new Map<number, PdfTextBlock[]>();
+    for (const p of state.pages) {
+      const existing = state.textBlocks.filter((b) => b.pageIndex === p.pageIndex && !b.deleted);
+      let blocks = existing;
+      if (!blocks.length && engine) {
+        const extracted = await engine.ensurePageTextBlocks(p);
+        if (extracted.length) {
+          blocks = extracted.filter((b) => !b.deleted);
+        }
       }
+      const sorted = [...blocks].sort((a, b) => (Math.abs(a.y - b.y) > 4 ? a.y - b.y : a.x - b.x));
+      byPage.set(p.pageIndex, sorted);
     }
-    return detected;
+    return byPage;
   }
 
-  runAccessibilityAudit(state: PdfDocumentState): PdfAccessibilityIssue[] {
-    const issues: PdfAccessibilityIssue[] = [];
-    if (state.title.trim()) {
-      issues.push({ severity: 'pass', rule: 'Título del documento', detail: `Título definido: "${state.title}".` });
-    } else {
-      issues.push({ severity: 'error', rule: 'Título del documento', detail: 'Falta el título del documento.' });
-    }
-
-    const totalPages = state.pages.length;
-    const pagesWithText = new Set(state.textBlocks.map((b) => b.pageIndex));
-    const scannedPages = state.pages.filter((p) => !pagesWithText.has(p.pageIndex) && !p.ocrDone);
-    if (scannedPages.length === 0 && totalPages > 0) {
-      issues.push({ severity: 'pass', rule: 'Texto buscable / OCR', detail: 'Todas las páginas contienen texto seleccionable.' });
-    } else if (scannedPages.length > 0) {
-      issues.push({
-        severity: 'warning',
-        rule: 'Texto buscable / OCR',
-        detail: `${scannedPages.length} página(s) sin capa de texto (ejecuta OCR).`,
-      });
-    }
-
-    const unlabeledFields = state.formFields.filter((f) => !f.name.trim());
-    if (unlabeledFields.length === 0) {
-      issues.push({ severity: 'pass', rule: 'Etiquetas de formulario', detail: 'Todos los campos tienen nombre accesible.' });
-    } else {
-      issues.push({
-        severity: 'error',
-        rule: 'Etiquetas de formulario',
-        detail: `${unlabeledFields.length} campo(s) sin nombre descriptivo.`,
-      });
-    }
-
-    if (state.security.isoStandard !== 'none') {
-      issues.push({ severity: 'pass', rule: 'Estándar ISO', detail: `Perfil activo: ${state.security.isoStandard}.` });
-    } else {
-      issues.push({ severity: 'warning', rule: 'Estándar ISO', detail: 'No se ha seleccionado un estándar PDF/A, PDF/X o PDF/E.' });
-    }
-    return issues;
+  private formatBlockHtml(block: PdfTextBlock): string {
+    let content = escapeHtml(block.text).replace(/\n/g, '<br>');
+    if (block.bold) content = `<strong>${content}</strong>`;
+    if (block.italic) content = `<em>${content}</em>`;
+    if (block.underline) content = `<u>${content}</u>`;
+    if (block.strike) content = `<s>${content}</s>`;
+    const styles: string[] = [];
+    if (block.fontSize) styles.push(`font-size:${Math.round(block.fontSize)}pt`);
+    if (block.color && block.color !== '#111827') styles.push(`color:${escapeHtml(block.color)}`);
+    const styleAttr = styles.length ? ` style="${styles.join(';')}"` : '';
+    return `<p${styleAttr}>${content}</p>`;
   }
 
-  async exportToDocxBytes(state: PdfDocumentState): Promise<Uint8Array> {
+  async exportToDocxBytes(state: PdfDocumentState, engine?: PdfCanvasEngine): Promise<Uint8Array> {
     const { createDocxBytes } = await import('../../pure-doc-editor/services/docx-export');
     const { DEFAULT_LAYOUT_CONFIG } = await import('../../pure-doc-editor/constants/word-document.constants');
+    const byPage = await this.collectAllPageBlocks(state, engine);
     const pages = state.pages.map((p) => {
-      const blocks = state.textBlocks
-        .filter((b) => b.pageIndex === p.pageIndex)
-        .map((b) => `<p>${escapeHtml(b.text)}</p>`)
-        .join('');
+      const blocks = (byPage.get(p.pageIndex) ?? []).map((b) => this.formatBlockHtml(b)).join('');
       const fallback = p.ocrText ? `<p>${escapeHtml(p.ocrText)}</p>` : '<p></p>';
       return { id: p.id, html: blocks || fallback };
     });
     return createDocxBytes(pages, DEFAULT_LAYOUT_CONFIG);
   }
 
-  async exportToHtmlString(state: PdfDocumentState): Promise<string> {
+  async exportToHtmlString(
+    state: PdfDocumentState,
+    engine?: PdfCanvasEngine,
+    onProgress?: (page: number, total: number) => void,
+  ): Promise<string> {
+    if (engine) {
+      const pageHtmlParts: string[] = [];
+      const total = state.pages.length;
+      for (let idx = 0; idx < total; idx++) {
+        onProgress?.(idx + 1, total);
+        const meta = state.pages[idx];
+        const crop = meta.cropMarginsPt;
+        const visibleW = Math.max(120, Math.round(meta.widthPt - (crop?.left || 0) - (crop?.right || 0)));
+        const visibleH = Math.max(120, Math.round(meta.heightPt - (crop?.top || 0) - (crop?.bottom || 0)));
+        const [bgDataUrl, nativeSpans, nativeLinks] = await Promise.all([
+          engine.rasterizePageToDataUrl(meta, state, 1.6, 0.92),
+          engine.getPageTextSpans(meta),
+          engine.getPageLinks(meta),
+        ]);
+
+        // Capa de texto seleccionable transparente en coordenadas exactas
+        const textLayerHtml = (nativeSpans.length
+          ? nativeSpans
+          : state.textBlocks
+              .filter((b) => b.pageIndex === meta.pageIndex && !b.deleted)
+              .map((b) => ({
+                str: b.text,
+                x: b.x,
+                y: b.y,
+                width: b.width,
+                height: b.height,
+                fontSize: b.fontSize,
+                fontFamily: b.fontFamily,
+                rotationDeg: b.rotationDeg,
+              }))
+        )
+          .map((sp) => {
+            const rot = sp.rotationDeg ? `transform-origin:0 0;transform:rotate(${sp.rotationDeg}deg) translateY(${-sp.fontSize}px);` : '';
+            return `<span class="pdf-text-span" style="left:${sp.x}px;top:${sp.y}px;font-size:${sp.fontSize}px;line-height:${sp.height}px;font-family:${escapeHtml(sp.fontFamily || 'sans-serif')};${rot}">${escapeHtml(sp.str)}</span>`;
+          })
+          .join('');
+
+        // Enlaces nativos del PDF + enlaces insertados por el usuario
+        const nativeLinksHtml = nativeLinks
+          .map((lnk) => {
+            const href = lnk.targetPageIndex !== null ? `#pdf-page-${lnk.targetPageIndex + 1}` : (lnk.url || '#');
+            const target = lnk.targetPageIndex !== null ? '' : ' target="_blank" rel="noopener noreferrer"';
+            return `<a class="pdf-hotspot" href="${escapeHtml(href)}"${target} style="left:${lnk.x}px;top:${lnk.y}px;width:${lnk.width}px;height:${lnk.height}px;" title="${escapeHtml(lnk.url || `Página ${(lnk.targetPageIndex ?? 0) + 1}`)}"></a>`;
+          })
+          .join('');
+
+        const userLinksHtml = state.structural.links
+          .filter((l) => l.pageIndex === meta.pageIndex && !l.deleted)
+          .map(
+            (l) =>
+              `<a class="pdf-hotspot" href="${escapeHtml(l.url)}" target="_blank" rel="noopener noreferrer" style="left:${l.x}px;top:${l.y}px;width:${l.width}px;height:${l.height}px;" title="${escapeHtml(l.url)}"></a>`,
+          )
+          .join('');
+
+        // Notas adhesivas con tooltip del texto
+        const notesHtml = state.annotations
+          .filter((a) => a.pageIndex === meta.pageIndex && !a.deleted && a.kind === 'sticky' && a.text)
+          .map(
+            (a) =>
+              `<div class="pdf-note-hotspot" style="left:${a.x}px;top:${a.y}px;width:${Math.max(26, a.width)}px;height:${Math.max(26, a.height)}px;" title="${escapeHtml(`${a.author || 'Nota'}: ${a.text}`)}"></div>`,
+          )
+          .join('');
+
+        // Multimedia clickeable (si tiene URL externa)
+        const mediaHtml = state.structural.media
+          .filter((m) => m.pageIndex === meta.pageIndex && !m.deleted && m.url && /^https?:\/\//i.test(m.url))
+          .map((m) => {
+            const mw = Math.max(120, m.width || (m.kind === 'video' ? 320 : 240));
+            const mh = Math.max(m.kind === 'video' ? 80 : 34, m.height || (m.kind === 'video' ? 180 : 44));
+            return `<a class="pdf-hotspot" href="${escapeHtml(m.url)}" target="_blank" rel="noopener noreferrer" style="left:${m.x}px;top:${m.y}px;width:${mw}px;height:${mh}px;" title="${escapeHtml(m.title || m.url)}"></a>`;
+          })
+          .join('');
+
+        pageHtmlParts.push(
+          `<section id="pdf-page-${idx + 1}" class="pdf-page" style="width:${visibleW}px;height:${visibleH}px;">
+            ${bgDataUrl ? `<img class="pdf-page-bg" src="${bgDataUrl}" alt="Página ${idx + 1}" />` : ''}
+            <div class="pdf-text-layer">${textLayerHtml}</div>
+            <div class="pdf-overlay-layer">${nativeLinksHtml}${userLinksHtml}${notesHtml}${mediaHtml}</div>
+          </section>`,
+        );
+      }
+
+      return `<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${escapeHtml(state.title || 'Documento PDF')}</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 28px 16px;
+      background: #e2e8f0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 24px;
+      font-family: 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+    .pdf-page {
+      position: relative;
+      background: ${escapeHtml(state.structural.backgroundColor || '#ffffff')};
+      box-shadow: 0 8px 28px rgba(15, 23, 42, 0.14);
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .pdf-page-bg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      user-select: none;
+      pointer-events: none;
+    }
+    .pdf-text-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      overflow: hidden;
+    }
+    .pdf-text-span {
+      position: absolute;
+      color: transparent;
+      white-space: pre;
+      cursor: text;
+      user-select: text;
+    }
+    .pdf-text-span::selection {
+      background: rgba(37, 99, 235, 0.28);
+    }
+    .pdf-overlay-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      pointer-events: none;
+    }
+    .pdf-hotspot,
+    .pdf-note-hotspot {
+      position: absolute;
+      pointer-events: auto;
+      display: block;
+    }
+    .pdf-hotspot:hover {
+      background: rgba(37, 99, 235, 0.12);
+      border-radius: 3px;
+    }
+    @media print {
+      body { background: #ffffff; padding: 0; gap: 0; }
+      .pdf-page { box-shadow: none; page-break-after: always; break-after: page; }
+    }
+  </style>
+</head>
+<body>
+${pageHtmlParts.join('\n')}
+</body>
+</html>`;
+    }
+
+    // Fallback sin engine (tests unitarios)
+    const byPage = await this.collectAllPageBlocks(state);
     const sections = state.pages
       .map((p, idx) => {
-        const blocks = state.textBlocks
-          .filter((b) => b.pageIndex === p.pageIndex)
-          .map((b) => `<p>${escapeHtml(b.text)}</p>`)
+        const blocks = (byPage.get(p.pageIndex) ?? []).map((b) => this.formatBlockHtml(b)).join('\n');
+        const imgs = state.images
+          .filter((im) => im.pageIndex === p.pageIndex && !im.deleted && im.dataUrl)
+          .map((im) => `<div style="margin:12px 0;"><img src="${escapeHtml(im.dataUrl)}" alt="Imagen" style="max-width:100%;height:auto;" /></div>`)
           .join('\n');
-        return `<section style="margin-bottom:24px;padding:24px;border:1px solid #cbd5e1;background:${escapeHtml(state.structural.backgroundColor || '#fff')}"><h3>Página ${idx + 1}</h3>${blocks || (p.ocrText ? `<p>${escapeHtml(p.ocrText)}</p>` : '')}</section>`;
+        return `<section style="margin-bottom:24px;padding:24px;border:1px solid #cbd5e1;background:${escapeHtml(state.structural.backgroundColor || '#fff')}"><h3>Página ${idx + 1}</h3>${blocks || (p.ocrText ? `<p>${escapeHtml(p.ocrText)}</p>` : '')}${imgs}</section>`;
       })
       .join('\n');
     return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${escapeHtml(state.title)}</title></head><body style="font-family:sans-serif;max-width:860px;margin:24px auto;"><h1>${escapeHtml(state.title)}</h1>${sections}</body></html>`;
@@ -627,6 +1068,27 @@ export class PdfManipulationService {
       lines.push(current);
     }
     return lines;
+  }
+
+  private async fetchImageBytes(url: string): Promise<{ bytes: Uint8Array; isPng: boolean } | null> {
+    if (!url) return null;
+    if (url.startsWith('data:image/')) {
+      const bytes = this.dataUrlToBytes(url);
+      return bytes ? { bytes, isPng: url.includes('image/png') } : null;
+    }
+    if (/^https?:\/\//i.test(url)) {
+      try {
+        const resp = await fetch(url);
+        if (!resp.ok) return null;
+        const ct = resp.headers.get('content-type') || '';
+        const buf = new Uint8Array(await resp.arrayBuffer());
+        const isPng = ct.includes('png') || (buf.length >= 4 && buf[0] === 0x89 && buf[1] === 0x50);
+        return { bytes: buf, isPng };
+      } catch {
+        return null;
+      }
+    }
+    return null;
   }
 
   private dataUrlToBytes(dataUrl: string): Uint8Array | null {

@@ -12,31 +12,39 @@ import {
   ViewChild,
   ViewChildren,
   computed,
+  effect,
   inject,
   signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { DomSanitizer, SafeResourceUrl, SafeUrl } from '@angular/platform-browser';
+import { firstValueFrom } from 'rxjs';
+import { environment } from '../../../environments/environment';
 import { Note } from '../../core/models/note.model';
 import { NotesService } from '../../core/services/notes.service';
 import { LocalFileRegistryService } from '../../core/services/local-file-registry.service';
 import { downloadBytes as triggerDownloadBytes } from '../../core/utils/download';
 import { HistoryStack } from '../../core/utils/history-stack';
 import { pickFile as openFilePicker } from '../../core/utils/file-picker';
-import { AiService } from '../../core/services/ai.service';
 import { I18nService } from '../../core/services/i18n.service';
 import { ThemeService } from '../../core/services/theme.service';
+import { ViewportService } from '../../core/services/viewport.service';
+import { MobileEditorHeaderService } from '../../core/services/mobile-editor-header.service';
+import { DocumentFontLoaderService } from '../../core/services/document-font-loader.service';
+import { MobileStatusBarComponent } from '../../shared/components/mobile';
+import { EditorToastComponent, EditorToastTone } from '../../shared/components/editor-toast/editor-toast.component';
+import { PdfMobileBottomSheetComponent } from './components/pdf-mobile-bottom-sheet/pdf-mobile-bottom-sheet.component';
 import { IconComponent } from '../../shared/components/icon/icon.component';
 import { RibbonShellComponent, RibbonTabItem } from '../../shared/components/ribbon';
 import { ZoomControlComponent } from '../../shared/components/zoom-control/zoom-control.component';
 import {
-  PdfAccessibilityIssue,
   PdfAnnotationItem,
   PdfComparisonDiff,
   PdfDocumentState,
-  PdfFormFieldItem,
   PdfImageOverlay,
-  PdfIsoStandard,
+  PdfLinkItem,
+  PdfMediaItem,
   PdfOutlineNode,
   PdfPageLink,
   PdfPageMeta,
@@ -48,7 +56,7 @@ import {
   PdfViewMode,
   createDefaultPdfState,
 } from './models/pdf-document.model';
-import { PdfCanvasEngine } from './engine/pdf-canvas.engine';
+import { PdfCanvasEngine, PdfLiveAnnotationPreview } from './engine/pdf-canvas.engine';
 import { PdfSessionCacheService } from './services/pdf-session-cache.service';
 import { FONT_FAMILIES } from '../../shared/constants/fonts.constants';
 import {
@@ -60,7 +68,7 @@ import {
 @Component({
   selector: 'app-pure-pdf-editor',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, RibbonShellComponent, ZoomControlComponent],
+  imports: [CommonModule, FormsModule, IconComponent, RibbonShellComponent, ZoomControlComponent, MobileStatusBarComponent, EditorToastComponent, PdfMobileBottomSheetComponent],
   templateUrl: './pure-pdf-editor.component.html',
   styleUrl: './pure-pdf-editor.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -75,9 +83,14 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
 
   private readonly notesService = inject(NotesService);
   private readonly localFiles = inject(LocalFileRegistryService);
-  private readonly aiService = inject(AiService);
   readonly i18n = inject(I18nService);
   readonly theme = inject(ThemeService);
+  readonly screen = inject(ViewportService);
+  private readonly fontLoader = inject(DocumentFontLoaderService);
+  private readonly sanitizer = inject(DomSanitizer);
+  private readonly mediaObjectUrls = new Map<string, string>();
+  private readonly mobileHeader = inject(MobileEditorHeaderService, { optional: true });
+  private readonly mobileHeaderToken = Symbol('pure-pdf-editor');
   readonly isDark = this.theme.isDark;
   private readonly sessionCache = inject(PdfSessionCacheService);
   private readonly engine = new PdfCanvasEngine();
@@ -91,11 +104,28 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
   private pdfJsInitPromise: Promise<void> | null = null;
   private dragStart: { x: number; y: number } | null = null;
   private draggingTextId: string | null = null;
+  private resizingText: { id: string; mode: 'right' | 'corner'; startWidth: number; startHeight: number; changed: boolean } | null = null;
+  private draggingImage: { id: string; startX: number; startY: number; moved: boolean } | null = null;
+  private resizingImage: {
+    id: string;
+    handle: 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
+    startX: number;
+    startY: number;
+    startWidth: number;
+    startHeight: number;
+    changed: boolean;
+  } | null = null;
+  private draggingOverlay: { kind: 'link' | 'media'; id: string; startX: number; startY: number; moved: boolean } | null = null;
+  private resizingOverlay: { kind: 'link' | 'media'; id: string; mode: 'right' | 'corner'; startWidth: number; startHeight: number; changed: boolean } | null = null;
+  private draggingAnnotation: { id: string; startX: number; startY: number; startPoints?: Array<{ x: number; y: number }>; moved: boolean } | null = null;
+  private liveAnnotationPreview: PdfLiveAnnotationPreview | null = null;
   private freehandPoints: Array<{ x: number; y: number }> = [];
   private draggedThumbIndex: number | null = null;
   private scrollRafId: number | null = null;
+  private dragRenderRafId: number | null = null;
   private scrollRenderTimer: ReturnType<typeof setTimeout> | null = null;
   private thumbsScrollTimer: ReturnType<typeof setTimeout> | null = null;
+  private statusHideTimer: ReturnType<typeof setTimeout> | null = null;
   private isZoomAdjusting = false;
   private renderEpoch = 0;
   private readonly history = new HistoryStack<PdfDocumentState>(40);
@@ -110,17 +140,66 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
     { id: 'file', label: this.t('pdf.tab.file') },
     { id: 'home', label: this.t('pdf.tab.home') },
     { id: 'edit', label: this.t('pdf.tab.edit') },
+    { id: 'design', label: this.t('pdf.tab.design') },
     { id: 'pages', label: this.t('pdf.tab.pages') },
     { id: 'review', label: this.t('pdf.tab.review') },
-    { id: 'forms', label: this.t('pdf.tab.forms') },
-    { id: 'convert', label: this.t('pdf.tab.convert') },
-    { id: 'security', label: this.t('pdf.tab.security') },
-    { id: 'ai', label: this.t('pdf.tab.ai') },
+    { id: 'view', label: this.t('pdf.tab.view') },
   ]);
-  readonly activeTool = signal<PdfToolMode>('select');
+  readonly activeTool = signal<PdfToolMode>('hand');
   readonly viewMode = signal<PdfViewMode>('scroll');
   readonly ribbonCollapsed = signal<boolean>(false);
-  readonly thumbsOpen = signal<boolean>(true);
+  readonly thumbsOpen = signal<boolean>(!this.screen.isMobile());
+  readonly zenMode = signal<boolean>(false);
+
+  toggleZenMode(): void {
+    const next = !this.zenMode();
+    this.zenMode.set(next);
+    if (next) {
+      this.activeRibbonMenu.set('none');
+      this.activeTool.set('hand');
+    }
+  }
+  readonly mobileStatusItems = computed<string[]>(() => {
+    const isEs = this.i18n.currentLang() === 'es';
+    const total = this.state().pages.length || 1;
+    const pageStr = isEs ? `Pág. ${this.activePageIndex() + 1} de ${total}` : `Page ${this.activePageIndex() + 1} of ${total}`;
+    const zoomStr = `${Math.round(this.zoom() * 100)}%`;
+    const saveStr = this.hasUnsavedChanges()
+      ? (isEs ? 'Sin guardar' : 'Unsaved')
+      : (isEs ? 'Guardado' : 'Saved');
+    return [pageStr, zoomStr, saveStr];
+  });
+
+  private readonly syncSelectedFontEffect = effect(() => {
+    const family = this.selectedTextBlock()?.fontFamily;
+    if (!family) return;
+    void this.fontLoader.ensureFontStackLoaded(family).then((loadedNew) => {
+      if (loadedNew) {
+        void this.renderCurrentPage(true);
+      }
+    });
+  });
+
+  private readonly syncMobileHeaderEffect = effect(() => {
+    if (!this.screen.isMobile()) {
+      this.mobileHeader?.clear(this.mobileHeaderToken);
+      return;
+    }
+    const isEs = this.i18n.currentLang() === 'es';
+    const total = this.state().pages.length || 1;
+    const pagesLabel = total === 1 ? (isEs ? '1 pág.' : '1 page') : (isEs ? `${total} págs.` : `${total} pages`);
+    const origin = this.note && this.notesService.isLocalNoteId(this.note._id)
+      ? 'Local'
+      : (isEs ? 'Nube' : 'Cloud');
+    this.mobileHeader?.register(this.mobileHeaderToken, {
+      subtitle: `${origin} • ${pagesLabel}`,
+      canUndo: this.canUndo(),
+      canRedo: this.canRedo(),
+      onUndo: () => this.undo(),
+      onRedo: () => this.redo(),
+      onSearch: () => this.openSearch(),
+    });
+  });
   readonly sidebarView = signal<'thumbs' | 'outline'>('thumbs');
   readonly outlineItems = signal<PdfOutlineNode[]>([]);
   readonly collapsedOutlineIds = signal<Record<string, boolean>>({});
@@ -141,21 +220,122 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
   readonly thumbnails = signal<Record<string, string>>({});
   readonly selectedElementId = signal<string | null>(null);
   readonly editingTextBlock = signal<PdfTextBlock | null>(null);
-  readonly sidePanelMode = signal<'none' | 'inspector' | 'compare' | 'accessibility' | 'ai'>('none');
+  readonly sidePanelMode = signal<'none' | 'inspector' | 'compare'>('none');
   readonly statusMessage = signal<string>('');
   readonly isBusy = signal<boolean>(false);
+  readonly toastTone = computed<EditorToastTone>(() => {
+    if (this.isBusy()) return 'loading';
+    const msg = this.statusMessage().toLowerCase();
+    if (msg.startsWith('error') || msg.includes('no se pudo')) return 'error';
+    if (msg.startsWith('descargando') || msg.startsWith('guardado') || msg.includes('completado') || msg.includes('comprimido')) return 'success';
+    return 'info';
+  });
 
-  // Resultados de herramientas
+  // Resultados y estado de herramientas de revisión
   readonly comparisonDiffs = signal<PdfComparisonDiff[]>([]);
-  readonly accessibilityIssues = signal<PdfAccessibilityIssue[]>([]);
-  readonly aiPrompt = signal<string>('');
-  readonly aiAnswer = signal<string>('');
-  readonly signatureRecipientName = signal<string>('');
-  readonly signatureRecipientEmail = signal<string>('');
-  readonly signerDisplayName = signal<string>('Usuario Weave');
+  readonly drawColor = signal<string>('#dc2626');
+  readonly drawStrokeWidth = signal<number>(2.5);
+  readonly highlightColor = signal<string>('#fde047');
   readonly activeStampLabel = signal<string>('APROBADO');
   readonly compressionQuality = signal<number>(0.65);
-  readonly isSpeakingSummary = signal<boolean>(false);
+  readonly activeRibbonMenu = signal<
+    | 'none'
+    | 'header'
+    | 'footer'
+    | 'page-number'
+    | 'watermark'
+    | 'page-color'
+    | 'page-borders'
+    | 'link'
+    | 'audio'
+    | 'video'
+    | 'split'
+    | 'extract'
+    | 'crop'
+    | 'bates'
+  >('none');
+  readonly ribbonMenuPos = signal<{ top: number; left: number }>({ top: 0, left: 0 });
+  readonly linkDraftLabel = signal<string>('');
+  readonly linkDraftUrl = signal<string>('https://');
+  readonly linkDraftStyle = signal<'text' | 'area'>('text');
+  readonly mediaDraftTitle = signal<string>('');
+  readonly mediaDraftUrl = signal<string>('');
+  readonly splitRangeInput = signal<string>('');
+  readonly extractRangeInput = signal<string>('');
+  readonly playingMedia = signal<PdfMediaItem | null>(null);
+  readonly playingMediaEmbedUrl = computed<SafeResourceUrl | null>(() => {
+    const pm = this.playingMedia();
+    if (!pm?.url) return null;
+    const embed = this.toEmbedUrl(pm.url);
+    return embed ? this.sanitizer.bypassSecurityTrustResourceUrl(embed) : null;
+  });
+  readonly playingMediaSafeUrl = computed<SafeUrl | null>(() => {
+    const pm = this.playingMedia();
+    if (!pm?.url) return null;
+    if (this.toEmbedUrl(pm.url)) return null;
+    const resolved = this.resolvePlayableBlobOrUrl(pm);
+    return resolved ? this.sanitizer.bypassSecurityTrustUrl(resolved) : null;
+  });
+  readonly pageColorSwatches = [
+    '#ffffff', '#f8fafc', '#f1f5f9', '#e2e8f0', '#fef9c3', '#fef3c7', '#ffedd5',
+    '#fee2e2', '#fce7f3', '#f3e8ff', '#dbeafe', '#cffafe', '#dcfce7', '#ecfccb',
+  ];
+  readonly borderColorSwatches = ['#0f172a', '#334155', '#2563eb', '#dc2626', '#16a34a', '#d97706', '#7c3aed', '#64748b'];
+
+  toggleRibbonMenu(
+    menu:
+      | 'header'
+      | 'footer'
+      | 'page-number'
+      | 'watermark'
+      | 'page-color'
+      | 'page-borders'
+      | 'link'
+      | 'audio'
+      | 'video'
+      | 'split'
+      | 'extract'
+      | 'crop'
+      | 'bates',
+    event: MouseEvent,
+  ): void {
+    event.stopPropagation();
+    if (this.activeRibbonMenu() === menu) {
+      this.activeRibbonMenu.set('none');
+      return;
+    }
+    if (menu === 'link') {
+      this.linkDraftLabel.set('');
+      this.linkDraftUrl.set('https://');
+      this.linkDraftStyle.set('text');
+    } else if (menu === 'audio') {
+      this.mediaDraftTitle.set('Nota de voz');
+      this.mediaDraftUrl.set('');
+    } else if (menu === 'video') {
+      this.mediaDraftTitle.set('Video explicativo');
+      this.mediaDraftUrl.set('');
+    } else if (menu === 'split') {
+      const cur = this.activePageIndex() + 1;
+      const total = this.state().pages.length || 1;
+      this.splitRangeInput.set(total > 1 ? `1-${cur}` : '1');
+    } else if (menu === 'extract') {
+      this.extractRangeInput.set(String(this.activePageIndex() + 1));
+    }
+    const target = event.currentTarget as HTMLElement | null;
+    if (target) {
+      const rect = target.getBoundingClientRect();
+      const maxLeft = typeof window !== 'undefined' ? Math.max(12, window.innerWidth - 276) : rect.left;
+      this.ribbonMenuPos.set({
+        top: Math.round(rect.bottom + 6),
+        left: Math.round(Math.min(rect.left, maxLeft)),
+      });
+    }
+    this.activeRibbonMenu.set(menu);
+  }
+
+  closeRibbonMenu(): void {
+    this.activeRibbonMenu.set('none');
+  }
 
   readonly activePage = computed<PdfPageMeta | null>(() => {
     const pages = this.state().pages;
@@ -185,9 +365,19 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
     return byLabel?.value ?? this.fontFamilies[0].value;
   });
 
-  readonly selectedFormField = computed<PdfFormFieldItem | null>(() => {
+  readonly selectedAnnotation = computed<PdfAnnotationItem | null>(() => {
     const id = this.selectedElementId();
-    return this.state().formFields.find((f) => f.id === id) ?? null;
+    return this.state().annotations.find((a) => a.id === id && !a.deleted) ?? null;
+  });
+
+  readonly selectedLink = computed<PdfLinkItem | null>(() => {
+    const id = this.selectedElementId();
+    return this.state().structural.links.find((l) => l.id === id) ?? null;
+  });
+
+  readonly selectedMedia = computed<PdfMediaItem | null>(() => {
+    const id = this.selectedElementId();
+    return this.state().structural.media.find((m) => m.id === id) ?? null;
   });
 
   readonly pageAnnotations = computed(() =>
@@ -223,15 +413,22 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
   }
 
   ngOnDestroy(): void {
+    this.mobileHeader?.clear(this.mobileHeaderToken);
     if (this.activeNoteId) {
       this.persistSessionDraft(this.activeNoteId);
     }
     if (this.scrollRenderTimer) clearTimeout(this.scrollRenderTimer);
     if (this.thumbsScrollTimer) clearTimeout(this.thumbsScrollTimer);
+    if (this.statusHideTimer) clearTimeout(this.statusHideTimer);
+    if (this.dragRenderRafId !== null) cancelAnimationFrame(this.dragRenderRafId);
     for (const canvas of this.mountedScrollCanvases.values()) {
       this.engine.releaseCanvas(canvas);
     }
     this.mountedScrollCanvases.clear();
+    for (const blobUrl of this.mediaObjectUrls.values()) {
+      URL.revokeObjectURL(blobUrl);
+    }
+    this.mediaObjectUrls.clear();
     if (this.nativePdfDocId) {
       void this.localFiles.closeNativePdf(this.nativePdfDocId);
       this.nativePdfDocId = null;
@@ -264,6 +461,11 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
     if (event.key === 'Escape' && this.searchOpen()) {
       event.preventDefault();
       this.closeSearch();
+      return;
+    }
+    if (event.key === 'Escape' && this.zenMode()) {
+      event.preventDefault();
+      this.zenMode.set(false);
       return;
     }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
@@ -411,11 +613,25 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
       this.activeNoteId = this.note._id;
       const cachedDraft = this.sessionCache.get(this.note._id);
       const base = createDefaultPdfState(this.note.title || 'Documento PDF', reg?.fileName || `${this.note.title || 'documento'}.pdf`);
+      const embeddedState = !cachedDraft ? await this.engine.extractWeaveEmbeddedState() : null;
       const merged: PdfDocumentState = cachedDraft
         ? this.cloneState(cachedDraft.state)
         : {
             ...base,
+            ...(embeddedState ?? {}),
             ...docData,
+            structural: {
+              ...base.structural,
+              ...(embeddedState?.structural ?? {}),
+              ...(docData.structural ?? {}),
+            },
+            bates: {
+              ...base.bates,
+              ...(embeddedState?.bates ?? {}),
+              ...(docData.bates ?? {}),
+            },
+            images: docData.images?.length ? docData.images : (embeddedState?.images ?? base.images),
+            annotations: docData.annotations?.length ? docData.annotations : (embeddedState?.annotations ?? base.annotations),
             title: this.note.title || docData.title || base.title,
             pages: docData.pages?.length ? docData.pages : loaded.pages,
             textBlocks: docData.textBlocks?.length ? docData.textBlocks : loaded.textBlocks,
@@ -887,12 +1103,12 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
   }
 
   changeZoom(delta: number): void {
-    const nextZoom = Math.max(0.4, Math.min(2.5, Number((this.zoom() + delta).toFixed(2))));
+    const nextZoom = Math.max(0.4, Math.min(4, Number((this.zoom() + delta).toFixed(2))));
     this.applyZoomPreservingPage(nextZoom);
   }
 
   setZoom(nextZoom: number): void {
-    this.applyZoomPreservingPage(Math.max(0.4, Math.min(2.5, nextZoom)));
+    this.applyZoomPreservingPage(Math.max(0.4, Math.min(4, nextZoom)));
   }
 
   // --- Interacción directa sobre el Canvas ---
@@ -907,6 +1123,201 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
     const pageIdx = pageIndex ?? this.activePageIndex();
 
     if (tool === 'edit-text' || tool === 'select') {
+      const selBlock = this.selectedTextBlock();
+      if (selBlock && !selBlock.deleted && selBlock.pageIndex === pageIdx) {
+        const rightX = selBlock.x + selBlock.width + 3;
+        const midY = selBlock.y + selBlock.height / 2;
+        const bottomY = selBlock.y + selBlock.height + 3;
+        const hitCorner = Math.hypot(coords.x - rightX, coords.y - bottomY) <= 10;
+        const hitRight = Math.hypot(coords.x - rightX, coords.y - midY) <= 10;
+        if (hitCorner || hitRight) {
+          this.pushUndoSnapshot();
+          this.resizingText = {
+            id: selBlock.id,
+            mode: hitCorner ? 'corner' : 'right',
+            startWidth: selBlock.width,
+            startHeight: selBlock.height,
+            changed: false,
+          };
+          this.dragStart = coords;
+          return;
+        }
+      }
+
+      const selImg = this.selectedImage();
+      if (selImg && selImg.pageIndex === pageIdx) {
+        const imgHandles: Array<{ handle: 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w'; hx: number; hy: number }> = [
+          { handle: 'nw', hx: selImg.x, hy: selImg.y },
+          { handle: 'n', hx: selImg.x + selImg.width / 2, hy: selImg.y },
+          { handle: 'ne', hx: selImg.x + selImg.width, hy: selImg.y },
+          { handle: 'e', hx: selImg.x + selImg.width, hy: selImg.y + selImg.height / 2 },
+          { handle: 'se', hx: selImg.x + selImg.width, hy: selImg.y + selImg.height },
+          { handle: 's', hx: selImg.x + selImg.width / 2, hy: selImg.y + selImg.height },
+          { handle: 'sw', hx: selImg.x, hy: selImg.y + selImg.height },
+          { handle: 'w', hx: selImg.x, hy: selImg.y + selImg.height / 2 },
+        ];
+        const hitHandle = imgHandles.find((h) => Math.hypot(coords.x - h.hx, coords.y - h.hy) <= 10);
+        if (hitHandle) {
+          this.pushUndoSnapshot();
+          this.resizingImage = {
+            id: selImg.id,
+            handle: hitHandle.handle,
+            startX: selImg.x,
+            startY: selImg.y,
+            startWidth: selImg.width,
+            startHeight: selImg.height,
+            changed: false,
+          };
+          this.dragStart = coords;
+          return;
+        }
+      }
+
+      const selLink = this.selectedLink();
+      if (selLink && selLink.pageIndex === pageIdx) {
+        const rightX = selLink.x + selLink.width + 1;
+        const midY = selLink.y + selLink.height / 2;
+        const bottomY = selLink.y + selLink.height + 1;
+        const hitCorner = Math.hypot(coords.x - rightX, coords.y - bottomY) <= 10;
+        const hitRight = Math.hypot(coords.x - rightX, coords.y - midY) <= 10;
+        if (hitCorner || hitRight) {
+          this.pushUndoSnapshot();
+          this.resizingOverlay = {
+            kind: 'link',
+            id: selLink.id,
+            mode: hitCorner ? 'corner' : 'right',
+            startWidth: selLink.width,
+            startHeight: selLink.height,
+            changed: false,
+          };
+          this.dragStart = coords;
+          return;
+        }
+      }
+
+      const selMedia = this.selectedMedia();
+      if (selMedia && selMedia.pageIndex === pageIdx) {
+        const mw = Math.max(120, selMedia.width || 190);
+        const mh = Math.max(30, selMedia.height || 34);
+        const rightX = selMedia.x + mw;
+        const midY = selMedia.y + mh / 2;
+        const bottomY = selMedia.y + mh;
+        const hitCorner = Math.hypot(coords.x - rightX, coords.y - bottomY) <= 10;
+        const hitRight = Math.hypot(coords.x - rightX, coords.y - midY) <= 10;
+        if (hitCorner || hitRight) {
+          this.pushUndoSnapshot();
+          this.resizingOverlay = {
+            kind: 'media',
+            id: selMedia.id,
+            mode: hitCorner ? 'corner' : 'right',
+            startWidth: mw,
+            startHeight: mh,
+            changed: false,
+          };
+          this.dragStart = coords;
+          return;
+        }
+      }
+
+      const hitMedia = [...this.state().structural.media]
+        .reverse()
+        .find((m) => {
+          if (m.deleted) return false;
+          const mw = Math.max(120, m.width || (m.kind === 'video' ? 320 : 240));
+          const mh = Math.max(m.kind === 'video' ? 80 : 34, m.height || (m.kind === 'video' ? 180 : 44));
+          return m.pageIndex === pageIdx && coords.x >= m.x && coords.x <= m.x + mw && coords.y >= m.y && coords.y <= m.y + mh;
+        });
+      if (hitMedia) {
+        const mw = Math.max(120, hitMedia.width || (hitMedia.kind === 'video' ? 320 : 240));
+        const mh = Math.max(hitMedia.kind === 'video' ? 80 : 34, hitMedia.height || (hitMedia.kind === 'video' ? 180 : 44));
+        const clickedPlayBtn =
+          hitMedia.kind === 'video'
+            ? Math.hypot(coords.x - (hitMedia.x + mw / 2), coords.y - (hitMedia.y + mh / 2 - 4)) <= 28
+            : coords.x <= hitMedia.x + 32;
+        this.selectedElementId.set(hitMedia.id);
+        this.editingTextBlock.set(null);
+        this.sidePanelMode.set('inspector');
+        if (clickedPlayBtn && hitMedia.url) {
+          this.playMediaItem(hitMedia);
+          void this.renderCurrentPage(true);
+          return;
+        }
+        this.draggingOverlay = { kind: 'media', id: hitMedia.id, startX: hitMedia.x, startY: hitMedia.y, moved: false };
+        this.dragStart = coords;
+        void this.renderCurrentPage(true);
+        return;
+      }
+
+      const hitLink = [...this.state().structural.links]
+        .reverse()
+        .find(
+          (l) =>
+            !l.deleted &&
+            l.pageIndex === pageIdx &&
+            coords.x >= l.x &&
+            coords.x <= l.x + l.width &&
+            coords.y >= l.y &&
+            coords.y <= l.y + l.height,
+        );
+      if (hitLink) {
+        this.selectedElementId.set(hitLink.id);
+        this.editingTextBlock.set(null);
+        this.sidePanelMode.set('inspector');
+        this.draggingOverlay = { kind: 'link', id: hitLink.id, startX: hitLink.x, startY: hitLink.y, moved: false };
+        this.dragStart = coords;
+        void this.renderCurrentPage(true);
+        return;
+      }
+
+      const hitFrontImg = [...this.state().images]
+        .reverse()
+        .find(
+          (im) =>
+            !im.deleted &&
+            im.pageIndex === pageIdx &&
+            im.layer !== 'behind' &&
+            coords.x >= im.x &&
+            coords.x <= im.x + im.width &&
+            coords.y >= im.y &&
+            coords.y <= im.y + im.height,
+        );
+      if (hitFrontImg) {
+        this.selectedElementId.set(hitFrontImg.id);
+        this.editingTextBlock.set(null);
+        this.sidePanelMode.set('inspector');
+        this.draggingImage = { id: hitFrontImg.id, startX: hitFrontImg.x, startY: hitFrontImg.y, moved: false };
+        this.dragStart = coords;
+        void this.renderCurrentPage(true);
+        return;
+      }
+
+      const hitAnn = [...this.state().annotations]
+        .reverse()
+        .find(
+          (a) =>
+            !a.deleted &&
+            a.pageIndex === pageIdx &&
+            coords.x >= a.x - 4 &&
+            coords.x <= a.x + a.width + 4 &&
+            coords.y >= a.y - 4 &&
+            coords.y <= a.y + a.height + 4,
+        );
+      if (hitAnn) {
+        this.selectedElementId.set(hitAnn.id);
+        this.editingTextBlock.set(null);
+        this.sidePanelMode.set('inspector');
+        this.draggingAnnotation = {
+          id: hitAnn.id,
+          startX: hitAnn.x,
+          startY: hitAnn.y,
+          startPoints: hitAnn.points ? hitAnn.points.map((p) => ({ ...p })) : undefined,
+          moved: false,
+        };
+        this.dragStart = coords;
+        void this.renderCurrentPage(true);
+        return;
+      }
+
       const hitBlock = this.state().textBlocks.find(
         (b) =>
           !b.deleted &&
@@ -925,38 +1336,25 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
         void this.renderCurrentPage(true);
         return;
       }
-      const hitImg = this.state().images.find(
-        (im) =>
-          im.pageIndex === pageIdx &&
-          coords.x >= im.x &&
-          coords.x <= im.x + im.width &&
-          coords.y >= im.y &&
-          coords.y <= im.y + im.height,
-      );
-      if (hitImg) {
-        this.selectedElementId.set(hitImg.id);
+      const hitBehindImg = [...this.state().images]
+        .reverse()
+        .find(
+          (im) =>
+            !im.deleted &&
+            im.pageIndex === pageIdx &&
+            im.layer === 'behind' &&
+            coords.x >= im.x &&
+            coords.x <= im.x + im.width &&
+            coords.y >= im.y &&
+            coords.y <= im.y + im.height,
+        );
+      if (hitBehindImg) {
+        this.selectedElementId.set(hitBehindImg.id);
         this.editingTextBlock.set(null);
         this.sidePanelMode.set('inspector');
+        this.draggingImage = { id: hitBehindImg.id, startX: hitBehindImg.x, startY: hitBehindImg.y, moved: false };
         this.dragStart = coords;
-        void this.renderCurrentPage();
-        return;
-      }
-      const hitField = this.state().formFields.find(
-        (f) =>
-          f.pageIndex === pageIdx &&
-          coords.x >= f.x &&
-          coords.x <= f.x + f.width &&
-          coords.y >= f.y &&
-          coords.y <= f.y + f.height,
-      );
-      if (hitField) {
-        this.selectedElementId.set(hitField.id);
-        this.editingTextBlock.set(null);
-        this.sidePanelMode.set('inspector');
-        if (hitField.kind === 'checkbox') {
-          this.updateFormFieldValue(hitField.id, !hitField.value);
-        }
-        void this.renderCurrentPage();
+        void this.renderCurrentPage(true);
         return;
       }
       if (tool === 'edit-text') {
@@ -991,77 +1389,277 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
     }
 
     if (tool === 'sticky') {
-      const noteText = window.prompt('Texto de la nota adhesiva:', 'Revisar este párrafo');
-      if (!noteText) return;
       this.addAnnotation({
         id: `ann-${crypto.randomUUID().slice(0, 6)}`,
         pageIndex: pageIdx,
         kind: 'sticky',
-        x: coords.x,
-        y: coords.y,
-        width: 26,
-        height: 26,
+        x: Math.max(0, coords.x - 14),
+        y: Math.max(0, coords.y - 14),
+        width: 28,
+        height: 28,
         color: '#fef08a',
-        text: noteText,
-        author: this.signerDisplayName(),
+        text: 'Nueva nota',
+        author: 'Usuario Weave',
         createdAt: new Date().toISOString(),
       });
+      this.sidePanelMode.set('inspector');
+      this.activeTool.set('select');
       return;
     }
 
     if (tool === 'stamp') {
+      const label = this.activeStampLabel();
+      const stampColor =
+        label === 'APROBADO'
+          ? '#16a34a'
+          : label === 'BORRADOR'
+            ? '#d97706'
+            : label === 'REVISADO'
+              ? '#2563eb'
+              : '#dc2626';
       this.addAnnotation({
         id: `ann-${crypto.randomUUID().slice(0, 6)}`,
         pageIndex: pageIdx,
         kind: 'stamp',
-        x: coords.x - 60,
-        y: coords.y - 18,
+        x: Math.max(0, coords.x - 62),
+        y: Math.max(0, coords.y - 18),
         width: 124,
         height: 36,
-        color: '#dc2626',
-        stampLabel: this.activeStampLabel(),
-        author: this.signerDisplayName(),
+        color: stampColor,
+        stampLabel: label,
+        author: 'Usuario Weave',
         createdAt: new Date().toISOString(),
       });
-      return;
-    }
-
-    if (tool === 'sign') {
-      const field: PdfFormFieldItem = {
-        id: `sig-${crypto.randomUUID().slice(0, 6)}`,
-        pageIndex: pageIdx,
-        kind: 'signature',
-        name: 'Firma',
-        x: coords.x - 80,
-        y: coords.y - 18,
-        width: 170,
-        height: 36,
-        value: `Firmado por ${this.signerDisplayName()}`,
-      };
-      this.state.update((s) => ({ ...s, formFields: [...s.formFields, field] }));
-      this.selectedElementId.set(field.id);
-      this.markDirty();
-      void this.renderCurrentPage();
+      this.sidePanelMode.set('inspector');
       return;
     }
 
     if (tool === 'draw') {
       this.freehandPoints = [coords];
       this.dragStart = coords;
+      this.liveAnnotationPreview = {
+        pageIndex: pageIdx,
+        kind: 'draw',
+        color: this.drawColor(),
+        strokeWidth: this.drawStrokeWidth(),
+        points: [coords],
+      };
       return;
     }
 
-    if (tool === 'highlight' || tool === 'underline' || tool === 'strike' || tool === 'redact' || tool === 'form-field') {
+    if (tool === 'highlight') {
       this.dragStart = coords;
+      this.liveAnnotationPreview = {
+        pageIndex: pageIdx,
+        kind: 'highlight',
+        color: this.highlightColor(),
+        x: coords.x,
+        y: coords.y,
+        width: 0,
+        height: 0,
+      };
     }
+  }
+
+  private scheduleDragRender(): void {
+    if (this.dragRenderRafId !== null) return;
+    this.dragRenderRafId = requestAnimationFrame(() => {
+      this.dragRenderRafId = null;
+      const page = this.activePage();
+      if (!page) return;
+      if (this.viewMode() === 'single') {
+        const canvas = this.pdfCanvasRef?.nativeElement;
+        if (canvas) {
+          void this.engine.renderPageToCanvas(canvas, page, this.state(), this.zoom(), this.selectedElementId(), this.liveAnnotationPreview);
+        }
+        return;
+      }
+      const idx = this.activePageIndex();
+      const canvas =
+        this.mountedScrollCanvases.get(idx) ??
+        this.scrollCanvasRefs?.toArray().find((ref) => Number(ref.nativeElement.dataset['pageIndex']) === idx)?.nativeElement;
+      if (canvas) {
+        void this.engine.renderPageToCanvas(canvas, page, this.state(), this.zoom(), this.selectedElementId(), this.liveAnnotationPreview);
+      }
+    });
   }
 
   onCanvasPointerMove(event: PointerEvent): void {
     if (!this.dragStart) return;
     const coords = this.toPageCoords(event);
     if (!coords) return;
+    if (this.resizingText) {
+      const dx = coords.x - this.dragStart.x;
+      const dy = coords.y - this.dragStart.y;
+      const nextW = Math.max(40, Math.round(this.resizingText.startWidth + dx));
+      const nextH =
+        this.resizingText.mode === 'corner'
+          ? Math.max(20, Math.round(this.resizingText.startHeight + dy))
+          : this.resizingText.startHeight;
+      this.resizingText.changed = true;
+      const targetId = this.resizingText.id;
+      this.state.update((s) => ({
+        ...s,
+        textBlocks: s.textBlocks.map((b) =>
+          b.id === targetId ? { ...b, width: nextW, height: nextH, edited: true } : b,
+        ),
+      }));
+      this.syncEditingBlockWithState();
+      this.scheduleDragRender();
+      return;
+    }
+    if (this.resizingImage) {
+      const dx = coords.x - this.dragStart.x;
+      const dy = coords.y - this.dragStart.y;
+      const h = this.resizingImage.handle;
+      const minSize = 24;
+      let nextX = this.resizingImage.startX;
+      let nextY = this.resizingImage.startY;
+      let nextW = this.resizingImage.startWidth;
+      let nextH = this.resizingImage.startHeight;
+
+      if (h === 'e' || h === 'ne' || h === 'se') {
+        nextW = Math.max(minSize, Math.round(this.resizingImage.startWidth + dx));
+      }
+      if (h === 's' || h === 'se' || h === 'sw') {
+        nextH = Math.max(minSize, Math.round(this.resizingImage.startHeight + dy));
+      }
+      if (h === 'w' || h === 'nw' || h === 'sw') {
+        const rightEdge = this.resizingImage.startX + this.resizingImage.startWidth;
+        nextW = Math.max(minSize, Math.round(this.resizingImage.startWidth - dx));
+        nextX = Math.max(0, rightEdge - nextW);
+      }
+      if (h === 'n' || h === 'nw' || h === 'ne') {
+        const bottomEdge = this.resizingImage.startY + this.resizingImage.startHeight;
+        nextH = Math.max(minSize, Math.round(this.resizingImage.startHeight - dy));
+        nextY = Math.max(0, bottomEdge - nextH);
+      }
+
+      this.resizingImage.changed = true;
+      const targetId = this.resizingImage.id;
+      this.state.update((s) => ({
+        ...s,
+        images: s.images.map((im) =>
+          im.id === targetId ? { ...im, x: nextX, y: nextY, width: nextW, height: nextH } : im,
+        ),
+      }));
+      this.scheduleDragRender();
+      return;
+    }
+    if (this.draggingImage) {
+      const dx = coords.x - this.dragStart.x;
+      const dy = coords.y - this.dragStart.y;
+      if (!this.draggingImage.moved && Math.hypot(dx, dy) > 2) {
+        this.pushUndoSnapshot();
+        this.draggingImage.moved = true;
+      }
+      if (this.draggingImage.moved) {
+        const targetId = this.draggingImage.id;
+        const nextX = Math.max(0, Math.round(this.draggingImage.startX + dx));
+        const nextY = Math.max(0, Math.round(this.draggingImage.startY + dy));
+        this.state.update((s) => ({
+          ...s,
+          images: s.images.map((im) =>
+            im.id === targetId ? { ...im, x: nextX, y: nextY } : im,
+          ),
+        }));
+        this.scheduleDragRender();
+      }
+      return;
+    }
+    if (this.resizingOverlay) {
+      const dx = coords.x - this.dragStart.x;
+      const dy = coords.y - this.dragStart.y;
+      const minW = this.resizingOverlay.kind === 'media' ? 120 : 40;
+      const minH = this.resizingOverlay.kind === 'media' ? 30 : 18;
+      const nextW = Math.max(minW, Math.round(this.resizingOverlay.startWidth + dx));
+      const nextH =
+        this.resizingOverlay.mode === 'corner'
+          ? Math.max(minH, Math.round(this.resizingOverlay.startHeight + dy))
+          : this.resizingOverlay.startHeight;
+      this.resizingOverlay.changed = true;
+      const { kind, id } = this.resizingOverlay;
+      this.state.update((s) => ({
+        ...s,
+        structural: {
+          ...s.structural,
+          links: kind === 'link' ? s.structural.links.map((l) => (l.id === id ? { ...l, width: nextW, height: nextH } : l)) : s.structural.links,
+          media: kind === 'media' ? s.structural.media.map((m) => (m.id === id ? { ...m, width: nextW, height: nextH } : m)) : s.structural.media,
+        },
+      }));
+      this.scheduleDragRender();
+      return;
+    }
+    if (this.draggingOverlay) {
+      const dx = coords.x - this.dragStart.x;
+      const dy = coords.y - this.dragStart.y;
+      if (!this.draggingOverlay.moved && Math.hypot(dx, dy) > 2) {
+        this.pushUndoSnapshot();
+        this.draggingOverlay.moved = true;
+      }
+      if (this.draggingOverlay.moved) {
+        const { kind, id, startX, startY } = this.draggingOverlay;
+        const nextX = Math.max(0, Math.round(startX + dx));
+        const nextY = Math.max(0, Math.round(startY + dy));
+        this.state.update((s) => ({
+          ...s,
+          structural: {
+            ...s.structural,
+            links: kind === 'link' ? s.structural.links.map((l) => (l.id === id ? { ...l, x: nextX, y: nextY } : l)) : s.structural.links,
+            media: kind === 'media' ? s.structural.media.map((m) => (m.id === id ? { ...m, x: nextX, y: nextY } : m)) : s.structural.media,
+          },
+        }));
+        this.scheduleDragRender();
+      }
+      return;
+    }
+    if (this.draggingAnnotation) {
+      const dx = coords.x - this.dragStart.x;
+      const dy = coords.y - this.dragStart.y;
+      if (!this.draggingAnnotation.moved && Math.hypot(dx, dy) > 2) {
+        this.pushUndoSnapshot();
+        this.draggingAnnotation.moved = true;
+      }
+      if (this.draggingAnnotation.moved) {
+        const { id, startX, startY, startPoints } = this.draggingAnnotation;
+        const nextX = Math.max(0, Math.round(startX + dx));
+        const nextY = Math.max(0, Math.round(startY + dy));
+        const shiftX = nextX - startX;
+        const shiftY = nextY - startY;
+        this.state.update((s) => ({
+          ...s,
+          annotations: s.annotations.map((a) =>
+            a.id === id
+              ? {
+                  ...a,
+                  x: nextX,
+                  y: nextY,
+                  points: startPoints ? startPoints.map((p) => ({ x: p.x + shiftX, y: p.y + shiftY })) : a.points,
+                }
+              : a,
+          ),
+        }));
+        this.scheduleDragRender();
+      }
+      return;
+    }
     if (this.activeTool() === 'draw') {
       this.freehandPoints.push(coords);
+      if (this.liveAnnotationPreview) {
+        this.liveAnnotationPreview = { ...this.liveAnnotationPreview, points: [...this.freehandPoints] };
+      }
+      this.scheduleDragRender();
+      return;
+    }
+    if (this.activeTool() === 'highlight' && this.liveAnnotationPreview) {
+      this.liveAnnotationPreview = {
+        ...this.liveAnnotationPreview,
+        x: Math.min(this.dragStart.x, coords.x),
+        y: Math.min(this.dragStart.y, coords.y),
+        width: Math.abs(coords.x - this.dragStart.x),
+        height: Math.abs(coords.y - this.dragStart.y),
+      };
+      this.scheduleDragRender();
     }
   }
 
@@ -1069,8 +1667,63 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
     if (!this.dragStart) return;
     const start = this.dragStart;
     const draggedText = this.draggingTextId;
+    const resizedText = this.resizingText;
+    const draggedImg = this.draggingImage;
+    const resizedImg = this.resizingImage;
+    const draggedOverlay = this.draggingOverlay;
+    const resizedOverlay = this.resizingOverlay;
+    const draggedAnn = this.draggingAnnotation;
     this.dragStart = null;
     this.draggingTextId = null;
+    this.resizingText = null;
+    this.draggingImage = null;
+    this.resizingImage = null;
+    this.draggingOverlay = null;
+    this.resizingOverlay = null;
+    this.draggingAnnotation = null;
+    this.liveAnnotationPreview = null;
+    if (resizedText) {
+      if (resizedText.changed) {
+        this.markDirty();
+        void this.renderCurrentPage(true);
+      }
+      return;
+    }
+    if (resizedImg) {
+      if (resizedImg.changed) {
+        this.markDirty();
+        void this.renderCurrentPage(true);
+      }
+      return;
+    }
+    if (draggedImg) {
+      if (draggedImg.moved) {
+        this.markDirty();
+        void this.renderCurrentPage(true);
+      }
+      return;
+    }
+    if (resizedOverlay) {
+      if (resizedOverlay.changed) {
+        this.markDirty();
+        void this.renderCurrentPage(true);
+      }
+      return;
+    }
+    if (draggedOverlay) {
+      if (draggedOverlay.moved) {
+        this.markDirty();
+        void this.renderCurrentPage(true);
+      }
+      return;
+    }
+    if (draggedAnn) {
+      if (draggedAnn.moved) {
+        this.markDirty();
+        void this.renderCurrentPage(true);
+      }
+      return;
+    }
     const end = this.toPageCoords(event) || start;
     const tool = this.activeTool();
     const pageIdx = pageIndex ?? this.activePageIndex();
@@ -1122,8 +1775,9 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
         y: Math.min(...ys),
         width: Math.max(8, Math.max(...xs) - Math.min(...xs)),
         height: Math.max(8, Math.max(...ys) - Math.min(...ys)),
-        color: '#dc2626',
-        author: this.signerDisplayName(),
+        color: this.drawColor(),
+        strokeWidth: this.drawStrokeWidth(),
+        author: 'Usuario Weave',
         createdAt: new Date().toISOString(),
         points: [...this.freehandPoints],
       });
@@ -1136,49 +1790,19 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
     const width = Math.max(24, Math.abs(end.x - start.x));
     const height = Math.max(14, Math.abs(end.y - start.y));
 
-    if (tool === 'highlight' || tool === 'underline' || tool === 'strike') {
+    if (tool === 'highlight') {
       this.addAnnotation({
         id: `ann-${crypto.randomUUID().slice(0, 6)}`,
         pageIndex: pageIdx,
-        kind: tool,
+        kind: 'highlight',
         x,
         y,
         width,
         height,
-        color: tool === 'highlight' ? '#fde047' : tool === 'underline' ? '#2563eb' : '#dc2626',
-        author: this.signerDisplayName(),
+        color: this.highlightColor(),
+        author: 'Usuario Weave',
         createdAt: new Date().toISOString(),
       });
-    } else if (tool === 'redact') {
-      this.state.update((s) => ({
-        ...s,
-        security: {
-          ...s.security,
-          redactions: [
-            ...s.security.redactions,
-            { id: `red-${crypto.randomUUID().slice(0, 6)}`, pageIndex: pageIdx, x, y, width, height, applied: false },
-          ],
-        },
-      }));
-      this.markDirty();
-      void this.renderCurrentPage();
-    } else if (tool === 'form-field') {
-      const field: PdfFormFieldItem = {
-        id: `fld-${crypto.randomUUID().slice(0, 6)}`,
-        pageIndex: pageIdx,
-        kind: 'text',
-        name: `Campo_${this.state().formFields.length + 1}`,
-        x,
-        y,
-        width: Math.max(110, width),
-        height: Math.max(22, height),
-        value: '',
-      };
-      this.state.update((s) => ({ ...s, formFields: [...s.formFields, field] }));
-      this.selectedElementId.set(field.id);
-      this.sidePanelMode.set('inspector');
-      this.markDirty();
-      void this.renderCurrentPage();
     }
   }
 
@@ -1257,6 +1881,7 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
     if (!dataUrl) return;
     const selected = replaceSelected ? this.selectedImage() : null;
     if (selected) {
+      this.pushUndoSnapshot();
       this.state.update((s) => ({
         ...s,
         images: s.images.map((im) =>
@@ -1264,26 +1889,87 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
         ),
       }));
     } else {
+      const dims = await new Promise<{ width: number; height: number }>((resolve) => {
+        const probe = new Image();
+        probe.onload = () => {
+          const maxW = 240;
+          const nw = probe.naturalWidth || 180;
+          const nh = probe.naturalHeight || 120;
+          const scale = nw > maxW ? maxW / nw : 1;
+          resolve({ width: Math.max(48, Math.round(nw * scale)), height: Math.max(48, Math.round(nh * scale)) });
+        };
+        probe.onerror = () => resolve({ width: 180, height: 120 });
+        probe.src = dataUrl;
+      });
+      this.pushUndoSnapshot();
       const item: PdfImageOverlay = {
         id: `img-${crypto.randomUUID().slice(0, 6)}`,
         pageIndex: this.activePageIndex(),
         x: 72,
         y: 120,
-        width: 180,
-        height: 120,
+        width: dims.width,
+        height: dims.height,
         dataUrl,
         mime: file.type || 'image/png',
         cropTopPct: 0,
         cropRightPct: 0,
         cropBottomPct: 0,
         cropLeftPct: 0,
+        layer: 'front',
+        opacity: 1,
+        rotationDeg: 0,
       };
       this.state.update((s) => ({ ...s, images: [...s.images, item] }));
       this.selectedElementId.set(item.id);
+      this.editingTextBlock.set(null);
+      this.activeTool.set('select');
       this.sidePanelMode.set('inspector');
     }
     this.markDirty();
-    void this.renderCurrentPage();
+    void this.renderCurrentPage(true);
+  }
+
+  updateSelectedImage(patch: Partial<PdfImageOverlay>): void {
+    const img = this.selectedImage();
+    if (!img) return;
+    this.pushUndoSnapshot();
+    this.state.update((s) => ({
+      ...s,
+      images: s.images.map((im) => (im.id === img.id ? { ...im, ...patch } : im)),
+    }));
+    this.markDirty();
+    void this.renderCurrentPage(true);
+  }
+
+  alignSelectedImage(align: 'left' | 'center' | 'right'): void {
+    const img = this.selectedImage();
+    const page = this.activePage();
+    if (!img || !page) return;
+    const margin = 36;
+    const nextX =
+      align === 'left'
+        ? margin
+        : align === 'right'
+          ? Math.max(margin, Math.round(page.widthPt - img.width - margin))
+          : Math.max(0, Math.round((page.widthPt - img.width) / 2));
+    this.updateSelectedImage({ x: nextX });
+  }
+
+  deleteSelectedImage(): void {
+    const img = this.selectedImage();
+    if (!img) return;
+    this.pushUndoSnapshot();
+    this.state.update((s) => ({
+      ...s,
+      images:
+        img.originX !== undefined
+          ? s.images.map((im) => (im.id === img.id ? { ...im, deleted: true } : im))
+          : s.images.filter((im) => im.id !== img.id),
+    }));
+    this.selectedElementId.set(null);
+    this.markDirty();
+    void this.renderCurrentPage(true);
+    this.notify(this.txt('Imagen eliminada.', 'Image deleted.'));
   }
 
   updateSelectedImageCrop(side: 'cropTopPct' | 'cropRightPct' | 'cropBottomPct' | 'cropLeftPct', value: number): void {
@@ -1295,7 +1981,7 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
       images: s.images.map((im) => (im.id === img.id ? { ...im, [side]: clamped } : im)),
     }));
     this.markDirty();
-    void this.renderCurrentPage();
+    void this.renderCurrentPage(true);
   }
 
   async runOcrCurrentPage(): Promise<void> {
@@ -1347,54 +2033,503 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
 
   addLinkToPage(): void {
     const url = window.prompt('URL del enlace:', 'https://');
-    if (!url) return;
+    if (!url || !url.trim()) return;
+    this.insertLinkItem(url.trim(), url.trim(), 'text');
+  }
+
+  confirmAddLink(): void {
+    const rawUrl = this.linkDraftUrl().trim();
+    if (!rawUrl || rawUrl === 'https://') {
+      this.notify('Ingresa una URL válida.');
+      return;
+    }
+    const url = /^https?:\/\/|^mailto:/i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+    const label = this.linkDraftLabel().trim() || url;
+    this.insertLinkItem(url, label, this.linkDraftStyle());
+    this.closeRibbonMenu();
+  }
+
+  private insertLinkItem(url: string, label: string, style: 'text' | 'area'): void {
+    this.pushUndoSnapshot();
+    const approxWidth = Math.max(100, Math.min(340, Math.round(label.length * 7.2) + 16));
+    const item: PdfLinkItem = {
+      id: `lnk-${crypto.randomUUID().slice(0, 6)}`,
+      pageIndex: this.activePageIndex(),
+      x: 72,
+      y: 100,
+      width: approxWidth,
+      height: 24,
+      url,
+      label,
+      style,
+      fontSize: 12,
+    };
     this.state.update((s) => ({
       ...s,
       structural: {
         ...s.structural,
-        links: [
-          ...s.structural.links,
-          { id: `lnk-${crypto.randomUUID().slice(0, 5)}`, pageIndex: this.activePageIndex(), x: 72, y: 100, width: 160, height: 22, url, label: url },
-        ],
+        links: [...s.structural.links, item],
+      },
+    }));
+    this.selectedElementId.set(item.id);
+    this.editingTextBlock.set(null);
+    this.activeTool.set('select');
+    this.sidePanelMode.set('inspector');
+    this.markDirty();
+    void this.renderCurrentPage(true);
+  }
+
+  updateSelectedLink(patch: Partial<PdfLinkItem>): void {
+    const lnk = this.selectedLink();
+    if (!lnk) return;
+    this.pushUndoSnapshot();
+    this.state.update((s) => ({
+      ...s,
+      structural: {
+        ...s.structural,
+        links: s.structural.links.map((l) => (l.id === lnk.id ? { ...l, ...patch } : l)),
       },
     }));
     this.markDirty();
-    void this.renderCurrentPage();
+    void this.renderCurrentPage(true);
+  }
+
+  deleteSelectedLink(): void {
+    const lnk = this.selectedLink();
+    if (!lnk) return;
+    this.pushUndoSnapshot();
+    this.state.update((s) => ({
+      ...s,
+      structural: {
+        ...s.structural,
+        links:
+          lnk.originX !== undefined
+            ? s.structural.links.map((l) => (l.id === lnk.id ? { ...l, deleted: true } : l))
+            : s.structural.links.filter((l) => l.id !== lnk.id),
+      },
+    }));
+    this.selectedElementId.set(null);
+    this.markDirty();
+    void this.renderCurrentPage(true);
+  }
+
+  openLinkUrl(url: string): void {
+    const clean = (url || '').trim();
+    if (!clean) return;
+    const normalized = /^https?:\/\/|^mailto:/i.test(clean) ? clean : `https://${clean}`;
+    window.open(normalized, '_blank', 'noopener,noreferrer');
+  }
+
+  getUserLinksForPage(pageIndex: number): PdfLinkItem[] {
+    return this.state().structural.links.filter((l) => l.pageIndex === pageIndex && !l.deleted);
+  }
+
+  getUserMediaForPage(pageIndex: number): PdfMediaItem[] {
+    return this.state().structural.media.filter((m) => m.pageIndex === pageIndex && !m.deleted);
   }
 
   addMultimediaToPage(kind: 'audio' | 'video'): void {
-    const title = window.prompt(`Título del ${kind}:`, kind === 'audio' ? 'Nota de voz' : 'Video explicativo');
-    if (!title) return;
+    void this.uploadMediaFile(kind, false);
+  }
+
+  confirmAddMediaFromUrl(kind: 'audio' | 'video'): void {
+    const rawUrl = this.mediaDraftUrl().trim();
+    if (!rawUrl) {
+      this.notify('Ingresa una URL o selecciona un archivo.');
+      return;
+    }
+    const url = /^https?:\/\/|^data:/i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+    const title = this.mediaDraftTitle().trim() || (kind === 'audio' ? 'Nota de voz' : 'Video');
+    const ytMatch = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/shorts\/|youtube\.com\/embed\/)([A-Za-z0-9_-]{6,})/);
+    const posterDataUrl = kind === 'video' && ytMatch?.[1] ? `https://i.ytimg.com/vi/${ytMatch[1]}/hqdefault.jpg` : undefined;
+    const id = this.insertMediaItem({ kind, title, url, sourceType: 'url', posterDataUrl });
+    if (kind === 'video' && !posterDataUrl && this.isDirectPlayableUrl(url)) {
+      void this.captureVideoPosterFrame(url).then((frame) => {
+        if (frame) this.patchMediaPoster(id, frame);
+      });
+    }
+    this.closeRibbonMenu();
+  }
+
+  async uploadMediaFile(kind: 'audio' | 'video', replaceSelected = false): Promise<void> {
+    const accept = kind === 'audio' ? 'audio/*' : 'video/*';
+    const file = await this.pickFile(accept);
+    if (!file) return;
+    const blobUrl = URL.createObjectURL(file);
+    const posterDataUrl = kind === 'video' ? await this.captureVideoPosterFrame(blobUrl) : undefined;
+    const selected = replaceSelected ? this.selectedMedia() : null;
+    let targetId: string;
+    if (selected) {
+      targetId = selected.id;
+      const prevBlob = this.mediaObjectUrls.get(selected.id);
+      if (prevBlob) URL.revokeObjectURL(prevBlob);
+      this.mediaObjectUrls.set(selected.id, blobUrl);
+      this.updateSelectedMedia({
+        url: blobUrl,
+        mime: file.type,
+        sourceType: 'file',
+        title: selected.title || file.name,
+        posterDataUrl,
+      });
+      if (this.playingMedia()?.id === selected.id) {
+        this.playingMedia.set({ ...selected, url: blobUrl, mime: file.type, sourceType: 'file', posterDataUrl });
+      }
+    } else {
+      const title = this.mediaDraftTitle().trim() || file.name.replace(/\.[^.]+$/, '');
+      targetId = this.insertMediaItem({ kind, title, url: blobUrl, mime: file.type, sourceType: 'file', posterDataUrl });
+      this.mediaObjectUrls.set(targetId, blobUrl);
+      this.closeRibbonMenu();
+    }
+
+    // Sube el archivo a la nube de Weave en segundo plano para no incrustar el binario en el PDF
+    void this.syncMediaFileToCloud(targetId, file);
+  }
+
+  private async syncMediaFileToCloud(mediaId: string, file: File): Promise<void> {
+    try {
+      const noteId = this.note && !this.notesService.isLocalNoteId(this.note._id) ? this.note._id : undefined;
+      const res = await firstValueFrom(this.notesService.uploadAsset(file, noteId));
+      if (!res?.url) return;
+      const fullCloudUrl = /^https?:\/\//i.test(res.url)
+        ? res.url
+        : environment.serverBaseUrl
+          ? `${environment.serverBaseUrl}${res.url}`
+          : res.url;
+      this.state.update((s) => ({
+        ...s,
+        structural: {
+          ...s.structural,
+          media: s.structural.media.map((m) =>
+            m.id === mediaId ? { ...m, url: fullCloudUrl, sourceType: 'url', mime: res.mimeType || m.mime } : m,
+          ),
+        },
+      }));
+      this.markDirty();
+      this.notify(this.txt('Multimedia guardado en la nube.', 'Media saved to cloud.'));
+    } catch {
+      // Si está sin conexión o sin sesión, sigue funcionando localmente con el blobUrl actual
+    }
+  }
+
+  private patchMediaPoster(id: string, posterDataUrl: string): void {
     this.state.update((s) => ({
       ...s,
       structural: {
         ...s.structural,
-        media: [
-          ...s.structural.media,
-          { id: `med-${crypto.randomUUID().slice(0, 5)}`, pageIndex: this.activePageIndex(), x: 72, y: 140, kind, title, url: '' },
-        ],
+        media: s.structural.media.map((m) => (m.id === id ? { ...m, posterDataUrl } : m)),
+      },
+    }));
+    void this.renderCurrentPage(true);
+  }
+
+  private captureVideoPosterFrame(videoUrl: string): Promise<string | undefined> {
+    if (typeof document === 'undefined') return Promise.resolve(undefined);
+    return new Promise((resolve) => {
+      const video = document.createElement('video');
+      let settled = false;
+      const done = (result?: string) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+        resolve(result);
+      };
+      const timer = setTimeout(() => done(undefined), 3500);
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = 'auto';
+      if (/^https?:\/\//i.test(videoUrl)) {
+        video.crossOrigin = 'anonymous';
+      }
+      const capture = () => {
+        try {
+          const vw = video.videoWidth || 320;
+          const vh = video.videoHeight || 180;
+          const scale = Math.min(1, 640 / Math.max(1, vw));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(160, Math.round(vw * scale));
+          canvas.height = Math.max(90, Math.round(vh * scale));
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return done(undefined);
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          done(canvas.toDataURL('image/jpeg', 0.8));
+        } catch {
+          done(undefined);
+        }
+      };
+      video.addEventListener('loadeddata', () => {
+        if (Number.isFinite(video.duration) && video.duration > 0.6) {
+          video.currentTime = Math.min(0.5, video.duration * 0.15);
+        } else {
+          capture();
+        }
+      }, { once: true });
+      video.addEventListener('seeked', capture, { once: true });
+      video.addEventListener('error', () => done(undefined), { once: true });
+      video.src = videoUrl;
+      video.load();
+    });
+  }
+
+  private insertMediaItem(opts: {
+    kind: 'audio' | 'video';
+    title: string;
+    url: string;
+    mime?: string;
+    sourceType: 'file' | 'url';
+    posterDataUrl?: string;
+  }): string {
+    this.pushUndoSnapshot();
+    const item: PdfMediaItem = {
+      id: `med-${crypto.randomUUID().slice(0, 6)}`,
+      pageIndex: this.activePageIndex(),
+      x: 72,
+      y: 140,
+      width: opts.kind === 'video' ? 320 : 240,
+      height: opts.kind === 'video' ? 180 : 44,
+      kind: opts.kind,
+      title: opts.title,
+      url: opts.url,
+      mime: opts.mime,
+      sourceType: opts.sourceType,
+      posterDataUrl: opts.posterDataUrl,
+    };
+    this.state.update((s) => ({
+      ...s,
+      structural: {
+        ...s.structural,
+        media: [...s.structural.media, item],
+      },
+    }));
+    this.selectedElementId.set(item.id);
+    this.editingTextBlock.set(null);
+    this.activeTool.set('select');
+    this.sidePanelMode.set('inspector');
+    this.markDirty();
+    void this.renderCurrentPage(true);
+    return item.id;
+  }
+
+  updateSelectedMedia(patch: Partial<PdfMediaItem>): void {
+    const media = this.selectedMedia();
+    if (!media) return;
+    this.pushUndoSnapshot();
+    this.state.update((s) => ({
+      ...s,
+      structural: {
+        ...s.structural,
+        media: s.structural.media.map((m) => (m.id === media.id ? { ...m, ...patch } : m)),
       },
     }));
     this.markDirty();
-    void this.renderCurrentPage();
+    void this.renderCurrentPage(true);
+  }
+
+  deleteSelectedMedia(): void {
+    const media = this.selectedMedia();
+    if (!media) return;
+    this.pushUndoSnapshot();
+    if (this.playingMedia()?.id === media.id) {
+      this.playingMedia.set(null);
+    }
+    this.state.update((s) => ({
+      ...s,
+      structural: {
+        ...s.structural,
+        media:
+          media.originX !== undefined
+            ? s.structural.media.map((m) => (m.id === media.id ? { ...m, deleted: true } : m))
+            : s.structural.media.filter((m) => m.id !== media.id),
+      },
+    }));
+    this.selectedElementId.set(null);
+    this.markDirty();
+    void this.renderCurrentPage(true);
+  }
+
+  playMediaItem(item: PdfMediaItem): void {
+    if (!item.url) {
+      this.notify('Este elemento multimedia no tiene archivo ni URL asignada.');
+      return;
+    }
+    // Asegura un alto mínimo visible si el usuario tenía una caja muy delgada de video
+    if (item.kind === 'video' && (item.height || 0) < 90) {
+      this.state.update((s) => ({
+        ...s,
+        structural: {
+          ...s.structural,
+          media: s.structural.media.map((m) => (m.id === item.id ? { ...m, height: 180, width: Math.max(240, m.width || 320) } : m)),
+        },
+      }));
+      const updated = this.state().structural.media.find((m) => m.id === item.id);
+      this.playingMedia.set(updated ?? item);
+      void this.renderCurrentPage(true);
+      return;
+    }
+    this.playingMedia.set(item);
+  }
+
+  isDirectPlayableUrl(url: string): boolean {
+    if (!url) return false;
+    if (url.startsWith('data:') || url.startsWith('blob:')) return true;
+    return /\.(mp3|wav|ogg|m4a|aac|flac|mp4|webm|mov|ogv)(\?.*)?$/i.test(url);
+  }
+
+  private resolvePlayableBlobOrUrl(item: PdfMediaItem): string | null {
+    const cached = this.mediaObjectUrls.get(item.id);
+    if (cached) return cached;
+    if (!item.url) return null;
+    if (item.url.startsWith('blob:')) return item.url;
+    if (item.url.startsWith('data:')) {
+      try {
+        const [header, b64] = item.url.split(',');
+        const mimeMatch = header.match(/data:([^;]+)/);
+        const mime = item.mime || mimeMatch?.[1] || (item.kind === 'audio' ? 'audio/mpeg' : 'video/mp4');
+        const bin = atob(b64 || '');
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const blobUrl = URL.createObjectURL(new Blob([bytes], { type: mime }));
+        this.mediaObjectUrls.set(item.id, blobUrl);
+        return blobUrl;
+      } catch {
+        return item.url;
+      }
+    }
+    if (
+      this.isDirectPlayableUrl(item.url) ||
+      item.mime?.startsWith('video/') ||
+      item.mime?.startsWith('audio/') ||
+      item.url.includes('/uploads/') ||
+      item.url.includes('/assets/')
+    ) {
+      return item.url;
+    }
+    return null;
+  }
+
+  private toEmbedUrl(rawUrl: string): string | null {
+    const url = (rawUrl || '').trim();
+    if (!url) return null;
+    const ytMatch =
+      url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/shorts\/|youtube\.com\/embed\/)([A-Za-z0-9_-]{6,})/) ||
+      null;
+    if (ytMatch?.[1]) {
+      return `https://www.youtube.com/embed/${ytMatch[1]}?autoplay=1`;
+    }
+    const vimeoMatch = url.match(/vimeo\.com\/(?:video\/)?(\d+)/);
+    if (vimeoMatch?.[1]) {
+      return `https://player.vimeo.com/video/${vimeoMatch[1]}?autoplay=1`;
+    }
+    const driveMatch = url.match(/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)/);
+    if (driveMatch?.[1]) {
+      return `https://drive.google.com/file/d/${driveMatch[1]}/preview`;
+    }
+    return null;
   }
 
   // --- Módulo 2: Organización de páginas y Bates ---
+  getPageDisplayWidth(p: PdfPageMeta | null | undefined): number {
+    if (!p) return 595;
+    const c = p.cropMarginsPt;
+    return Math.max(120, p.widthPt - (c?.left || 0) - (c?.right || 0));
+  }
+
+  getPageDisplayHeight(p: PdfPageMeta | null | undefined): number {
+    if (!p) return 842;
+    const c = p.cropMarginsPt;
+    return Math.max(120, p.heightPt - (c?.top || 0) - (c?.bottom || 0));
+  }
+
+  private async getWorkingPdfBytes(): Promise<Uint8Array> {
+    const source = await this.getSourcePdfBytes();
+    if (!this.hasUnsavedChanges()) return source;
+    return this.pdfService.savePdfWithEdits(source, this.state(), this.engine);
+  }
+
+  private remapPageOverlays(s: PdfDocumentState, indexMap: Map<number, number>): PdfDocumentState {
+    const remap = <T extends { pageIndex: number }>(items: T[]): T[] =>
+      items
+        .filter((item) => indexMap.has(item.pageIndex))
+        .map((item) => ({ ...item, pageIndex: indexMap.get(item.pageIndex)! }));
+    return {
+      ...s,
+      textBlocks: remap(s.textBlocks),
+      images: remap(s.images),
+      annotations: remap(s.annotations),
+      structural: {
+        ...s.structural,
+        links: remap(s.structural.links),
+        media: remap(s.structural.media),
+      },
+    };
+  }
+
+  private parsePageRanges(raw: string, totalPages: number): number[] {
+    const result: number[] = [];
+    const seen = new Set<number>();
+    for (const part of (raw || '').split(',')) {
+      const trimmed = part.trim();
+      if (!trimmed) continue;
+      const rangeMatch = trimmed.match(/^(\d+)\s*-\s*(\d+)$/);
+      if (rangeMatch) {
+        const a = Math.max(1, Math.min(totalPages, Number(rangeMatch[1])));
+        const b = Math.max(1, Math.min(totalPages, Number(rangeMatch[2])));
+        const step = a <= b ? 1 : -1;
+        for (let n = a; step > 0 ? n <= b : n >= b; n += step) {
+          if (!seen.has(n - 1)) {
+            seen.add(n - 1);
+            result.push(n - 1);
+          }
+        }
+      } else {
+        const single = Number.parseInt(trimmed, 10);
+        if (Number.isFinite(single) && single >= 1 && single <= totalPages && !seen.has(single - 1)) {
+          seen.add(single - 1);
+          result.push(single - 1);
+        }
+      }
+    }
+    return result;
+  }
+
   rotateCurrentPage(deltaDeg: 90 | -90): void {
     const idx = this.activePageIndex();
+    const targetPage = this.state().pages[idx];
+    if (!targetPage) return;
+    this.pushUndoSnapshot();
     this.state.update((s) => ({
       ...s,
       pages: s.pages.map((p) =>
-        p.pageIndex === idx ? { ...p, rotationDeg: (((p.rotationDeg + deltaDeg) % 360 + 360) % 360) as 0 | 90 | 180 | 270 } : p,
+        p.pageIndex === idx
+          ? {
+              ...p,
+              widthPt: p.heightPt,
+              heightPt: p.widthPt,
+              rotationDeg: (((p.rotationDeg + deltaDeg) % 360 + 360) % 360) as 0 | 90 | 180 | 270,
+            }
+          : p,
       ),
     }));
+    this.thumbnails.update((prev) => {
+      const next = { ...prev };
+      delete next[targetPage.id];
+      return next;
+    });
+    this.pageTextSpans.update((prev) => {
+      const next = { ...prev };
+      delete next[idx];
+      return next;
+    });
     this.markDirty();
-    void this.renderCurrentPage();
-    void this.generateVisibleThumbnails(this.activePageIndex());
+    void this.renderCurrentPage(true);
+    void this.generateVisibleThumbnails(idx);
   }
 
   cropCurrentPageMargins(marginPt = 18): void {
     const idx = this.activePageIndex();
+    this.pushUndoSnapshot();
     this.state.update((s) => ({
       ...s,
       pages: s.pages.map((p) =>
@@ -1412,7 +2547,70 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
       ),
     }));
     this.markDirty();
-    void this.renderCurrentPage();
+    void this.renderCurrentPage(true);
+  }
+
+  updatePageCropMargin(side: 'top' | 'right' | 'bottom' | 'left', value: number): void {
+    const idx = this.activePageIndex();
+    const clamped = Math.max(0, Math.min(250, Math.round(Number(value) || 0)));
+    this.pushUndoSnapshot();
+    this.state.update((s) => ({
+      ...s,
+      pages: s.pages.map((p) =>
+        p.pageIndex === idx
+          ? { ...p, cropMarginsPt: { ...p.cropMarginsPt, [side]: clamped } }
+          : p,
+      ),
+    }));
+    this.markDirty();
+    void this.renderCurrentPage(true);
+  }
+
+  resetCurrentPageCrop(): void {
+    const idx = this.activePageIndex();
+    this.pushUndoSnapshot();
+    this.state.update((s) => ({
+      ...s,
+      pages: s.pages.map((p) =>
+        p.pageIndex === idx ? { ...p, cropMarginsPt: { top: 0, right: 0, bottom: 0, left: 0 } } : p,
+      ),
+    }));
+    this.markDirty();
+    void this.renderCurrentPage(true);
+  }
+
+  async addBlankPage(): Promise<void> {
+    if (this.isBusy()) return;
+    this.isBusy.set(true);
+    try {
+      const curIdx = this.activePageIndex();
+      const curPage = this.activePage();
+      const working = await this.getWorkingPdfBytes();
+      const updated = await this.pdfService.addBlankPageAfter(
+        working,
+        curIdx,
+        curPage?.widthPt || 612,
+        curPage?.heightPt || 792,
+      );
+      await this.reloadFromBytes(updated, curIdx + 1);
+      this.notify(this.txt('Página en blanco agregada.', 'Blank page added.'));
+    } finally {
+      this.isBusy.set(false);
+    }
+  }
+
+  async duplicateCurrentPage(): Promise<void> {
+    if (this.isBusy()) return;
+    this.isBusy.set(true);
+    try {
+      const curIdx = this.activePageIndex();
+      const working = await this.getWorkingPdfBytes();
+      const updated = await this.pdfService.duplicatePageAt(working, curIdx);
+      await this.reloadFromBytes(updated, curIdx + 1);
+      this.notify(this.txt(`Página ${curIdx + 1} duplicada.`, `Page ${curIdx + 1} duplicated.`));
+    } finally {
+      this.isBusy.set(false);
+    }
   }
 
   deleteCurrentPage(): void {
@@ -1421,14 +2619,27 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
       return;
     }
     const idx = this.activePageIndex();
-    this.state.update((s) => ({
-      ...s,
-      pages: s.pages.filter((p) => p.pageIndex !== idx).map((p, i) => ({ ...p, pageIndex: i })),
-    }));
-    this.activePageIndex.set(Math.max(0, idx - 1));
+    this.pushUndoSnapshot();
+    const indexMap = new Map<number, number>();
+    let nextIdx = 0;
+    for (const p of this.state().pages) {
+      if (p.pageIndex !== idx) {
+        indexMap.set(p.pageIndex, nextIdx++);
+      }
+    }
+    this.state.update((s) => {
+      const remapped = this.remapPageOverlays(s, indexMap);
+      return {
+        ...remapped,
+        pages: s.pages.filter((p) => p.pageIndex !== idx).map((p, i) => ({ ...p, pageIndex: i })),
+      };
+    });
+    const clamped = Math.max(0, idx - 1);
+    this.activePageIndex.set(clamped);
+    this.pageInputText.set(String(clamped + 1));
     this.markDirty();
-    void this.renderCurrentPage();
-    void this.generateVisibleThumbnails(this.activePageIndex());
+    void this.renderCurrentPage(true);
+    void this.generateVisibleThumbnails(clamped);
   }
 
   onThumbDragStart(index: number): void {
@@ -1439,25 +2650,35 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
     const from = this.draggedThumbIndex;
     this.draggedThumbIndex = null;
     if (from === null || from === targetIndex) return;
+    this.pushUndoSnapshot();
     this.state.update((s) => {
       const copy = [...s.pages];
       const [moved] = copy.splice(from, 1);
       copy.splice(targetIndex, 0, moved);
-      return { ...s, pages: copy.map((p, i) => ({ ...p, pageIndex: i })) };
+      const indexMap = new Map<number, number>();
+      copy.forEach((p, newIdx) => indexMap.set(p.pageIndex, newIdx));
+      const remapped = this.remapPageOverlays(s, indexMap);
+      return { ...remapped, pages: copy.map((p, i) => ({ ...p, pageIndex: i })) };
     });
     this.activePageIndex.set(targetIndex);
+    this.pageInputText.set(String(targetIndex + 1));
     this.markDirty();
-    void this.renderCurrentPage();
+    void this.renderCurrentPage(true);
   }
 
   async mergeAnotherPdf(): Promise<void> {
     const file = await this.pickFile('.pdf,application/pdf');
     if (!file) return;
-    const other = new Uint8Array(await file.arrayBuffer());
-    const source = await this.getSourcePdfBytes();
-    const merged = await this.pdfService.mergePdfFiles([source, other]);
-    await this.reloadFromBytes(merged);
-    this.notify(`Combinado con "${file.name}".`);
+    this.isBusy.set(true);
+    try {
+      const other = new Uint8Array(await file.arrayBuffer());
+      const working = await this.getWorkingPdfBytes();
+      const merged = await this.pdfService.mergePdfFiles([working, other]);
+      await this.reloadFromBytes(merged, this.activePageIndex());
+      this.notify(`Combinado con "${file.name}".`);
+    } finally {
+      this.isBusy.set(false);
+    }
   }
 
   async splitPdfHere(): Promise<void> {
@@ -1465,123 +2686,156 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
       this.notify('Se necesitan al menos 2 páginas para dividir.');
       return;
     }
-    const source = await this.getSourcePdfBytes();
-    const [a, b] = await this.pdfService.splitPdfAtPage(source, this.activePageIndex() + 1);
+    const working = await this.getWorkingPdfBytes();
+    const [a, b] = await this.pdfService.splitPdfAtPage(working, this.activePageIndex() + 1);
     this.downloadBytes(a, `${this.state().title}_parte1.pdf`, 'application/pdf');
     this.downloadBytes(b, `${this.state().title}_parte2.pdf`, 'application/pdf');
+    this.closeRibbonMenu();
     this.notify('Documento dividido y descargado en 2 archivos.');
   }
 
+  async splitPdfByRange(): Promise<void> {
+    const total = this.state().pages.length;
+    if (total < 2) {
+      this.notify('Se necesitan al menos 2 páginas para dividir.');
+      return;
+    }
+    const raw = this.splitRangeInput().trim();
+    const segments = raw.split(',').map((s) => s.trim()).filter(Boolean);
+    if (!segments.length) {
+      this.notify('Ingresa un rango válido, por ejemplo: 1-3 o 1-2, 3-5.');
+      return;
+    }
+    const working = await this.getWorkingPdfBytes();
+    if (segments.length === 1) {
+      const picked = this.parsePageRanges(segments[0], total);
+      if (!picked.length || picked.length >= total) {
+        this.notify('El rango debe seleccionar entre 1 y el total menos 1 páginas.');
+        return;
+      }
+      const pickedSet = new Set(picked);
+      const rest = Array.from({ length: total }, (_, i) => i).filter((i) => !pickedSet.has(i));
+      const [partA, partB] = await Promise.all([
+        this.pdfService.extractPages(working, picked),
+        this.pdfService.extractPages(working, rest),
+      ]);
+      this.downloadBytes(partA, `${this.state().title}_parte1.pdf`, 'application/pdf');
+      this.downloadBytes(partB, `${this.state().title}_parte2.pdf`, 'application/pdf');
+      this.closeRibbonMenu();
+      this.notify(`Dividido en 2 archivos (${picked.length} y ${rest.length} págs.).`);
+      return;
+    }
+
+    let exported = 0;
+    for (let i = 0; i < segments.length; i++) {
+      const indices = this.parsePageRanges(segments[i], total);
+      if (!indices.length) continue;
+      const part = await this.pdfService.extractPages(working, indices);
+      this.downloadBytes(part, `${this.state().title}_parte${i + 1}.pdf`, 'application/pdf');
+      exported++;
+    }
+    this.closeRibbonMenu();
+    this.notify(exported ? `Documento dividido en ${exported} archivo(s).` : 'No se encontraron páginas válidas en el rango.');
+  }
+
   async extractCurrentPage(): Promise<void> {
-    const source = await this.getSourcePdfBytes();
-    const out = await this.pdfService.extractPages(source, [this.activePageIndex()]);
+    const working = await this.getWorkingPdfBytes();
+    const out = await this.pdfService.extractPages(working, [this.activePageIndex()]);
     this.downloadBytes(out, `${this.state().title}_pag_${this.activePageIndex() + 1}.pdf`, 'application/pdf');
+    this.closeRibbonMenu();
     this.notify(`Página ${this.activePageIndex() + 1} extraída.`);
+  }
+
+  async extractPagesByRange(): Promise<void> {
+    const total = this.state().pages.length;
+    const indices = this.parsePageRanges(this.extractRangeInput(), total);
+    if (!indices.length) {
+      this.notify(`Ingresa páginas válidas entre 1 y ${total} (ej. 1-3, 5).`);
+      return;
+    }
+    const working = await this.getWorkingPdfBytes();
+    const out = await this.pdfService.extractPages(working, indices);
+    const suffix = indices.length === 1 ? `pag_${indices[0] + 1}` : `pags_${indices.length}`;
+    this.downloadBytes(out, `${this.state().title}_${suffix}.pdf`, 'application/pdf');
+    this.closeRibbonMenu();
+    this.notify(`Se extrajeron ${indices.length} página(s).`);
   }
 
   toggleBates(enabled: boolean): void {
     this.state.update((s) => ({ ...s, bates: { ...s.bates, enabled } }));
     this.markDirty();
-    void this.renderCurrentPage();
+    void this.renderCurrentPage(true);
+  }
+
+  updateBates(patch: Partial<PdfDocumentState['bates']>): void {
+    this.state.update((s) => ({ ...s, bates: { ...s.bates, ...patch } }));
+    this.markDirty();
+    void this.renderCurrentPage(true);
   }
 
   // --- Módulo 3: Revisión y Comparación ---
   private addAnnotation(item: PdfAnnotationItem): void {
+    this.pushUndoSnapshot();
     this.state.update((s) => ({ ...s, annotations: [...s.annotations, item] }));
     this.selectedElementId.set(item.id);
     this.markDirty();
-    void this.renderCurrentPage();
+    void this.renderCurrentPage(true);
+  }
+
+  updateSelectedAnnotation(patch: Partial<PdfAnnotationItem>): void {
+    const ann = this.selectedAnnotation();
+    if (!ann) return;
+    this.pushUndoSnapshot();
+    this.state.update((s) => ({
+      ...s,
+      annotations: s.annotations.map((a) => (a.id === ann.id ? { ...a, ...patch } : a)),
+    }));
+    this.markDirty();
+    void this.renderCurrentPage(true);
+  }
+
+  deleteSelectedAnnotation(): void {
+    const ann = this.selectedAnnotation();
+    if (!ann) return;
+    this.pushUndoSnapshot();
+    this.state.update((s) => ({
+      ...s,
+      annotations:
+        ann.originX !== undefined
+          ? s.annotations.map((a) => (a.id === ann.id ? { ...a, deleted: true } : a))
+          : s.annotations.filter((a) => a.id !== ann.id),
+    }));
+    this.selectedElementId.set(null);
+    this.markDirty();
+    void this.renderCurrentPage(true);
+    this.notify(this.txt('Anotación eliminada.', 'Annotation deleted.'));
   }
 
   async compareWithPdfFile(): Promise<void> {
     const file = await this.pickFile('.pdf,application/pdf');
     if (!file) return;
     const other = new Uint8Array(await file.arrayBuffer());
-    const source = await this.getSourcePdfBytes();
-    const diffs = await this.pdfService.comparePdfBytes(source, other, this.engine);
+    const working = await this.getWorkingPdfBytes();
+    const diffs = await this.pdfService.comparePdfBytes(working, other, this.engine);
     this.comparisonDiffs.set(diffs);
     this.sidePanelMode.set('compare');
     this.notify(diffs.length ? `Se detectaron ${diffs.length} diferencia(s).` : 'Los documentos son idénticos.');
   }
 
-  // --- Módulo 4: Formularios y Firmas ---
-  autoDetectFields(): void {
-    const detected = this.pdfService.autoDetectFormFields(this.state().textBlocks);
-    if (!detected.length) {
-      this.notify('No se detectaron patrones de formulario (líneas o casillas).');
-      return;
-    }
-    this.state.update((s) => ({ ...s, formFields: [...s.formFields, ...detected] }));
-    this.markDirty();
-    void this.renderCurrentPage();
-    this.notify(`${detected.length} campo(s) detectado(s).`);
-  }
-
-  addFormFieldKind(kind: PdfFormFieldItem['kind']): void {
-    const field: PdfFormFieldItem = {
-      id: `fld-${crypto.randomUUID().slice(0, 6)}`,
-      pageIndex: this.activePageIndex(),
-      kind,
-      name: kind === 'checkbox' ? 'Acepto' : kind === 'dropdown' ? 'Opción' : kind === 'signature' ? 'Firma' : 'Campo',
-      x: 72,
-      y: 160 + (this.state().formFields.length % 6) * 34,
-      width: kind === 'checkbox' ? 20 : 180,
-      height: kind === 'checkbox' ? 20 : kind === 'signature' ? 36 : 24,
-      value: kind === 'checkbox' ? false : '',
-      options: kind === 'dropdown' ? ['Opción A', 'Opción B', 'Opción C'] : undefined,
-    };
-    this.state.update((s) => ({ ...s, formFields: [...s.formFields, field] }));
-    this.selectedElementId.set(field.id);
-    this.sidePanelMode.set('inspector');
-    this.markDirty();
-    void this.renderCurrentPage();
-  }
-
-  updateFormFieldValue(fieldId: string, value: string | boolean): void {
-    this.state.update((s) => ({
-      ...s,
-      formFields: s.formFields.map((f) => (f.id === fieldId ? { ...f, value } : f)),
-    }));
-    this.markDirty();
-    void this.renderCurrentPage();
-  }
-
-  requestElectronicSignature(): void {
-    const name = this.signatureRecipientName().trim();
-    const email = this.signatureRecipientEmail().trim();
-    if (!name || !email) {
-      this.notify('Ingresa nombre y correo del firmante.');
-      return;
-    }
-    this.state.update((s) => ({
-      ...s,
-      signatureRequests: [
-        ...s.signatureRequests,
-        {
-          id: `sigreq-${crypto.randomUUID().slice(0, 6)}`,
-          recipientName: name,
-          recipientEmail: email,
-          status: 'sent',
-          requestedAt: new Date().toLocaleString(),
-        },
-      ],
-    }));
-    this.signatureRecipientName.set('');
-    this.signatureRecipientEmail.set('');
-    this.markDirty();
-    this.notify(`Solicitud enviada a ${email}.`);
-  }
-
-  // --- Módulo 5: Conversión y Compresión ---
+  // --- Módulo 4: Conversión y Compresión ---
   async exportConverted(format: 'docx' | 'html' | 'png'): Promise<void> {
+    if (this.isBusy()) return;
     this.isBusy.set(true);
+    this.notify(`Generando y descargando ${format.toUpperCase()}…`, false);
     try {
       const baseName = this.state().title || 'documento';
       if (format === 'docx') {
-        const bytes = await this.pdfService.exportToDocxBytes(this.state());
+        const bytes = await this.pdfService.exportToDocxBytes(this.state(), this.engine);
         this.downloadBytes(bytes, `${baseName}.docx`, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
       } else if (format === 'html') {
-        const html = await this.pdfService.exportToHtmlString(this.state());
+        const html = await this.pdfService.exportToHtmlString(this.state(), this.engine, (page, total) => {
+          this.notify(`Exportando página ${page} de ${total} a HTML…`, false);
+        });
         this.downloadBytes(new TextEncoder().encode(html), `${baseName}.html`, 'text/html;charset=utf-8');
       } else {
         const page = this.activePage();
@@ -1590,161 +2844,65 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
           this.downloadBytes(png, `${baseName}_pag_${page.pageIndex + 1}.png`, 'image/png');
         }
       }
-      this.notify(`Exportado a ${format.toUpperCase()}.`);
+      this.notify(`Descargando "${baseName}.${format}"…`);
     } finally {
       this.isBusy.set(false);
     }
   }
 
   async createPdfFromAnyFile(): Promise<void> {
+    if (this.isBusy()) return;
     const file = await this.pickFile('.txt,.md,.html,.png,.jpg,.jpeg,.pdf');
     if (!file) return;
-    const bytes = await this.pdfService.createPdfFromFile(file);
-    await this.reloadFromBytes(bytes);
-    this.notify(`PDF generado desde "${file.name}".`);
+    this.isBusy.set(true);
+    try {
+      const bytes = await this.pdfService.createPdfFromFile(file);
+      await this.reloadFromBytes(bytes);
+      this.notify(`PDF generado desde "${file.name}".`);
+    } finally {
+      this.isBusy.set(false);
+    }
   }
 
   async compressDocument(): Promise<void> {
+    if (this.isBusy()) return;
     this.isBusy.set(true);
+    this.notify('Comprimiendo PDF…', false);
     try {
-      const source = await this.getSourcePdfBytes();
-      const beforeKb = Math.round(source.byteLength / 1024);
+      const working = await this.getWorkingPdfBytes();
+      const beforeKb = Math.round(working.byteLength / 1024);
       const compressed = await this.pdfService.compressPdf(this.state(), this.engine, this.compressionQuality());
-      await this.reloadFromBytes(compressed);
       const afterKb = Math.round(compressed.byteLength / 1024);
+      if (compressed.byteLength >= working.byteLength) {
+        this.notify(`El PDF ya está optimizado (${beforeKb} KB). Prueba con una calidad menor para reducir más.`);
+        return;
+      }
+      await this.reloadFromBytes(compressed, this.activePageIndex());
       this.notify(`PDF comprimido: ${beforeKb} KB → ${afterKb} KB.`);
     } finally {
       this.isBusy.set(false);
     }
   }
 
-  // --- Módulo 6: Seguridad, Redaction e ISO ---
-  async applyPermanentRedactions(): Promise<void> {
-    if (!this.state().security.redactions.length) {
-      this.notify('Marca primero las zonas sensibles con la herramienta Censurar.');
-      return;
-    }
-    this.state.update((s) => ({
-      ...s,
-      security: {
-        ...s.security,
-        redactions: s.security.redactions.map((r) => ({ ...r, applied: true })),
-      },
-    }));
-    const source = await this.getSourcePdfBytes();
-    const flattened = await this.pdfService.savePdfWithEdits(source, this.state(), this.engine);
-    await this.reloadFromBytes(flattened);
-    this.state.update((s) => ({ ...s, security: { ...s.security, redactions: [] } }));
-    this.markDirty();
-    this.notify('Censura irreversible aplicada: el texto/imágenes subyacentes fueron eliminados.');
-  }
-
-  setIsoStandard(std: PdfIsoStandard): void {
-    this.state.update((s) => ({ ...s, security: { ...s.security, isoStandard: std } }));
-    this.markDirty();
-  }
-
-  runAccessibilityCheck(): void {
-    this.accessibilityIssues.set(this.pdfService.runAccessibilityAudit(this.state()));
-    this.sidePanelMode.set('accessibility');
-  }
-
-  async exportProtectedAes256(): Promise<void> {
-    const pwd = this.state().security.password.trim();
-    if (!pwd) {
-      this.notify('Define una contraseña AES-256 antes de exportar.');
-      return;
-    }
-    const source = await this.getSourcePdfBytes();
-    const raw = await this.pdfService.savePdfWithEdits(source, this.state(), this.engine);
-    const enc = await this.pdfService.encryptBytesAes256(raw, pwd);
-    this.downloadBytes(enc, `${this.state().title || 'documento'}.pdf.aes256`, 'application/octet-stream');
-    this.notify('Paquete cifrado con AES-256-GCM exportado.');
-  }
-
-  // --- Módulo 7: Asistente IA y PDF Spaces ---
-  async runAiAction(mode: 'summary' | 'qa' | 'rewrite' | 'slides'): Promise<void> {
-    const text = this.state().textBlocks.map((b) => `[Pág. ${b.pageIndex + 1}] ${b.text}`).join('\n').slice(0, 6000);
-    if (mode === 'slides') {
-      this.notesService
-        .createNote(`${this.state().title} (Presentación)`, this.note.space || 'Research', 'slide')
-        .subscribe((created) => {
-          this.notify(`Presentación "${created.title}" creada desde el PDF.`);
-        });
-      return;
-    }
-    if (mode === 'rewrite' && this.editingTextBlock()) {
-      const b = this.editingTextBlock()!;
-      this.editingTextBlock.set({ ...b, text: `${b.text} (optimizado para mayor claridad)`, edited: true });
-      this.applyTextBlockEdit();
-      return;
-    }
-    const query =
-      mode === 'summary'
-        ? 'Resume los puntos clave citando la página [Pág. X].'
-        : this.aiPrompt().trim() || '¿Cuál es la idea principal del documento?';
-    this.sidePanelMode.set('ai');
-    const snippets = this.state()
-      .pages.map((p) => {
-        const pageText =
-          this.state()
-            .textBlocks.filter((b) => b.pageIndex === p.pageIndex)
-            .map((b) => b.text)
-            .join(' ') || p.ocrText || '';
-        return { page: p.pageIndex + 1, text: pageText.trim() };
-      })
-      .filter((item) => item.text.length > 0);
-    const terms = query
-      .toLowerCase()
-      .split(/\s+/)
-      .filter((w) => w.length > 3);
-    const matched =
-      mode === 'qa' && terms.length
-        ? snippets.filter((s) => terms.some((t) => s.text.toLowerCase().includes(t)))
-        : snippets;
-    const chosen = (matched.length ? matched : snippets).slice(0, 5);
-    const answer = chosen
-      .map((item) => `• [Pág. ${item.page}] ${item.text.slice(0, 180)}`)
-      .join('\n');
-    this.aiAnswer.set(answer || (text ? text.slice(0, 220) : 'Sin texto suficiente para analizar.'));
-    this.aiService.openSidebar?.();
-  }
-
-  addCurrentToPdfSpace(): void {
-    const s = this.state();
-    const exists = s.aiSpaceNotes.some((n) => n.noteId === this.note._id);
-    if (exists) return;
-    const excerpt = s.textBlocks.slice(0, 3).map((b) => b.text).join(' ').slice(0, 220);
-    this.state.update((st) => ({
-      ...st,
-      aiSpaceNotes: [...st.aiSpaceNotes, { noteId: this.note._id, title: st.title, pageCount: st.pages.length, excerpt }],
-    }));
-    this.sidePanelMode.set('ai');
-    this.markDirty();
-  }
-
-  toggleAudioSummary(): void {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      this.notify('Síntesis de voz no disponible en este entorno.');
-      return;
-    }
-    if (this.isSpeakingSummary()) {
-      window.speechSynthesis.cancel();
-      this.isSpeakingSummary.set(false);
-      return;
-    }
-    const text =
-      this.aiAnswer() ||
-      this.state().textBlocks.slice(0, 6).map((b) => b.text).join('. ');
-    if (!text) return;
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = 'es-ES';
-    utter.onend = () => this.isSpeakingSummary.set(false);
-    this.isSpeakingSummary.set(true);
-    window.speechSynthesis.speak(utter);
-  }
-
   // --- Guardado Local (Ctrl+S) / Workspace ---
+  async downloadPdf(): Promise<void> {
+    if (this.isBusy()) return;
+    this.isBusy.set(true);
+    this.notify('Generando y descargando PDF…', false);
+    try {
+      const source = await this.getSourcePdfBytes();
+      const outBytes = await this.pdfService.savePdfWithEdits(source, this.state(), this.engine);
+      const rawName = (this.state().title || 'documento').trim();
+      const fileName = rawName.toLowerCase().endsWith('.pdf') ? rawName : `${rawName}.pdf`;
+      this.downloadBytes(outBytes, fileName, 'application/pdf');
+      this.notify(`Descargando "${fileName}"…`);
+    } catch (err) {
+      this.notify(`Error al descargar PDF: ${err instanceof Error ? err.message : 'desconocido'}`);
+    } finally {
+      this.isBusy.set(false);
+    }
+  }
+
   async saveDocument(): Promise<void> {
     if (this.isBusy()) return;
     this.isBusy.set(true);
@@ -1778,16 +2936,29 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
     }
   }
 
-  private async reloadFromBytes(bytes: Uint8Array): Promise<void> {
+  private async reloadFromBytes(bytes: Uint8Array, targetPageIndex = 0): Promise<void> {
     this.currentPdfBytes = bytes;
     const loaded = await this.engine.loadDocument(bytes.slice());
+    const embedded = await this.engine.extractWeaveEmbeddedState();
     this.state.update((s) => ({
       ...s,
+      ...(embedded ?? {}),
+      structural: {
+        ...s.structural,
+        ...(embedded?.structural ?? {}),
+      },
+      bates: {
+        ...s.bates,
+        ...(embedded?.bates ?? {}),
+      },
+      images: embedded?.images ?? [],
+      annotations: embedded?.annotations ?? [],
       pages: loaded.pages,
       textBlocks: loaded.textBlocks,
     }));
-    this.activePageIndex.set(0);
-    this.pageInputText.set('1');
+    const clamped = Math.max(0, Math.min(Math.max(0, loaded.pages.length - 1), targetPageIndex));
+    this.activePageIndex.set(clamped);
+    this.pageInputText.set(String(clamped + 1));
     this.thumbnails.set({});
     this.outlineItems.set([]);
     this.pageTextSpans.set({});
@@ -1795,8 +2966,8 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
     this.searchMatches.set([]);
     this.activeSearchMatchIndex.set(-1);
     this.markDirty();
-    await this.renderCurrentPage();
-    void this.generateVisibleThumbnails(0);
+    await this.renderCurrentPage(true);
+    void this.generateVisibleThumbnails(clamped);
     void this.loadOutline();
   }
 
@@ -1808,8 +2979,20 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
     }
   }
 
-  private notify(msg: string): void {
+  private notify(msg: string, autoHide = true): void {
     this.statusMessage.set(msg);
+    if (this.statusHideTimer) {
+      clearTimeout(this.statusHideTimer);
+      this.statusHideTimer = null;
+    }
+    if (autoHide && msg) {
+      this.statusHideTimer = setTimeout(() => {
+        if (!this.isBusy()) {
+          this.statusMessage.set('');
+        }
+        this.statusHideTimer = null;
+      }, 3600);
+    }
   }
 
   private pickFile(accept: string): Promise<File | null> {

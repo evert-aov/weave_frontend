@@ -15,6 +15,63 @@
   min-height: 0;
 }
 
+.pdf-shell.pdf-zen-mode {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: var(--bg);
+}
+
+.pdf-zen-exit-bar {
+  position: fixed;
+  top: 14px;
+  right: 18px;
+  z-index: 95;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+  opacity: 0.55;
+  transition: opacity 160ms ease;
+}
+
+.pdf-zen-exit-bar:hover,
+.pdf-zen-exit-bar:focus-within {
+  opacity: 1;
+}
+
+.pdf-zen-page-pill {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pdf-zen-exit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.pdf-zen-exit-btn:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
 .pdf-status-pill {
   font-size: 11px;
   color: #475569;
@@ -58,6 +115,184 @@
 .size-select { width: 52px; }
 .word-input { width: 114px; }
 .word-input.wide { width: 170px; }
+
+.pdf-btn-dropdown {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.pdf-ribbon-chevron {
+  opacity: 0.65;
+}
+
+.pdf-ribbon-popover-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: transparent;
+}
+
+.pdf-ribbon-popover {
+  position: fixed;
+  z-index: 60;
+  width: 260px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pdf-popover-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.pdf-popover-label {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.pdf-popover-input {
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--soft);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.pdf-popover-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pdf-popover-presets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.pdf-color-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.pdf-color-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: transform 100ms ease, box-shadow 100ms ease;
+}
+
+.pdf-color-swatch:hover {
+  transform: scale(1.08);
+}
+
+.pdf-color-swatch.active {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.pdf-popover-color-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.pdf-popover-clear {
+  width: 100%;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.pdf-popover-clear:hover {
+  background: var(--soft);
+  color: var(--text);
+}
+
+.pdf-inline-media-player {
+  position: absolute;
+  z-index: 12;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #000000;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pdf-inline-media-player.is-audio {
+  background: rgba(15, 23, 42, 0.94);
+  padding: 4px 30px 4px 6px;
+}
+
+.pdf-inline-media-el {
+  width: 100%;
+  height: 100%;
+  border: none;
+  object-fit: contain;
+  background: #000000;
+}
+
+.pdf-inline-audio-el {
+  width: 100%;
+  height: 32px;
+}
+
+.pdf-inline-media-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.78);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.pdf-inline-media-close:hover {
+  background: rgba(15, 23, 42, 0.95);
+}
+
+.pdf-inline-media-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: #e2e8f0;
+  font-size: 12px;
+}
+
+.pdf-inline-media-fallback a {
+  text-decoration: none;
+}
 
 /* --- Workspace & Scroll / Single Page Viewport --- */
 .pdf-workspace {
@@ -266,7 +501,7 @@
   background: #e2e8f0;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   padding: 20px 24px 56px;
 }
 
@@ -277,8 +512,9 @@
 .pdf-scroll-stack {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: 18px;
+  margin-inline: auto;
 }
 
 .pdf-canvas-stage {
@@ -287,6 +523,7 @@
   box-shadow: 0 6px 20px rgba(15, 23, 42, 0.14);
   background: #ffffff;
   flex-shrink: 0;
+  margin-inline: auto;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -649,3 +886,53 @@
   color: #ffffff;
 }
 
+
+
+@media (max-width: 767px) {
+  .ribbon-pill-container {
+    height: auto;
+    min-height: 58px;
+    max-height: 78px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .ribbon-pill-container::-webkit-scrollbar {
+    display: none;
+  }
+  .pdf-thumbs {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100dvh;
+    z-index: 55;
+    border-right: 0;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .pdf-status-pill {
+    display: none;
+  }
+}
+
+
+.pdf-mobile-page-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 767px) {
+  .pdf-side-panel,
+  .pdf-inspector {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: var(--app-viewport-height, 100dvh);
+    max-width: none;
+    z-index: 60;
+    border-left: 0;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
