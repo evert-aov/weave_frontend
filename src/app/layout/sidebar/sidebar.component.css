@@ -1102,14 +1102,36 @@ body.dark .user-menu-popover,
   }
 }
 
-@media (max-width: 760px) {
-  :host { width: 0; padding: 0; }
+@media (max-width: 767px) {
+  :host {
+    width: 0;
+    padding: 0;
+    z-index: 80;
+  }
   .sidebar {
     position: fixed;
-    inset: 8px auto 8px 8px;
-    width: min(var(--sidebar-width, 288px), calc(100vw - 32px));
-    height: calc(100dvh - 16px);
-    box-shadow: 10px 0 40px rgb(0 0 0 / 15%);
+    inset: 0 auto 0 0;
+    z-index: 80;
+    width: min(var(--sidebar-width, 296px), 86vw);
+    height: var(--app-viewport-height, 100dvh);
+    border-radius: 0 16px 16px 0;
+    border-left: 0;
+    border-top: 0;
+    border-bottom: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding-top: calc(14px + env(safe-area-inset-top, 0px));
+    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 10px 0 40px rgb(0 0 0 / 22%);
+  }
+  .sidebar-section {
+    overflow: visible;
+    flex: 0 0 auto;
+  }
+  .doc-types-section {
+    max-height: none;
   }
   .sidebar.collapsed { display: none; }
   .panel-resize-handle { display: none; }

@@ -159,3 +159,19 @@
   color: var(--muted, #64748b);
   padding: 18px 8px;
 }
+
+
+@media (max-width: 767px) {
+  :host {
+    position: fixed;
+    inset: 0;
+    z-index: 58;
+  }
+  .comments-drawer {
+    width: 100vw;
+    height: 100dvh;
+    border-left: 0;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}

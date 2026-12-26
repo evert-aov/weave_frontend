@@ -1,3 +1,172 @@
+@if (viewport.isMobile()) {
+  <header class="mobile-top-bar">
+    <div class="mobile-top-left">
+      <button
+        type="button"
+        class="mobile-bar-icon-btn"
+        (click)="notesService.toggleSidebar()"
+        [attr.aria-label]="notesService.isSidebarCollapsed() ? i18n.t('nav.expand_navigation') : i18n.t('nav.collapse_navigation')"
+      >
+        <app-icon name="arrow-left" [size]="18"></app-icon>
+      </button>
+
+      <span class="mobile-doc-badge" [ngClass]="notesService.currentNote()?.docType || 'block'">
+        <app-icon [name]="getTabIcon(notesService.currentNote()?.docType)" [size]="16"></app-icon>
+      </span>
+
+      <div class="mobile-title-switcher">
+        <button
+          type="button"
+          class="mobile-title-trigger"
+          (click)="showMobileTabsMenu.set(!showMobileTabsMenu())"
+          [attr.aria-expanded]="showMobileTabsMenu()"
+        >
+          <span class="mobile-title-stack">
+            <span class="mobile-doc-title">
+              {{ notesService.currentNote()?.title || (i18n.currentLang() === 'es' ? 'Sin título' : 'Untitled') }}
+            </span>
+            @if (mobileSubtitle()) {
+              <span class="mobile-doc-subtitle">{{ mobileSubtitle() }}</span>
+            }
+          </span>
+          <app-icon name="down" [size]="13"></app-icon>
+        </button>
+
+        @if (showMobileTabsMenu()) {
+          <div class="mobile-popover mobile-tabs-popover" role="menu">
+            <div class="mobile-popover-header">
+              <span>{{ i18n.currentLang() === 'es' ? 'Documentos abiertos' : 'Open documents' }}</span>
+              <button type="button" class="mobile-popover-new-btn" (click)="showMobileTabsMenu.set(false); createNewDocument($event)">
+                <app-icon name="plus" [size]="13"></app-icon>
+                <span>{{ i18n.currentLang() === 'es' ? 'Nuevo' : 'New' }}</span>
+              </button>
+            </div>
+            <div class="mobile-popover-list">
+              @for (tab of notesService.openTabs(); track tab.noteId) {
+                <div
+                  class="mobile-tab-row"
+                  [class.active]="notesService.currentNote()?._id === tab.noteId"
+                  (click)="onTabClick(tab, $event); showMobileTabsMenu.set(false)"
+                >
+                  <app-icon [name]="getTabIcon(tab.docType)" [size]="14"></app-icon>
+                  <span class="mobile-tab-row-title">{{ tab.title || (i18n.currentLang() === 'es' ? 'Nueva pestaña' : 'New tab') }}</span>
+                  <button
+                    type="button"
+                    class="mobile-tab-row-close"
+                    (click)="onTabClose(tab, $event)"
+                    [attr.aria-label]="i18n.currentLang() === 'es' ? 'Cerrar pestaña' : 'Close tab'"
+                  >
+                    <app-icon name="close" [size]="12"></app-icon>
+                  </button>
+                </div>
+              }
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+
+    <div class="mobile-top-actions">
+      @if (mobileHeader.actions(); as hdr) {
+        @if (hdr.onUndo) {
+          <button
+            type="button"
+            class="mobile-bar-icon-btn"
+            [disabled]="hdr.canUndo === false"
+            (click)="hdr.onUndo()"
+            [attr.aria-label]="i18n.currentLang() === 'es' ? 'Deshacer' : 'Undo'"
+          >
+            <app-icon name="undo" [size]="17"></app-icon>
+          </button>
+        }
+        @if (hdr.onRedo) {
+          <button
+            type="button"
+            class="mobile-bar-icon-btn"
+            [disabled]="hdr.canRedo === false"
+            (click)="hdr.onRedo()"
+            [attr.aria-label]="i18n.currentLang() === 'es' ? 'Rehacer' : 'Redo'"
+          >
+            <app-icon name="redo" [size]="17"></app-icon>
+          </button>
+        }
+        @if (hdr.onSearch) {
+          <button
+            type="button"
+            class="mobile-bar-icon-btn"
+            (click)="hdr.onSearch()"
+            [attr.aria-label]="i18n.currentLang() === 'es' ? 'Buscar' : 'Search'"
+          >
+            <app-icon name="search" [size]="17"></app-icon>
+          </button>
+        }
+      }
+
+      <button
+        type="button"
+        class="mobile-bar-icon-btn"
+        [class.active]="aiService.isSidebarOpen()"
+        (click)="toggleAi()"
+        [attr.aria-label]="i18n.currentLang() === 'es' ? 'Asistente IA' : 'AI Assistant'"
+      >
+        <app-icon name="sparkles" [size]="17"></app-icon>
+      </button>
+
+      <div class="mobile-more-container">
+        <button
+          type="button"
+          class="mobile-bar-icon-btn"
+          [class.active]="showMobileMoreMenu()"
+          (click)="showMobileMoreMenu.set(!showMobileMoreMenu())"
+          [attr.aria-label]="i18n.currentLang() === 'es' ? 'Más opciones' : 'More options'"
+        >
+          <app-icon name="more" [size]="17"></app-icon>
+        </button>
+
+        @if (showMobileMoreMenu()) {
+          <div class="mobile-popover mobile-more-popover" role="menu">
+            <button type="button" class="settings-item" (click)="saveCurrentNote(); showMobileMoreMenu.set(false)" [disabled]="!notesService.currentNote()">
+              <app-icon name="save" [size]="14"></app-icon>
+              <span>{{ i18n.currentLang() === 'es' ? 'Guardar' : 'Save' }}</span>
+            </button>
+            <button type="button" class="settings-item" (click)="openExport(); showMobileMoreMenu.set(false)" [disabled]="!notesService.currentNote()">
+              <app-icon name="download" [size]="14"></app-icon>
+              <span>{{ i18n.currentLang() === 'es' ? 'Exportar' : 'Export' }}</span>
+            </button>
+            <button type="button" class="settings-item" (click)="layout.shareModalOpen.set(true); showMobileMoreMenu.set(false)" [disabled]="!notesService.currentNote()">
+              <app-icon name="share" [size]="14"></app-icon>
+              <span>{{ i18n.currentLang() === 'es' ? 'Compartir' : 'Share' }}</span>
+            </button>
+            <button type="button" class="settings-item" (click)="layout.commentsDrawerOpen.update(v => !v); showMobileMoreMenu.set(false)" [disabled]="!notesService.currentNote()">
+              <app-icon name="comment" [size]="14"></app-icon>
+              <span>{{ i18n.currentLang() === 'es' ? 'Comentarios' : 'Comments' }}</span>
+            </button>
+            @if (showReadingToggle()) {
+              <button type="button" class="settings-item" (click)="notesService.toggleReadingMode(); showMobileMoreMenu.set(false)">
+                <app-icon [name]="notesService.isReadingMode() ? 'pen' : 'book'" [size]="14"></app-icon>
+                <span>{{ notesService.isReadingMode() ? (i18n.currentLang() === 'es' ? 'Modo Edición' : 'Edit mode') : (i18n.currentLang() === 'es' ? 'Modo Lectura' : 'Reading mode') }}</span>
+              </button>
+            }
+            <div class="settings-divider"></div>
+            <button type="button" class="settings-item" (click)="themeService.toggleTheme(); showMobileMoreMenu.set(false)">
+              <app-icon [name]="themeService.isDark() ? 'sun' : 'moon'" [size]="14"></app-icon>
+              <span>{{ themeService.isDark() ? (i18n.currentLang() === 'es' ? 'Tema claro' : 'Light theme') : (i18n.currentLang() === 'es' ? 'Tema oscuro' : 'Dark theme') }}</span>
+            </button>
+            <button type="button" class="settings-item" (click)="copyDocumentLink(); showMobileMoreMenu.set(false)">
+              <app-icon name="link" [size]="14"></app-icon>
+              <span>{{ isCopiedLink() ? (i18n.currentLang() === 'es' ? '¡Enlace copiado!' : 'Link copied!') : (i18n.currentLang() === 'es' ? 'Copiar enlace' : 'Copy link') }}</span>
+            </button>
+            <div class="settings-divider"></div>
+            <button type="button" class="settings-item mobile-danger-item" (click)="deleteCurrentNote(); showMobileMoreMenu.set(false)" [disabled]="!notesService.currentNote()">
+              <app-icon name="trash" [size]="14"></app-icon>
+              <span>{{ i18n.currentLang() === 'es' ? 'Eliminar documento' : 'Delete document' }}</span>
+            </button>
+          </div>
+        }
+      </div>
+    </div>
+  </header>
+} @else {
 <div class="tabs-bar-root">
   <!-- Control de barra lateral y navegación previa / siguiente pestaña -->
   <div class="tabs-nav-actions">
@@ -302,6 +471,7 @@
     </button>
   </div>
 </div>
+}
 
 <!-- Modal de exportación de documentos -->
 @if (showExportModal() && notesService.currentNote(); as current) {

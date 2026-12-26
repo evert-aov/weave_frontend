@@ -42,7 +42,7 @@
       } @else {
         <div
           class="editor-pane"
-          [style.flex]="splitView.isOpen() ? ('0 0 ' + splitView.splitPercent() + '%') : null"
+          [style.flex]="!viewport.isMobile() && splitView.isOpen() ? ('0 0 ' + splitView.splitPercent() + '%') : null"
           appDocumentReferences
           [attr.data-document-id]="notesService.currentNote()?._id"
         >
@@ -55,7 +55,7 @@
           }
         </div>
       }
-      @if (splitView.isOpen()) {
+      @if (!viewport.isMobile() && splitView.isOpen()) {
         <div class="split-divider" (mousedown)="startSplitResize($event)" role="separator" aria-orientation="vertical"></div>
         <div class="split-pane-container">
           @defer (on immediate) {

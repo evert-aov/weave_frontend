@@ -11,6 +11,8 @@ import { ThemeService } from '../../core/services/theme.service';
 import { SplitViewService } from '../../core/services/split-view.service';
 import { OfflineSyncService } from '../../core/services/offline-sync.service';
 import { WorkspaceLayoutService } from '../../core/services/workspace-layout.service';
+import { ViewportService } from '../../core/services/viewport.service';
+import { MobileEditorHeaderService } from '../../core/services/mobile-editor-header.service';
 import { DialogService } from '../../core/services/dialog.service';
 import { ExportModalComponent } from '../../export/components/export-modal/export-modal.component';
 import { VersionHistoryModalComponent } from '../../shared/components/version-history-modal/version-history-modal.component';
@@ -44,6 +46,8 @@ export class DocumentTabsComponent {
   readonly splitView = inject(SplitViewService);
   readonly offlineSync = inject(OfflineSyncService);
   readonly layout = inject(WorkspaceLayoutService);
+  readonly viewport = inject(ViewportService);
+  readonly mobileHeader = inject(MobileEditorHeaderService);
   private readonly actions = inject(WorkspaceActionsService);
   private readonly dialogs = inject(DialogService);
 
@@ -51,8 +55,23 @@ export class DocumentTabsComponent {
 
   readonly showExportModal = signal<boolean>(false);
   readonly showSettingsMenu = signal<boolean>(false);
+  readonly showMobileTabsMenu = signal<boolean>(false);
+  readonly showMobileMoreMenu = signal<boolean>(false);
   readonly isCopiedLink = signal<boolean>(false);
   readonly isFullscreen = signal<boolean>(false);
+
+  readonly mobileSubtitle = computed<string>(() => {
+    const custom = this.mobileHeader.actions()?.subtitle;
+    if (custom) return custom;
+    const note = this.notesService.currentNote();
+    if (!note) return '';
+    const isEs = this.i18n.currentLang() === 'es';
+    const origin = this.notesService.isLocalNoteId(note._id) ? 'Local' : (isEs ? 'Nube' : 'Cloud');
+    const saved = this.notesService.saveStatus() === 'saving'
+      ? (isEs ? 'Guardando...' : 'Saving...')
+      : (isEs ? 'Guardado' : 'Saved');
+    return `${origin} • ${saved}`;
+  });
 
   /** Muestra la opción de lectura/edición para documentos de bloques y el lienzo */
   readonly showReadingToggle = computed<boolean>(
@@ -72,6 +91,12 @@ export class DocumentTabsComponent {
     const target = event.target as HTMLElement;
     if (!target.closest('.header-settings-container')) {
       this.showSettingsMenu.set(false);
+    }
+    if (!target.closest('.mobile-title-switcher')) {
+      this.showMobileTabsMenu.set(false);
+    }
+    if (!target.closest('.mobile-more-container')) {
+      this.showMobileMoreMenu.set(false);
     }
   }
 

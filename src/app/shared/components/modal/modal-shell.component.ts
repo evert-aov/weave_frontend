@@ -143,10 +143,27 @@ import { IconComponent, IconName } from '../icon/icon.component';
       border-top: 1px solid var(--border);
       background: var(--bg);
     }
-    @media (max-width: 780px) {
+    @media (max-width: 767px) {
+      .wms-backdrop {
+        padding: 0;
+        align-items: flex-end;
+      }
+      .wms-dialog {
+        width: 100vw;
+        max-width: 100vw !important;
+        max-height: 92dvh;
+        border-radius: 16px 16px 0 0;
+        border-left: 0;
+        border-right: 0;
+        border-bottom: 0;
+      }
+      .wms-header {
+        padding: 14px 16px;
+      }
       .wms-footer {
         flex-direction: column;
         align-items: stretch;
+        padding: 12px 16px calc(14px + env(safe-area-inset-bottom, 0px));
       }
     }
   `,

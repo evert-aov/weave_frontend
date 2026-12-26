@@ -1,8 +1,8 @@
-:host { display: block; height: 100dvh; }
+:host { display: block; height: var(--app-viewport-height, 100dvh); }
 .workspace-shell {
   display: flex;
   width: 100%;
-  height: 100dvh;
+  height: var(--app-viewport-height, 100dvh);
   overflow: hidden;
   background: var(--canvas);
   color: var(--text);
@@ -28,10 +28,12 @@ body.dark .workspace-main.has-tabs,
 :host-context(body.dark) .workspace-main.has-tabs {
   box-shadow: none;
 }
-@media (max-width: 760px) {
+@media (max-width: 767px) {
   .workspace-main.has-tabs {
-    margin: 8px;
-    border-radius: 12px;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
   }
 }
 .dashboard-sidebar-toggle {
@@ -61,7 +63,7 @@ body.dark .workspace-main.has-tabs,
     outline-offset: 2px;
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 767px) {
   .dashboard-sidebar-toggle { display: grid; }
 }
 .workspace-content {
@@ -87,13 +89,13 @@ body.dark .workspace-main.has-tabs,
   overflow: hidden;
 }
 .navigation-backdrop { display: none; }
-@media (max-width: 760px) {
+@media (max-width: 767px) {
   .navigation-backdrop {
     display: block;
     position: fixed;
     inset: 0;
-    z-index: 30;
-    background: rgb(15 23 42 / 30%);
+    z-index: 70;
+    background: rgb(15 23 42 / 36%);
     backdrop-filter: blur(2px);
   }
 }

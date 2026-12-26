@@ -31,6 +31,7 @@ import { CommentsDrawerComponent } from '../../shared/components/comments-drawer
 import { AiService } from '../../core/services/ai.service';
 import { SplitViewService } from '../../core/services/split-view.service';
 import { WorkspaceLayoutService } from '../../core/services/workspace-layout.service';
+import { ViewportService } from '../../core/services/viewport.service';
 import { WorkspaceActionsService } from '../../core/services/workspace-actions.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { AuthSessionService } from '../../core/services/auth-session.service';
@@ -78,6 +79,7 @@ export class WorkspaceComponent implements OnDestroy {
   readonly dialogs = inject(DialogService);
   readonly splitView = inject(SplitViewService);
   readonly layout = inject(WorkspaceLayoutService);
+  readonly viewport = inject(ViewportService);
   readonly actions = inject(WorkspaceActionsService);
   readonly authService = inject(AuthService);
   private readonly themeService = inject(ThemeService);

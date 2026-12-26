@@ -207,3 +207,24 @@ button:focus-visible,select:focus-visible,input:focus-visible { outline:2px soli
 .ai-citation-chip:hover {
   border-color: var(--accent);
 }
+
+
+@media (max-width: 767px) {
+  :host(.is-open) {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100dvh;
+    z-index: 60;
+    box-shadow: none;
+  }
+  .ai-sidebar {
+    border-left: 0;
+  }
+  .ai-sidebar-header {
+    padding-top: calc(11px + env(safe-area-inset-top, 0px));
+  }
+  .ai-input-footer {
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+}

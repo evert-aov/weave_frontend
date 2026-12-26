@@ -27,6 +27,7 @@ export interface RibbonTabItem<T extends string = string> {
               class="wrs-tab"
               [class.active]="activeTab === tab.id"
               [attr.aria-selected]="activeTab === tab.id"
+              (mousedown)="$event.preventDefault()"
               (click)="tabChange.emit(tab.id)"
             >
               {{ tab.label }}
@@ -52,7 +53,7 @@ export interface RibbonTabItem<T extends string = string> {
         </div>
       </div>
 
-      @if (!collapsed) {
+      @if (!collapsed && !tabsOnly) {
         <div class="ribbon-pill-container wrs-pill" [class.wrs-overflow-visible]="overflowVisible">
           <ng-content></ng-content>
         </div>
@@ -170,6 +171,7 @@ export class RibbonShellComponent<T extends string = string> {
   @Input() collapsed = false;
   @Input() collapsible = true;
   @Input() overflowVisible = false;
+  @Input() tabsOnly = false;
   @Input() darkMode = false;
 
   @Output() tabChange = new EventEmitter<T>();

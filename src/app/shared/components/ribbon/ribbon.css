@@ -17,7 +17,19 @@
 }
 
 body.dark,
-.app.dark {
+.app.dark,
+.dark-mode,
+.wrs-root.dark-mode {
+  --ribbon-panel: #151a22;
+  --ribbon-surface: #11161d;
+  --ribbon-border: #252e3b;
+  --ribbon-border-strong: #364254;
+  --ribbon-text: #edf1f5;
+  --ribbon-muted: #8e98a4;
+  --ribbon-hover: #1c232e;
+  --ribbon-active-bg: #1a2740;
+  --ribbon-active-border: color-mix(in srgb, #6b9bff 45%, #252e3b);
+  --ribbon-active-text: #6b9bff;
   --ribbon-shadow: none;
 }
 
