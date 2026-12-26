@@ -73,7 +73,11 @@ export type IconName =
   | 'link'
   | 'home'
   | 'cloud'
-  | 'log-in';
+  | 'log-in'
+  | 'align-left'
+  | 'align-center'
+  | 'align-right'
+  | 'pdf';
 
 /**
  * Componente de Iconos vectoriales de Weave.

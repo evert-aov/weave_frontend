@@ -24,7 +24,7 @@ export function getNoteIcon(docType?: string): IconName {
     case 'slide':
       return 'presentation';
     case 'pdf':
-      return 'file-text';
+      return 'pdf';
     default:
       return 'file-text';
   }

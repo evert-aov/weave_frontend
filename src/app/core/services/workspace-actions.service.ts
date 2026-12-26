@@ -110,7 +110,7 @@ export class WorkspaceActionsService {
         { value: 'sheet', icon: 'sheet', label: this.i18n.t('doc_type.sheet_title'), description: this.i18n.t('doc_type.sheet_desc') },
         { value: 'canvas', icon: 'canvas', label: this.i18n.t('doc_type.canvas_title'), description: this.i18n.t('doc_type.canvas_desc') },
         { value: 'slide', icon: 'presentation', label: this.i18n.t('doc_type.slide_title'), description: this.i18n.t('doc_type.slide_desc') },
-        { value: 'pdf', icon: 'file-text', label: this.i18n.t('doc_type.pdf_title'), description: this.i18n.t('doc_type.pdf_desc') },
+        { value: 'pdf', icon: 'pdf', label: this.i18n.t('doc_type.pdf_title'), description: this.i18n.t('doc_type.pdf_desc') },
         {
           value: 'import_file',
           icon: 'upload',

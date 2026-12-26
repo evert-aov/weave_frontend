@@ -131,7 +131,7 @@ export class NewDocumentModalComponent implements OnInit {
         {
           id: 'pdf',
           categoryId: 'documents',
-          icon: 'file-text',
+          icon: 'pdf',
           labelEs: 'Editor PDF (.pdf)',
           labelEn: 'PDF Editor (.pdf)',
           descEs: 'Lectura rápida nativa, selección de texto, índice navegable, búsqueda, anotaciones, formularios, firmas y OCR.',
