@@ -46,6 +46,7 @@ export interface ExcelCanvasGridHost {
   readonly normalizedRange: { minCol: number; maxCol: number; minRow: number; maxRow: number };
   readonly currentZoom: () => number;
   readonly isDarkMode: boolean;
+  readonly darkCanvas: boolean;
   readonly gridViewport: { rows: number[]; columns: number[]; top: number; bottom: number; left: number; right: number };
   readonly calculationCache: FormulaCalculationCache;
   readonly activeClipboardMatrix?: ClipboardMatrix | null;
@@ -542,7 +543,8 @@ export class ExcelCanvasGridComponent implements AfterViewInit, AfterViewChecked
       showHeadings: this.host.showHeadings,
       showGridlines: this.host.showGridlines,
       showFormulasInCells: this.host.showFormulasInCells,
-      isDarkChrome: this.host.isDarkMode,
+      isDarkChrome: this.host.darkCanvas,
+      darkSheet: this.host.darkCanvas,
       isEditing: this.host.isEditing,
       isFillDragging: this.host.isFillDragging,
       conditionalRules: sheet.conditionalRules,

@@ -63,3 +63,25 @@
 .dark-completion { background: #25252a; color: #e2e8f0; border-color: #475569; }
 .dark-completion button:hover, .dark-completion .selected-completion { background: #334155; }
 .dark-completion small { color: #cbd5e1; }
+
+
+@media (max-width: 767px) {
+  .sheet-footer {
+    height: auto;
+    min-height: 40px;
+    max-height: none;
+    padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px));
+  }
+  .sheet-status {
+    display: none;
+  }
+  .reference-trace-panel {
+    position: fixed;
+    inset: auto 0 0 0;
+    width: 100vw;
+    max-width: 100vw;
+    max-height: 60dvh;
+    border-radius: 16px 16px 0 0;
+    z-index: 55;
+  }
+}

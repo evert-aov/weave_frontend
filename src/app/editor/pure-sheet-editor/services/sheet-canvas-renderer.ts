@@ -199,6 +199,7 @@ export interface SheetCanvasFrame {
   backgroundImage: HTMLImageElement | null;
   palette: SheetCanvasPalette;
   isDarkChrome: boolean;
+  darkSheet?: boolean;
   showGridlines: boolean;
   showHeadings: boolean;
   isEditing: boolean;
@@ -242,6 +243,7 @@ export interface SheetCanvasBuildParams {
   showGridlines: boolean;
   showFormulasInCells: boolean;
   isDarkChrome: boolean;
+  darkSheet?: boolean;
   isEditing: boolean;
   isFillDragging: boolean;
   conditionalRules?: ConditionalRule[];
@@ -285,19 +287,18 @@ export interface SheetHitTestParams {
   mergedRegion: (col: number, row: number) => MergeRegion | undefined;
 }
 
-export function getSheetCanvasPalette(isDarkChrome: boolean, themeId?: PageThemeId | null): SheetCanvasPalette {
+export function getSheetCanvasPalette(isDarkChrome: boolean, themeId?: PageThemeId | null, darkSheet = false): SheetCanvasPalette {
   const theme = getExcelThemePreset(themeId);
   return {
-    // Editable cell area stays light in both light and dark modes (like Word document sheet).
-    cellBg: '#ffffff',
-    cellText: '#1e293b',
-    gridline: '#e2e8f0',
-    defaultBorder: '#000000',
-    headerBg: isDarkChrome ? '#1e293b' : '#f1f5f9',
-    headerActiveBg: isDarkChrome ? '#334155' : '#e2e8f0',
-    headerText: isDarkChrome ? '#cbd5e1' : '#334155',
-    headerRowText: isDarkChrome ? '#94a3b8' : '#475569',
-    headerBorder: isDarkChrome ? '#334155' : '#cbd5e1',
+    cellBg: darkSheet ? '#151a22' : '#ffffff',
+    cellText: darkSheet ? '#edf1f5' : '#1e293b',
+    gridline: darkSheet ? '#252e3b' : '#e2e8f0',
+    defaultBorder: darkSheet ? '#64748b' : '#000000',
+    headerBg: isDarkChrome || darkSheet ? '#1e293b' : '#f1f5f9',
+    headerActiveBg: isDarkChrome || darkSheet ? '#334155' : '#e2e8f0',
+    headerText: isDarkChrome || darkSheet ? '#cbd5e1' : '#334155',
+    headerRowText: isDarkChrome || darkSheet ? '#94a3b8' : '#475569',
+    headerBorder: isDarkChrome || darkSheet ? '#334155' : '#cbd5e1',
     cornerTriangle: '#94a3b8',
     selectionFill: theme.selectionFill,
     selectionStroke: theme.accent,
@@ -571,7 +572,7 @@ export class SheetCanvasRenderer {
       hoveredHeader: params.hoveredHeader ?? null,
       activeEditor: params.activeEditor ?? null,
       backgroundImage: params.backgroundImage ?? null,
-      palette: getSheetCanvasPalette(params.isDarkChrome, params.pageLayout?.theme),
+      palette: getSheetCanvasPalette(params.isDarkChrome, params.pageLayout?.theme, params.darkSheet === true),
       isDarkChrome: params.isDarkChrome,
       showGridlines: params.showGridlines,
       showHeadings: params.showHeadings,

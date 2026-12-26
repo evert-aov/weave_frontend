@@ -13,6 +13,10 @@ import { LocalFileRegistryService } from '../../core/services/local-file-registr
 import { ThemeService } from '../../core/services/theme.service';
 import { I18nService } from '../../core/services/i18n.service';
 import { AiService } from '../../core/services/ai.service';
+import { ViewportService } from '../../core/services/viewport.service';
+import { MobileEditorHeaderService } from '../../core/services/mobile-editor-header.service';
+import { DocumentFontLoaderService } from '../../core/services/document-font-loader.service';
+import { ExcelMobileBottomSheetComponent } from './components/excel-mobile-bottom-sheet/excel-mobile-bottom-sheet.component';
 import { ExportModalComponent } from '../../export/components/export-modal/export-modal.component';
 import { DocumentExportBridgeService } from '../../export/services/document-export-bridge.service';
 import { LiveEmbedPickerService } from '../../core/services/live-embed-picker.service';
@@ -83,6 +87,7 @@ import type { SheetReferenceTarget, SheetReferenceTrace } from './models/editor-
     ExcelSparklineModalComponent,
     ExcelCanvasGridComponent,
     ExcelCanvasObjectsLayerComponent,
+    ExcelMobileBottomSheetComponent,
     ExportModalComponent,
   ],
   providers: [
@@ -141,6 +146,30 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
   readonly themeService = inject(ThemeService);
   readonly i18n = inject(I18nService);
   readonly aiService = inject(AiService);
+  readonly screen = inject(ViewportService);
+  private readonly fontLoader = inject(DocumentFontLoaderService, { optional: true });
+  private readonly mobileHeader = inject(MobileEditorHeaderService, { optional: true });
+  private readonly mobileHeaderToken = Symbol('pure-sheet-editor');
+  private readonly syncMobileHeaderEffect = effect(() => {
+    if (this.embeddedMode || !this.active || !this.screen.isMobile()) {
+      this.mobileHeader?.clear(this.mobileHeaderToken);
+      return;
+    }
+    const isEs = this.i18n.currentLang() === 'es';
+    const sheetCount = this.sheets?.length || 1;
+    const sheetsLabel = sheetCount === 1
+      ? (isEs ? '1 hoja' : '1 sheet')
+      : (isEs ? `${sheetCount} hojas` : `${sheetCount} sheets`);
+    const origin = this.isLocalSheetMode || (this.note && this.notesService.isLocalNoteId(this.note._id))
+      ? 'Local'
+      : (isEs ? 'Nube' : 'Cloud');
+    this.mobileHeader?.register(this.mobileHeaderToken, {
+      subtitle: `${origin} • ${sheetsLabel}`,
+      onUndo: () => this.handleUndo(),
+      onRedo: () => this.handleRedo(),
+      onSearch: () => this.openFindReplaceModal(false),
+    });
+  });
   readonly clipboard = inject(SpreadsheetClipboardService);
   private readonly aiDocuments = inject(AiDocumentService);
   private readonly exportBridge = inject(DocumentExportBridgeService, { optional: true });
@@ -454,6 +483,7 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
   }
 
   ngOnDestroy(): void {
+    this.mobileHeader?.clear(this.mobileHeaderToken);
     this.workbook.flushAutoSave();
     this.isDestroyed = true;
     this.formulaRecalc.terminate();
@@ -465,6 +495,11 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
   get calculationCache(): FormulaCalculationCache { return this.workbook.calculationCache; }
   get activeClipboardMatrix(): ClipboardMatrix | null { return this.clipboard.getInternalMatrix(); }
   get isDarkMode(): boolean { return this.themeService.isDark(); }
+  darkCanvas = false;
+  setDarkCanvas(dark: boolean): void {
+    this.darkCanvas = dark;
+    this.refreshViewport();
+  }
   getGridAxes(): { colAxis: GridAxis; rowAxis: GridAxis } { return this.viewport.getAxes(); }
 
   get activeCellEditorStyle(): { textAlign: string; fontWeight: string; fontStyle: string; fontSizePx: number; fontFamily: string } {
@@ -1112,7 +1147,12 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
 
   // --- STYLING & FORMATTING ---
 
-  applyStyleChange(patch: Partial<CellStyle>): void { return this.formatting.applyStyleChange(patch); }
+  applyStyleChange(patch: Partial<CellStyle>): void {
+    if (patch.fontFamily) {
+      void this.fontLoader?.ensureFontStackLoaded(patch.fontFamily);
+    }
+    return this.formatting.applyStyleChange(patch);
+  }
 
   getEffectiveCellBorders(col: number, row: number): CellBorders | undefined { return this.formatting.getEffectiveCellBorders(col, row); }
 

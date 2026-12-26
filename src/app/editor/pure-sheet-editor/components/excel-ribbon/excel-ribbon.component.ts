@@ -23,6 +23,7 @@ import {
   VerticalAlign,
 } from '../../models/excel.model';
 import { ThemeService } from '../../../../core/services/theme.service';
+import { ViewportService } from '../../../../core/services/viewport.service';
 import { I18nService } from '../../../../core/services/i18n.service';
 import { ExcelBordersMenuComponent } from '../excel-borders-menu/excel-borders-menu.component';
 import { ExcelInsertToolbarComponent } from '../excel-insert-toolbar/excel-insert-toolbar.component';
@@ -120,6 +121,7 @@ export class ExcelRibbonComponent {
   @Input() pageLayout: PageLayoutConfig = createDefaultPageLayoutConfig();
   @Input() showGridlines = true;
   @Input() showHeadings = true;
+  @Input() darkCanvas = false;
   @Input() showFormulaBar = true;
   @Input() activeDrawTool: DrawToolId = 'select';
   @Input() inkColor = '#000000';
@@ -202,6 +204,7 @@ export class ExcelRibbonComponent {
   @Output() updatePageLayout = new EventEmitter<Partial<PageLayoutConfig>>();
   @Output() toggleGridlines = new EventEmitter<void>();
   @Output() toggleHeadings = new EventEmitter<void>();
+  @Output() setDarkCanvas = new EventEmitter<boolean>();
   @Output() toggleFormulaBar = new EventEmitter<void>();
   @Output() freezePanes = new EventEmitter<{ rows: number; cols: number }>();
   @Output() unfreezePanes = new EventEmitter<void>();
@@ -265,6 +268,7 @@ export class ExcelRibbonComponent {
   @Output() openHyperlinkModal = new EventEmitter<void>();
 
   readonly themeService = inject(ThemeService);
+  readonly viewport = inject(ViewportService);
   readonly i18n = inject(I18nService);
 
   t(key: string, params?: Record<string, string | number>): string {

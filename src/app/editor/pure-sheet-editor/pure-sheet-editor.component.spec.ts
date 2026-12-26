@@ -1547,8 +1547,8 @@ describe('PureSheetEditorComponent', () => {
 
     expect(canvas).toBeTruthy();
     expect(rootShell.classList.contains('bg-slate-900')).toBe(true);
-    expect(frame.isDarkChrome).toBe(true);
-    expect(frame.palette.headerBg).toBe('#1e293b');
+    expect(frame.isDarkChrome).toBe(false);
+    expect(frame.palette.headerBg).toBe('#f1f5f9');
     expect(frame.palette.cellBg).toBe('#ffffff');
     expect(frame.palette.cellText).toBe('#1e293b');
     expect(frame.palette.gridline).toBe('#e2e8f0');

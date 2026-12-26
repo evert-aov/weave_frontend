@@ -945,7 +945,8 @@ class OoxmlStyleRegistry {
     // Font
     let fontId = 0;
     if (s.fontFamily || s.fontSize || s.bold || s.italic || s.underline || s.textColor) {
-      const fXml = `<font>${s.bold ? '<b/>' : ''}${s.italic ? '<i/>' : ''}${s.underline ? '<u/>' : ''}<sz val="${s.fontSize || 11}"/>${s.textColor ? `<color rgb="${argb(s.textColor)}"/>` : ''}<name val="${escapeXml(s.fontFamily || 'Calibri')}"/></font>`;
+      const primaryFont = (s.fontFamily || 'Calibri').split(',')[0].replace(/['"]/g, '').trim() || 'Calibri';
+      const fXml = `<font>${s.bold ? '<b/>' : ''}${s.italic ? '<i/>' : ''}${s.underline ? '<u/>' : ''}<sz val="${s.fontSize || 11}"/>${s.textColor ? `<color rgb="${argb(s.textColor)}"/>` : ''}<name val="${escapeXml(primaryFont)}"/></font>`;
       const hit = this.fontIds.get(fXml);
       if (hit !== undefined) {
         fontId = hit;

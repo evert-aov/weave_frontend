@@ -5,7 +5,7 @@
   min-width: 0;
   overflow: visible;
   position: relative;
-  z-index: 40;
+  z-index: 20;
 }
 
 .ribbon-tab-container {
@@ -19,7 +19,7 @@
   overflow: visible;
   padding: 0;
   position: relative;
-  z-index: 30;
+  z-index: 15;
 }
 
 .borders-dropdown-container {

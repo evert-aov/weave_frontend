@@ -67,6 +67,41 @@
     <div class="text-[10px] text-gray-400 text-center mt-1">Show</div>
   </div>
 
+  <!-- Sheet Theme Group (independent of app theme) -->
+  <div class="flex flex-col justify-between pr-3 border-r shrink-0"
+       [class.border-[#333333]]="themeService.isDark()"
+       [class.border-slate-200]="!themeService.isDark()">
+    <div class="flex items-center gap-1.5">
+      <button type="button"
+              (click)="setDarkCanvas.emit(false)"
+              [title]="t('excel.view.sheet_light_tooltip', 'Mostrar la hoja con fondo claro independientemente del tema')"
+              class="flex flex-col items-center px-2 py-1 rounded transition-colors"
+              [class.bg-[#2d2d2d]]="themeService.isDark() && !darkCanvas"
+              [class.ring-1]="!darkCanvas"
+              [class.ring-[#107c41]]="!darkCanvas"
+              [class.bg-emerald-50]="!themeService.isDark() && !darkCanvas"
+              [class.hover:bg-[#2d2d2d]]="themeService.isDark() && darkCanvas"
+              [class.hover:bg-slate-100]="!themeService.isDark() && darkCanvas">
+        <svg lucideIcon="sun" [size]="16" class="text-amber-500 mb-0.5"></svg>
+        <span class="font-medium whitespace-nowrap">{{ t('excel.view.sheet_light', 'Hoja clara') }}</span>
+      </button>
+      <button type="button"
+              (click)="setDarkCanvas.emit(true)"
+              [title]="t('excel.view.sheet_dark_tooltip', 'Mostrar la hoja con fondo oscuro independientemente del tema')"
+              class="flex flex-col items-center px-2 py-1 rounded transition-colors"
+              [class.bg-[#2d2d2d]]="themeService.isDark() && darkCanvas"
+              [class.ring-1]="darkCanvas"
+              [class.ring-[#107c41]]="darkCanvas"
+              [class.bg-emerald-50]="!themeService.isDark() && darkCanvas"
+              [class.hover:bg-[#2d2d2d]]="themeService.isDark() && !darkCanvas"
+              [class.hover:bg-slate-100]="!themeService.isDark() && !darkCanvas">
+        <svg lucideIcon="moon" [size]="16" class="text-indigo-400 mb-0.5"></svg>
+        <span class="font-medium whitespace-nowrap">{{ t('excel.view.sheet_dark', 'Hoja oscura') }}</span>
+      </button>
+    </div>
+    <div class="text-[10px] text-gray-400 text-center mt-1">{{ t('excel.view.sheet_theme', 'Tema de hoja') }}</div>
+  </div>
+
   <!-- 3. Zoom Group -->
   <div class="flex flex-col justify-between pr-3 border-r shrink-0"
        [class.border-[#333333]]="themeService.isDark()"

@@ -4,7 +4,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { FreezePanesConfig } from '../../models/excel.model';
 import { ThemeService } from '../../../../core/services/theme.service';
-import { lucideFileSpreadsheet, lucideEye, lucideZoomIn, lucideSnowflake, lucideChevronDown, lucideRows, lucideColumns, lucideX, lucideLock, lucideUnlock } from '@ng-icons/lucide';
+import { I18nService } from '../../../../core/services/i18n.service';
+import { lucideFileSpreadsheet, lucideEye, lucideZoomIn, lucideSnowflake, lucideChevronDown, lucideRows, lucideColumns, lucideX, lucideLock, lucideUnlock, lucideSun, lucideMoon } from '@ng-icons/lucide';
 
 @Component({
   selector: 'app-excel-view-toolbar',
@@ -20,7 +21,9 @@ import { lucideFileSpreadsheet, lucideEye, lucideZoomIn, lucideSnowflake, lucide
       lucideColumns,
       lucideX,
       lucideLock,
-      lucideUnlock }),
+      lucideUnlock,
+      lucideSun,
+      lucideMoon }),
   ],
   templateUrl: './excel-view-toolbar.component.html',
   styleUrls: ['./excel-view-toolbar.component.css'],
@@ -37,6 +40,7 @@ export class ExcelViewToolbarComponent {
   @Input() selectedCol = 0;
   @Input() sheetProtected = false;
   @Input() activeCellLocked = true;
+  @Input() darkCanvas = false;
 
   @Output() selectNormalView = new EventEmitter<void>();
   @Output() selectChartView = new EventEmitter<void>();
@@ -48,9 +52,15 @@ export class ExcelViewToolbarComponent {
   @Output() unfreezePanes = new EventEmitter<void>();
   @Output() toggleSheetProtection = new EventEmitter<void>();
   @Output() toggleSelectionLocked = new EventEmitter<void>();
+  @Output() setDarkCanvas = new EventEmitter<boolean>();
 
   readonly themeService = inject(ThemeService);
+  private readonly i18n = inject(I18nService, { optional: true });
   readonly Math = Math;
+
+  t(key: string, fallback: string): string {
+    return this.i18n?.tf ? this.i18n.tf(key, fallback) : fallback;
+  }
 
   freezeMenuOpen = false;
 

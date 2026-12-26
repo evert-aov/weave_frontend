@@ -10,7 +10,7 @@ import { ExcelRibbonComponent } from '../excel-ribbon/excel-ribbon.component';
   template: `
     @let ed = editor();
     <app-excel-ribbon
-      class="relative z-40 overflow-visible block"
+      class="relative z-20 overflow-visible block"
       [activeTab]="ed.activeRibbonTab"
       (openShapes)="ed.shapesPickerOpen = true"
       (openIcons)="ed.iconsPickerOpen = true"
@@ -37,6 +37,7 @@ import { ExcelRibbonComponent } from '../excel-ribbon/excel-ribbon.component';
       [pageLayout]="ed.activeSheet.pageLayout || defaultPageLayout"
       [showGridlines]="ed.showGridlines"
       [showHeadings]="ed.showHeadings"
+      [darkCanvas]="ed.darkCanvas"
       [showFormulaBar]="ed.showFormulaBar"
       [activeDrawTool]="ed.activeDrawTool"
       [inkPens]="ed.inkPens"
@@ -112,6 +113,7 @@ import { ExcelRibbonComponent } from '../excel-ribbon/excel-ribbon.component';
       (updatePageLayout)="ed.handleUpdatePageLayout($event)"
       (toggleGridlines)="ed.toggleGridlines()"
       (toggleHeadings)="ed.toggleHeadings()"
+      (setDarkCanvas)="ed.setDarkCanvas($event)"
       (toggleFormulaBar)="ed.showFormulaBar = !ed.showFormulaBar"
       (applySort)="ed.handleApplySort($event)"
       (toggleFilter)="ed.handleToggleFilter()"
