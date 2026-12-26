@@ -1,5 +1,7 @@
 /**
  * Catálogo compartido de fuentes y tamaños para Word, Excel y PDF.
+ * Cada pila prioriza la fuente nativa del sistema del usuario si existe
+ * y cae a equivalentes métricos / libres OFL auto-hospedados en `public/fonts/`.
  */
 export interface FontFamilyOption {
   label: string;
@@ -13,21 +15,27 @@ export interface FontSizeOption {
 }
 
 export const FONT_FAMILIES: FontFamilyOption[] = [
-  { label: 'Inter (Predeterminada)', value: 'Inter, sans-serif' },
-  { label: 'Times New Roman', value: '"Times New Roman", Times, serif' },
-  { label: 'Calibri', value: 'Calibri, Candara, Segoe, Optima, sans-serif' },
-  { label: 'Aptos', value: 'Aptos, Calibri, Inter, sans-serif' },
-  { label: 'Arial', value: 'Arial, Helvetica, sans-serif' },
-  { label: 'Arial Black', value: '"Arial Black", Arial, sans-serif' },
-  { label: 'Cambria', value: 'Cambria, Georgia, serif' },
-  { label: 'Georgia', value: 'Georgia, serif' },
-  { label: 'Lucida Sans Unicode', value: '"Lucida Sans Unicode", "Lucida Grande", sans-serif' },
-  { label: 'Computer Modern', value: '"Computer Modern", "Latin Modern Roman", serif' },
-  { label: 'Merriweather', value: 'Merriweather, serif' },
-  { label: 'Verdana', value: 'Verdana, Geneva, sans-serif' },
-  { label: 'Tahoma', value: 'Tahoma, Geneva, sans-serif' },
-  { label: 'Courier New', value: '"Courier New", Courier, monospace' },
-  { label: 'Fira Code', value: '"Fira Code", monospace' },
+  { label: 'Inter (Predeterminada)', value: 'Inter, "Noto Sans", sans-serif' },
+  { label: 'Times New Roman', value: '"Times New Roman", "Liberation Serif", Times, serif' },
+  { label: 'Calibri', value: 'Calibri, "Noto Sans", Candara, Segoe, Optima, sans-serif' },
+  { label: 'Aptos', value: 'Aptos, Calibri, "Noto Sans", Inter, sans-serif' },
+  { label: 'Arial', value: 'Arial, "Liberation Sans", Helvetica, sans-serif' },
+  { label: 'Arial Black', value: '"Arial Black", "Liberation Sans", Arial, sans-serif' },
+  { label: 'Segoe UI', value: '"Segoe UI", "Noto Sans", system-ui, -apple-system, sans-serif' },
+  { label: 'Noto Sans', value: '"Noto Sans", "Liberation Sans", Arial, sans-serif' },
+  { label: 'Roboto', value: 'Roboto, "Noto Sans", "Liberation Sans", Arial, sans-serif' },
+  { label: 'Open Sans', value: '"Open Sans", "Noto Sans", Arial, sans-serif' },
+  { label: 'Lato', value: 'Lato, "Noto Sans", Arial, sans-serif' },
+  { label: 'Montserrat', value: 'Montserrat, "Noto Sans", Arial, sans-serif' },
+  { label: 'Cambria', value: 'Cambria, "Liberation Serif", Georgia, serif' },
+  { label: 'Georgia', value: 'Georgia, "Liberation Serif", serif' },
+  { label: 'Lucida Sans Unicode', value: '"Lucida Sans Unicode", "Lucida Grande", "Noto Sans", sans-serif' },
+  { label: 'Computer Modern', value: '"Computer Modern", "Latin Modern Roman", "Liberation Serif", serif' },
+  { label: 'Merriweather', value: 'Merriweather, "Liberation Serif", serif' },
+  { label: 'Verdana', value: 'Verdana, Geneva, "Noto Sans", sans-serif' },
+  { label: 'Tahoma', value: 'Tahoma, Geneva, "Noto Sans", sans-serif' },
+  { label: 'Courier New', value: '"Courier New", "JetBrains Mono", Courier, monospace' },
+  { label: 'Fira Code', value: '"Fira Code", "JetBrains Mono", monospace' },
 ];
 
 export const FONT_SIZES: FontSizeOption[] = [

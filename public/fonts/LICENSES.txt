@@ -1,0 +1,30 @@
+Weave Self-Hosted Document Fonts — Licenses
+===========================================
+
+All font files bundled under `public/fonts/` are open-source and licensed for
+commercial, web, offline desktop (Tauri), and PDF embedding redistribution:
+
+1. Noto Sans (`public/fonts/doc/noto-sans-*.ttf`)
+   - Copyright Google LLC
+   - License: SIL Open Font License, Version 1.1 (OFL-1.1)
+   - https://scripts.sil.org/OFL
+
+2. Liberation Sans & Liberation Serif (`public/fonts/pdf/liberation-*.ttf`)
+   - Copyright Red Hat, Inc. / Liberation Fonts Authors
+   - License: SIL Open Font License, Version 1.1 (OFL-1.1)
+   - Metric-compatible replacements for Arial and Times New Roman.
+
+3. JetBrains Mono (`public/fonts/pdf/jetbrains-mono-*.ttf`)
+   - Copyright JetBrains s.r.o.
+   - License: SIL Open Font License, Version 1.1 (OFL-1.1)
+
+4. DejaVu Sans (`public/fonts/pdf/dejavu-sans-*.ttf`)
+   - Copyright Bitstream, Inc. & DejaVu Fonts Team
+   - License: Bitstream Vera / DejaVu Permissive License
+
+Note on System Fonts:
+Proprietary system font names (e.g., Segoe UI, Calibri, Arial, Times New Roman)
+are NEVER bundled or redistributed. They are only referenced by name in CSS
+fallback stacks so that operating systems that already include them can use
+their local system installation, while Linux/mobile devices seamlessly fall
+back to the self-hosted OFL fonts listed above.
