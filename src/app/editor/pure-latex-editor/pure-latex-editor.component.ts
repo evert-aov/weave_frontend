@@ -10,6 +10,7 @@ import { NativeLatexEditorComponent } from '../../shared/latex/native-latex-edit
 import { LatexPreviewComponent } from '../../shared/latex/latex-preview.component';
 import { LatexProjectFile, downloadLatexFile } from '../../shared/latex/latex-compiler.service';
 import { EditorKeybindingsService } from '../../shared/code-editor/editor-keybindings.service';
+import { ViewportService } from '../../core/services/viewport.service';
 
 const TEMPLATE = String.raw`\documentclass[10pt,a4paper]{article}
 \usepackage[utf8]{inputenc}
@@ -35,6 +36,8 @@ export class PureLatexEditorComponent implements OnChanges, OnDestroy {
   @ViewChild(LatexPreviewComponent) preview?: LatexPreviewComponent;
   @ViewChild('latexEditor') latexEditor?: NativeLatexEditorComponent;
   readonly notes = inject(NotesService);
+  readonly viewport = inject(ViewportService);
+  readonly mobilePane = signal<'code' | 'preview'>('code');
   private readonly bibService = inject(BibliographyService, { optional: true });
   private readonly keybindings = inject(EditorKeybindingsService);
   readonly fileError = signal('');

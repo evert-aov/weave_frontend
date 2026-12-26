@@ -302,3 +302,41 @@
     display: none;
   }
 }
+
+
+.latex-mobile-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 6px 10px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.latex-mobile-tab {
+  flex: 1;
+  height: 32px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  background: transparent;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.latex-mobile-tab.active {
+  background: var(--bg);
+  color: var(--accent);
+  border: 1px solid var(--border);
+}
+
+@media (max-width: 767px) {
+  .overleaf-header {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .overleaf-header::-webkit-scrollbar {
+    display: none;
+  }
+  .shortcut-tag {
+    display: none;
+  }
+}

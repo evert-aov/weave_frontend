@@ -40,6 +40,7 @@ import { WordImageToolbarComponent, WordImageWrapMode } from '../word-image-tool
 import { RibbonShellComponent, RibbonTabItem } from '../../../../shared/components/ribbon';
 import { WordArtPreset } from '../../models/word-insert.model';
 import { I18nService } from '../../../../core/services/i18n.service';
+import { ViewportService } from '../../../../core/services/viewport.service';
 
 const PAPER_FORMAT_LIST: PaperFormatId[] = [
   'letter',
@@ -159,7 +160,7 @@ export class WordRibbonComponent implements OnInit, OnChanges, OnDestroy {
   @Input() viewMode: DocumentViewMode = 'print';
   @Input() focusMode = false;
   @Input() darkMode = false;
-  @Input() darkCanvas = true;
+  @Input() darkCanvas = false;
   @Input() pageMovement: PageMovementMode = 'vertical';
   @Input() showRuler = false;
   @Input() showGridlines = false;
@@ -300,11 +301,15 @@ export class WordRibbonComponent implements OnInit, OnChanges, OnDestroy {
   @ViewChild('toolbarRef') toolbarRef?: ElementRef<HTMLDivElement>;
 
   readonly i18n = inject(I18nService, { optional: true });
+  readonly viewport = inject(ViewportService);
   readonly isCollapsed = signal<boolean>(false);
 
   get effectiveTab(): RibbonTab {
     if (this.readOnly && this.activeTab !== 'file' && this.activeTab !== 'view') {
       return 'view';
+    }
+    if (this.activeTab === 'table' && !this.hasActiveTable) {
+      return 'home';
     }
     return this.activeTab;
   }
@@ -312,7 +317,7 @@ export class WordRibbonComponent implements OnInit, OnChanges, OnDestroy {
   get shellTabs(): RibbonTabItem<RibbonTab>[] {
     const visibleTabs = this.readOnly
       ? this.tabs.filter((tab) => tab.id === 'file' || tab.id === 'view')
-      : this.tabs;
+      : this.tabs.filter((tab) => tab.id !== 'table' || this.hasActiveTable);
     return visibleTabs.map((tab) => ({
       id: tab.id,
       label: this.t(tab.labelKey),

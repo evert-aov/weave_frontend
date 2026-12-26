@@ -2,17 +2,20 @@
   #toolbarRef
   (mousedown)="captureSelection.emit()"
   (focusin)="captureSelection.emit()"
-  class="select-none sticky top-0 z-40 shrink-0 no-print overflow-visible"
+  class="select-none sticky top-0 z-20 shrink-0 no-print overflow-visible"
 >
   <app-ribbon-shell
     [tabs]="shellTabs"
     [activeTab]="effectiveTab"
     [collapsed]="isCollapsed()"
+    [tabsOnly]="viewport.isMobile()"
+    [collapsible]="!viewport.isMobile()"
     [overflowVisible]="true"
     [darkMode]="darkMode"
     (tabChange)="selectTab($event)"
     (collapsedChange)="toggleCollapse()"
   >
+    @if (!viewport.isMobile()) {
     <ng-container ribbonActions>
       <button
         type="button"
@@ -26,6 +29,7 @@
         <span>{{ t('word.ribbon.index') }}</span>
       </button>
     </ng-container>
+    }
     @if (effectiveTab === 'references') {
       <div class="ribbon-tab-container references-toolbar">
         <section class="ribbon-group" [attr.aria-label]="t('word.group.references_toc', 'Índice')">
@@ -464,6 +468,33 @@
           <div class="group-label">{{ t('word.ribbon.movement', 'Movimiento de página') }}</div>
         </div>
 
+        <!-- Group: Page Theme (independent of app theme) -->
+        <div class="ribbon-group">
+          <div class="control-row">
+            <button
+              type="button"
+              (click)="setDarkCanvas.emit(false)"
+              class="btn-vertical"
+              [class.active]="!darkCanvas"
+              [title]="t('word.view.page_light_tooltip', 'Mostrar las páginas con fondo claro')"
+            >
+              <svg lucideIcon="sun" [size]="18" class="w-4.5 h-4.5 text-amber-500"></svg>
+              <span class="btn-label">{{ t('word.view.page_light', 'Página clara') }}</span>
+            </button>
+            <button
+              type="button"
+              (click)="setDarkCanvas.emit(true)"
+              class="btn-vertical"
+              [class.active]="darkCanvas"
+              [title]="t('word.view.page_dark_tooltip', 'Mostrar las páginas con fondo oscuro')"
+            >
+              <svg lucideIcon="moon" [size]="18" class="w-4.5 h-4.5 text-indigo-500"></svg>
+              <span class="btn-label">{{ t('word.view.page_dark', 'Página oscura') }}</span>
+            </button>
+          </div>
+          <div class="group-label">{{ t('word.view.page_theme', 'Tema de página') }}</div>
+        </div>
+
         <!-- Group 4: Show -->
         <div class="ribbon-group">
           <div class="control-row">
@@ -634,7 +665,8 @@
             <button
               type="button"
               (click)="exportLegacyDoc.emit()"
-              class="btn-vertical"
+              [disabled]="pdfExporting"
+              class="btn-vertical disabled:opacity-50 disabled:cursor-wait"
               title="Exportar documento compatible con Word (.doc)"
             >
               <svg lucideIcon="file-text" [size]="20" class="w-5 h-5 text-slate-600"></svg>
@@ -644,7 +676,8 @@
             <button
               type="button"
               (click)="exportHtml.emit()"
-              class="btn-vertical"
+              [disabled]="pdfExporting"
+              class="btn-vertical disabled:opacity-50 disabled:cursor-wait"
               [title]="t('word.export.html')"
             >
               <svg lucideIcon="download" [size]="18" class="w-4.5 h-4.5 text-slate-600"></svg>
@@ -654,7 +687,8 @@
             <button
               type="button"
               (click)="exportMarkdown.emit()"
-              class="btn-vertical"
+              [disabled]="pdfExporting"
+              class="btn-vertical disabled:opacity-50 disabled:cursor-wait"
               [title]="t('word.export.markdown')"
             >
               <svg lucideIcon="download" [size]="18" class="w-4.5 h-4.5 text-slate-600"></svg>
@@ -664,7 +698,8 @@
             <button
               type="button"
               (click)="exportTxt.emit()"
-              class="btn-vertical"
+              [disabled]="pdfExporting"
+              class="btn-vertical disabled:opacity-50 disabled:cursor-wait"
               [title]="t('word.export.txt')"
             >
               <svg lucideIcon="download" [size]="18" class="w-4.5 h-4.5 text-slate-600"></svg>

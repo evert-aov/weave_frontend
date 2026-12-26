@@ -49,7 +49,8 @@
     }
     @default {
       <div class="block-editor-shell">
-        <!-- Barra de herramientas contextual estilo Word/Excel según bloque activo -->
+        <!-- Barra de herramientas contextual estilo Word/Excel según bloque activo (Escritorio/Tablet) -->
+        @if (!viewport.isMobile()) {
         <header class="block-ribbon-toolbar" (mousedown)="$event.preventDefault()" [attr.aria-label]="i18n.t('block.toolbar.label')">
           <div class="ribbon-group">
             @if (!notesService.isReadingMode()) {
@@ -193,6 +194,7 @@
             <button type="button" class="ribbon-btn icon-only" (click)="adjustZoom(0.1)" [title]="i18n.t('block.toolbar.zoom_in')"><app-icon name="zoom-in" [size]="13"></app-icon></button>
           </div>
         </header>
+        }
 
         <!-- Barra de herramientas nativa idéntica a Word o Excel según el bloque activo -->
         @if (!notesService.isReadingMode() && activeBlock()?.type === 'text' && activeWordEditor(); as wordEd) {
@@ -520,6 +522,40 @@
       <div class="bottom-space"></div>
     </article>
   </div>
+
+        @if (viewport.isMobile()) {
+          @if (!notesService.isReadingMode()) {
+            <app-mobile-bottom-sheet
+              [title]="activeBlockLabel()"
+              [state]="mobileBlockSheetState()"
+              (stateChange)="mobileBlockSheetState.set($event)"
+              (aiClick)="aiService.toggleSidebar()"
+              (searchClick)="blockSearchOpen() ? closeBlockSearch() : openBlockSearch(false)"
+              ariaLabel="Herramientas de bloques"
+            >
+              <div class="mobile-block-row">
+                <button type="button" class="mobile-block-chip" (click)="insertBlockFromToolbar('text')"><app-icon name="file-text" [size]="14"></app-icon><span>{{ i18n.t('block.context.word') }}</span></button>
+                <button type="button" class="mobile-block-chip" (click)="insertBlockFromToolbar('code')"><app-icon name="code" [size]="14"></app-icon><span>{{ i18n.t('block.context.code') }}</span></button>
+                <button type="button" class="mobile-block-chip" (click)="insertBlockFromToolbar('latex')"><app-icon name="sigma" [size]="14"></app-icon><span>LaTeX</span></button>
+                <button type="button" class="mobile-block-chip" (click)="insertBlockFromToolbar('mermaid')"><app-icon name="diagram" [size]="14"></app-icon><span>Mermaid</span></button>
+                <button type="button" class="mobile-block-chip" (click)="insertBlockFromToolbar('sheet')"><app-icon name="sheet" [size]="14"></app-icon><span>{{ i18n.t('slash.sheet_title') }}</span></button>
+                <button type="button" class="mobile-block-chip" (click)="insertBlockFromToolbar('canvas')"><app-icon name="canvas" [size]="14"></app-icon><span>{{ i18n.t('block.context.canvas') }}</span></button>
+                <button type="button" class="mobile-block-chip" (click)="insertBlockFromToolbar('image')"><app-icon name="image" [size]="14"></app-icon><span>{{ i18n.t('block.context.image') }}</span></button>
+                <button type="button" class="mobile-block-chip" (click)="insertBlockFromToolbar('live-embed')"><app-icon name="link" [size]="14"></app-icon><span>{{ i18n.t('block.context.live_embed') }}</span></button>
+              </div>
+              @if (activeBlock()) {
+                <div class="mobile-block-row">
+                  <button type="button" class="mobile-block-chip" (click)="moveActiveBlock('up')"><app-icon name="up" [size]="14"></app-icon><span>{{ i18n.t('rail.move_up') }}</span></button>
+                  <button type="button" class="mobile-block-chip" (click)="moveActiveBlock('down')"><app-icon name="down" [size]="14"></app-icon><span>{{ i18n.t('rail.move_down') }}</span></button>
+                  <button type="button" class="mobile-block-chip danger" (click)="removeActiveBlock()"><app-icon name="trash" [size]="14"></app-icon><span>{{ i18n.t('rail.delete') }}</span></button>
+                </div>
+              }
+            </app-mobile-bottom-sheet>
+          }
+          @if (!viewport.keyboardOpen()) {
+            <app-mobile-status-bar [items]="blockMobileStatusItems()"></app-mobile-status-bar>
+          }
+        }
       </div>
     }
   }

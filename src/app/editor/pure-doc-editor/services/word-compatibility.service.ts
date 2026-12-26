@@ -344,46 +344,223 @@ export class WordCompatibilityService {
   ): Promise<void> {
     const sanitizedTitle = (title || 'Documento').replace(/[^a-z0-9-_áéíóúñ\s]/gi, '').trim() || 'Documento';
     const preset = PAPER_FORMAT_PRESETS[layout.paperFormatId] || PAPER_FORMAT_PRESETS.letter;
-    const wPx = layout.orientation === 'landscape' ? preset.heightPx : preset.widthPx;
-    const hPx = layout.orientation === 'landscape' ? preset.widthPx : preset.heightPx;
+    const baseW = layout.customWidthPx || preset.widthPx;
+    const baseH = layout.customHeightPx || preset.heightPx;
+    const wPx = layout.orientation === 'landscape' ? baseH : baseW;
+    const hPx = layout.orientation === 'landscape' ? baseW : baseH;
+    const pageBg = layout.pageColor || '#ffffff';
+    const baseFont = layout.apa?.fontFamily || "'Times New Roman', 'Calibri', 'Inter', serif";
+    const baseFontSize = layout.apa?.fontSizePt ? `${layout.apa.fontSizePt}pt` : '11pt';
+    const baseLineHeight = layout.apa ? '2' : '1.15';
+
+    const pb = layout.pageBorder;
+    const hasBorder = pb && pb.style && pb.style !== 'none';
+    const borderCssLine = hasBorder ? `${Math.max(1, pb.widthPt || 1)}pt ${pb.style} ${pb.color || '#0f172a'}` : 'none';
+    const borderInset = Math.max(8, pb?.offsetPx ?? 24);
+    const borderOverlayCss = hasBorder
+      ? `
+      .page-border-frame {
+        position: absolute;
+        inset: ${borderInset}px;
+        pointer-events: none;
+        z-index: 1;
+        border-top: ${pb.top ? borderCssLine : 'none'};
+        border-right: ${pb.right ? borderCssLine : 'none'};
+        border-bottom: ${pb.bottom ? borderCssLine : 'none'};
+        border-left: ${pb.left ? borderCssLine : 'none'};
+      }`
+      : '';
+    const watermarkText = (layout.watermarkText || '').trim();
+    const escapedWatermark = watermarkText
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+
+    const formatPageNumber = (num: number): string => {
+      const fmt = layout.pageNumberFormat || 'decimal';
+      if (fmt === 'decimal' || num <= 0) return String(num);
+      const table: Array<[number, string]> = [
+        [1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'],
+        [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'],
+        [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I'],
+      ];
+      let n = num;
+      let out = '';
+      for (const [val, sym] of table) {
+        while (n >= val) { out += sym; n -= val; }
+      }
+      return fmt === 'roman-lower' ? out.toLowerCase() : out;
+    };
+
+    const interpolateHeaderFooter = (rawHtml: string, pageNum: number, totalPages: number): string => {
+      if (!rawHtml) return '';
+      const formattedPage = formatPageNumber(pageNum);
+      const formattedTotal = formatPageNumber(totalPages);
+      return rawHtml
+        .replace(/\{\{\s*page\s*\}\}/gi, formattedPage)
+        .replace(/\{\{\s*(?:total|pages|totalPages)\s*\}\}/gi, formattedTotal)
+        .replace(/\{\{\s*title\s*\}\}/gi, sanitizedTitle);
+    };
+
+    const hasVisibleContent = (html: string): boolean => {
+      const text = html.replace(/<[^>]+>/g, '').replace(/&nbsp;/gi, '').trim();
+      return text.length > 0 || /<img\b/i.test(html);
+    };
+
+    const startNum = layout.pageNumberStart ?? 1;
+    const totalPages = pages.length;
+
+    // Primera pasada: incrustar imágenes en Base64 y recolectar encabezados para hacer la TOC navegable
+    const processedBodies: string[] = [];
+    const existingIds = new Set<string>();
+    const headingIdByText = new Map<string, string>();
+
+    for (let idx = 0; idx < pages.length; idx++) {
+      const embedded = await this.embedAllImagesAsBase64(pages[idx].html);
+      processedBodies.push(this.prepareHeadingAnchorsForHtml(embedded, idx, existingIds, headingIdByText));
+    }
 
     const sections: string[] = [];
     for (let idx = 0; idx < pages.length; idx++) {
-      const htmlWithEmbedded = await this.docxParser.convertBlobUrlsInHtmlToBase64(pages[idx].html);
+      const htmlWithTocLinks = this.linkifyTocEntriesForHtml(processedBodies[idx], existingIds, headingIdByText);
+      const hideHf = Boolean(layout.differentFirstPage && idx === 0);
+      const pageNum = startNum + idx;
+      const resolvedHeader = await this.embedAllImagesAsBase64(
+        interpolateHeaderFooter(layout.headerHtml || '', pageNum, totalPages),
+      );
+      const resolvedFooter = await this.embedAllImagesAsBase64(
+        interpolateHeaderFooter(layout.footerHtml || '', pageNum, totalPages),
+      );
+      const headerBlock = layout.apa
+        ? apaHeaderHtml(layout, pageNum)
+        : !hideHf && layout.showHeaderFooter && hasVisibleContent(resolvedHeader)
+          ? `<header class="page-header">${resolvedHeader}</header>`
+          : '';
+      const footerBlock =
+        !layout.apa && !hideHf && layout.showHeaderFooter && hasVisibleContent(resolvedFooter)
+          ? `<footer class="page-footer">${resolvedFooter}</footer>`
+          : '';
       sections.push(
-        `<section class="page" data-page="${idx + 1}" data-break-before="${pages[idx].breakBefore ?? 'auto'}">
-          ${layout.apa ? apaHeaderHtml(layout, idx + 1) : layout.showHeaderFooter ? `<header class="page-header">${layout.headerHtml}</header>` : ''}
-          <div class="page-body">${htmlWithEmbedded}</div>
-          ${!layout.apa && layout.showHeaderFooter ? `<footer class="page-footer">${layout.footerHtml}</footer>` : ''}
+        `<section id="page-${idx + 1}" class="page${layout.apa ? ' is-apa' : ''}" data-page="${idx + 1}" data-break-before="${pages[idx].breakBefore ?? 'auto'}">
+          ${hasBorder ? '<div class="page-border-frame" aria-hidden="true"></div>' : ''}
+          ${watermarkText ? `<div class="page-watermark" aria-hidden="true">${escapedWatermark}</div>` : ''}
+          ${headerBlock}
+          <div class="page-body word-editor-canvas">${htmlWithTocLinks}</div>
+          ${footerBlock}
         </section>`
       );
     }
 
     const fullHtml = `<!DOCTYPE html>
-  <html lang="es">
-  <head>
-    <meta charset="UTF-8" />
-    <title>${sanitizedTitle}</title>
-    <style>
-      body { background: #f1f5f9; font-family: 'Times New Roman', system-ui, serif; margin: 0; padding: 32px 16px; line-height: 1.5; color: #0f172a; }
-      .page { position: relative; background: #ffffff; max-width: ${wPx}px; min-height: ${hPx}px; margin: 0 auto 28px auto; padding: ${layout.margins.topPx}px ${layout.margins.rightPx}px ${layout.margins.bottomPx}px ${layout.margins.leftPx}px; box-shadow: 0 4px 16px rgba(15,23,42,0.08); box-sizing: border-box; page-break-after: always; display: flex; flex-direction: column; justify-content: space-between; }
-      .page-header { border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; margin-bottom: 16px; }
-      .page-body { flex: 1; position: relative; }
-      .page-body > [data-word-note-list="footnote"] { position:absolute; bottom:0; left:0; right:0; }
-      .page-footer { border-top: 1px solid #e2e8f0; padding-top: 8px; margin-top: 16px; }
-      .word-toc-header { font-size: 14pt; font-weight: bold; text-align: center; margin-bottom: 14pt; }
-      .word-toc-entry { display: flex; align-items: baseline; width: 100%; margin-bottom: 4pt; }
-      .word-toc-dots { flex: 1; border-bottom: 1px dotted #64748b; margin: 0 8px; }
-      table { width: 100%; max-width: 100%; table-layout: fixed; border-collapse: collapse; margin: 8px 0; }
-      th, td { border: 1px solid #000000; padding: 2px 5px; word-wrap: break-word; overflow-wrap: anywhere; }
-      blockquote { border-left: 4px solid #3b82f6; margin: 16px 0; padding: 8px 16px; background: #f8fafc; }
-      pre { background: #0f172a; color: #f8fafc; padding: 12px; border-radius: 6px; overflow-x: auto; }
-    </style>
-  </head>
-  <body>
-  ${sections.join('\n')}
-  </body>
-  </html>`;
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${sanitizedTitle}</title>
+  <style>
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      background: #e2e8f0;
+      margin: 0;
+      padding: 32px 16px;
+      color: #0f172a;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 28px;
+      font-family: ${baseFont};
+    }
+    .page {
+      position: relative;
+      background: ${pageBg};
+      width: ${wPx}px;
+      min-height: ${hPx}px;
+      padding: ${layout.margins.topPx}px ${layout.margins.rightPx}px ${layout.margins.bottomPx}px ${layout.margins.leftPx}px;
+      box-shadow: 0 8px 28px rgba(15, 23, 42, 0.12);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      flex-shrink: 0;
+      ${layout.hyphenation ? 'hyphens: auto;' : ''}
+    }
+    ${borderOverlayCss}
+    .page-watermark {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 64pt;
+      font-weight: 700;
+      color: rgba(100, 116, 139, 0.16);
+      transform: rotate(-35deg);
+      pointer-events: none;
+      user-select: none;
+      z-index: 0;
+      white-space: nowrap;
+    }
+    .page-header {
+      position: relative;
+      z-index: 2;
+      padding-bottom: 6px;
+      margin-bottom: 12px;
+      font-size: 9.5pt;
+      color: #475569;
+    }
+    .page-footer {
+      position: relative;
+      z-index: 2;
+      padding-top: 6px;
+      margin-top: 12px;
+      font-size: 9.5pt;
+      color: #475569;
+    }
+    .page-body.word-editor-canvas {
+      position: relative;
+      z-index: 2;
+      flex: 1 1 auto;
+      width: 100%;
+      font-family: ${baseFont};
+      font-size: ${baseFontSize};
+      line-height: ${baseLineHeight};
+      color: #0f172a;
+      overflow-wrap: break-word;
+    }
+    .word-editor-canvas p { margin: 0 0 3pt 0; min-height: 1.1em; }
+    .page.is-apa .word-editor-canvas p { margin-bottom: 0; line-height: 2; }
+    .word-editor-canvas h1 { font-size: 16pt; font-weight: 700; margin: 10pt 0 6pt; line-height: 1.2; }
+    .word-editor-canvas h2 { font-size: 14pt; font-weight: 700; margin: 8pt 0 4pt; line-height: 1.2; }
+    .word-editor-canvas h3 { font-size: 12pt; font-weight: 700; margin: 6pt 0 4pt; line-height: 1.2; }
+    .word-editor-canvas h4 { font-size: 11pt; font-weight: 700; margin: 6pt 0 2pt; color: #1e293b; }
+    .word-editor-canvas h5 { font-size: 11pt; font-weight: 700; margin: 4pt 0 2pt; color: #334155; }
+    .word-editor-canvas h6 { font-size: 10pt; font-weight: 700; margin: 4pt 0 2pt; color: #475569; }
+    .word-editor-canvas ul, .word-editor-canvas ol { margin: 4pt 0 6pt 0; padding-left: 22pt; }
+    .word-editor-canvas li { margin-bottom: 2pt; }
+    .word-editor-canvas [data-word-continuation] { margin-top: 0 !important; text-indent: 0 !important; }
+    .word-editor-canvas li[data-word-continuation] { list-style-type: none; }
+    .word-editor-canvas img { max-width: 100%; height: auto; }
+    .word-editor-canvas [data-word-note-list="footnote"] { position: absolute; bottom: 0; left: 0; right: 0; font-size: 9pt; border-top: 1px solid #cbd5e1; padding-top: 6px; }
+    .word-toc-header { font-size: 14pt; font-weight: bold; text-align: center; margin-bottom: 14pt; }
+    .word-toc-entry { display: flex; align-items: baseline; width: 100%; margin-bottom: 4pt; text-decoration: none; color: inherit; cursor: pointer; }
+    a.word-toc-entry:hover { color: #2563eb; }
+    .word-toc-dots { flex: 1; border-bottom: 1px dotted #64748b; margin: 0 8px; }
+    table { width: 100%; max-width: 100%; table-layout: fixed; border-collapse: collapse; margin: 6pt 0; }
+    th, td { border: 1px solid #0f172a; padding: 3px 6px; word-wrap: break-word; overflow-wrap: anywhere; vertical-align: top; }
+    blockquote { border-left: 4px solid #3b82f6; margin: 10pt 0; padding: 6pt 12pt; background: #f8fafc; }
+    pre { background: #0f172a; color: #f8fafc; padding: 10pt; border-radius: 6px; overflow-x: auto; font-family: 'Fira Code', monospace; font-size: 9.5pt; }
+    @page { size: ${wPx}px ${hPx}px; margin: 0; }
+    @media print {
+      body { background: #ffffff; padding: 0; gap: 0; }
+      .page { box-shadow: none; page-break-after: always; break-after: page; }
+    }
+  </style>
+</head>
+<body>
+${sections.join('\n')}
+</body>
+</html>`;
     const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
     this.triggerDownload(blob, `${sanitizedTitle}.html`);
   }
@@ -561,5 +738,120 @@ export class WordCompatibilityService {
       title: baseName,
       pages: pages.length > 0 ? pages : [{ id: 'page-1', html: '<p><br/></p>' }],
     };
+  }
+
+  /**
+   * Convierte todas las imágenes (`blob:`, rutas relativas `/uploads/...` y `http(s)://...`)
+   * en URIs `data:image/...;base64,...` incrustadas para que el HTML exportado sea 100% autocontenido.
+   */
+  private async embedAllImagesAsBase64(html: string): Promise<string> {
+    if (!html || !/<img\b/i.test(html)) return html;
+    const withBlobs = await this.docxParser.convertBlobUrlsInHtmlToBase64(html);
+    if (typeof DOMParser === 'undefined') return withBlobs;
+
+    const doc = new DOMParser().parseFromString(`<div>${withBlobs}</div>`, 'text/html');
+    const container = doc.body.firstElementChild;
+    if (!container) return withBlobs;
+
+    const imgs = Array.from(container.querySelectorAll('img'));
+    await Promise.all(
+      imgs.map(async (img) => {
+        const src = (img.getAttribute('src') || '').trim();
+        if (!src || src.startsWith('data:')) return;
+        try {
+          const resp = await fetch(src, { credentials: 'include' });
+          if (!resp.ok) return;
+          const blob = await resp.blob();
+          const dataUrl = await new Promise<string>((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ''));
+            reader.onerror = () => resolve('');
+            reader.readAsDataURL(blob);
+          });
+          if (dataUrl.startsWith('data:')) {
+            img.setAttribute('src', dataUrl);
+          }
+        } catch {
+          // Si CORS impide fetch directo, conservamos el src original
+        }
+      }),
+    );
+
+    return container.innerHTML;
+  }
+
+  private normalizeHeadingKey(text: string): string {
+    return (text || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+
+  private prepareHeadingAnchorsForHtml(
+    html: string,
+    pageIndex: number,
+    existingIds: Set<string>,
+    headingIdByText: Map<string, string>,
+  ): string {
+    if (!html || typeof DOMParser === 'undefined') return html;
+    const doc = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html');
+    const container = doc.body.firstElementChild;
+    if (!container) return html;
+
+    container.querySelectorAll<HTMLElement>('[id]').forEach((el) => {
+      if (el.id) existingIds.add(el.id);
+    });
+
+    let autoIdx = 0;
+    container.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6').forEach((h) => {
+      if (!h.id) {
+        autoIdx++;
+        h.id = `doc-h-${pageIndex + 1}-${autoIdx}`;
+      }
+      existingIds.add(h.id);
+      const key = this.normalizeHeadingKey(h.textContent || '');
+      if (key && !headingIdByText.has(key)) {
+        headingIdByText.set(key, h.id);
+      }
+    });
+
+    return container.innerHTML;
+  }
+
+  private linkifyTocEntriesForHtml(
+    html: string,
+    existingIds: Set<string>,
+    headingIdByText: Map<string, string>,
+  ): string {
+    if (!html || !html.includes('word-toc-entry') || typeof DOMParser === 'undefined') return html;
+    const doc = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html');
+    const container = doc.body.firstElementChild;
+    if (!container) return html;
+
+    container.querySelectorAll<HTMLElement>('.word-toc-entry').forEach((entry) => {
+      const targetIdAttr = (entry.getAttribute('data-toc-target-id') || '').trim();
+      const titleText = entry.querySelector('.word-toc-title')?.textContent || entry.textContent || '';
+      const titleKey = this.normalizeHeadingKey(titleText);
+      const rawPage = Number.parseInt(entry.getAttribute('data-toc-page') || '', 10);
+
+      let href = '';
+      if (targetIdAttr && existingIds.has(targetIdAttr)) {
+        href = `#${targetIdAttr}`;
+      } else if (titleKey && headingIdByText.has(titleKey)) {
+        href = `#${headingIdByText.get(titleKey)!}`;
+      } else if (Number.isFinite(rawPage) && rawPage >= 0) {
+        href = `#page-${rawPage + 1}`;
+      }
+      if (!href) return;
+
+      const anchor = doc.createElement('a');
+      for (const attr of Array.from(entry.attributes)) {
+        if (attr.name !== 'contenteditable') {
+          anchor.setAttribute(attr.name, attr.value);
+        }
+      }
+      anchor.setAttribute('href', href);
+      anchor.innerHTML = entry.innerHTML;
+      entry.replaceWith(anchor);
+    });
+
+    return container.innerHTML;
   }
 }

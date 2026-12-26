@@ -21,8 +21,8 @@
     class="hidden"
   />
 
-  <!-- Floating Exit Button when in Focus Mode or Read Mode -->
-  @if (!embeddedMode && (focusMode() || viewMode() === 'read')) {
+  <!-- Floating Exit Button when in Focus Mode or Read Mode (Desktop/Tablet) -->
+  @if (!embeddedMode && !viewport.isMobile() && (focusMode() || viewMode() === 'read')) {
     <div class="fixed top-4 right-5 z-50 flex items-center gap-2 no-print">
       <button
         type="button"
@@ -98,11 +98,13 @@
       [attr.data-word-ready]="documentReady()"
       [class]="embeddedMode
         ? 'w-full overflow-x-auto flex flex-col items-start transition-colors'
-        : ('flex-1 min-h-0 overflow-y-auto px-6 pb-6 sm:px-10 sm:pb-10 flex flex-col items-center transition-colors ' + (showRuler() && viewMode() === 'print' ? 'pt-0' : 'pt-6 sm:pt-10'))"
+        : (viewport.isMobile()
+            ? 'flex-1 min-h-0 overflow-y-auto px-2.5 py-3 flex flex-col items-center transition-colors'
+            : ('flex-1 min-h-0 overflow-y-auto px-6 pb-6 sm:px-10 sm:pb-10 flex flex-col items-center transition-colors ' + (showRuler() && viewMode() === 'print' ? 'pt-0' : 'pt-6 sm:pt-10')))"
       [ngClass]="embeddedMode ? 'bg-transparent' : (darkMode() ? 'bg-slate-950' : 'bg-slate-200/75')"
     >
       <!-- Interactive Horizontal Ruler -->
-      @if (!embeddedMode && showRuler() && viewMode() === 'print') {
+      @if (!embeddedMode && !viewport.isMobile() && showRuler() && viewMode() === 'print') {
         <app-word-interactive-ruler
           class="sticky top-0 z-30 shrink-0"
           [darkMode]="darkMode()"
@@ -141,9 +143,9 @@
         </div>
       } @else if (canvasEnabled() && viewMode() !== 'outline') {
       <div (dblclick)="onDocumentDoubleClick($event)" class="contents">
-        <app-word-canvas-editor [pages]="pages()" [modelSections]="loadedModelSections()" [viewMode]="viewMode()" [pageMovement]="pageMovement()" [showGridlines]="showGridlines()" [continuous]="embeddedMode" [embedded]="embeddedMode" [geometry]="canvasGeometry()" [defaults]="canvasDefaults()"
-          [styleTemplate]="canvasStyleTemplate()" [headingNumbering]="headingNumbering()" [scale]="zoom()/100" [readOnly]="isReadMode()" [enabled]="active()"
-          [layoutConfig]="layoutConfig()" [darkSheet]="darkMode() && darkCanvas() && !layoutConfig().apa"
+        <app-word-canvas-editor [pages]="pages()" [modelSections]="loadedModelSections()" [viewMode]="viewMode()" [pageMovement]="effectivePageMovement()" [showGridlines]="showGridlines()" [continuous]="embeddedMode" [embedded]="embeddedMode" [geometry]="canvasGeometry()" [defaults]="canvasDefaults()"
+          [styleTemplate]="canvasStyleTemplate()" [headingNumbering]="headingNumbering()" [scale]="effectiveCanvasScale()" [readOnly]="isReadMode()" [enabled]="active()"
+          [layoutConfig]="layoutConfig()" [darkSheet]="darkCanvas() && !layoutConfig().apa"
           [trackChangesEnabled]="trackChangesEnabled()" [hideComments]="hideCommentsOnExport()"
           [floatingArtwork]="floatingArtwork()" [selectedArtworkId]="selectedArtworkId()" [drawings]="drawings()" [embeddedSheets]="embeddedSheets()"
           [pageLabel]="i18n.t('word.status.page')" [ofLabel]="i18n.t('word.status.of')"
@@ -211,7 +213,7 @@
           [style.transform]="'scale(' + (zoom() / 100) + ')'"
           style="transform-origin: top center"
           [ngClass]="
-            pageMovement() === 'sideBySide'
+            effectivePageMovement() === 'sideBySide'
               ? 'flex flex-row flex-wrap justify-center gap-8 pb-24 max-w-full'
               : 'flex flex-col items-center gap-8 pb-24'
           "
@@ -238,7 +240,7 @@
               [style.backgroundColor]="layoutConfig().pageColor || null"
               class="word-page-sheet group/page relative bg-white rounded-xs shadow-lg transition-shadow flex flex-col justify-between box-border"
               [ngClass]="{
-                'word-dark-sheet': darkMode() && darkCanvas() && !layoutConfig().apa,
+                'word-dark-sheet': darkCanvas() && !layoutConfig().apa,
                 'word-gridlines-bg': showGridlines(),
                 'ring-2 ring-blue-500/60 border border-blue-400': isCurrentPage,
                 'border border-slate-700/80 hover:border-slate-600': !isCurrentPage && darkMode(),
@@ -392,7 +394,7 @@
             </div>
 
             <!-- Inter-page divider with quick "+ Insert Page Here" button (only in vertical print mode) -->
-            @if (pageMovement() === 'vertical' && !isReadMode()) {
+            @if (effectivePageMovement() === 'vertical' && !isReadMode()) {
               <div
                 [style.maxWidth.px]="sheetWidthPx()"
                 class="flex items-center gap-3 w-full justify-center group no-print -my-3"
@@ -461,8 +463,27 @@
     }
   </div>
 
-  <!-- Bottom Word Status Bar -->
-  @if (!embeddedMode) {
+  <!-- Mobile Bottom Sheet & Compact Status Bar -->
+  @if (!embeddedMode && viewport.isMobile() && !focusMode() && viewMode() !== 'read') {
+    <app-word-mobile-bottom-sheet [editor]="this"></app-word-mobile-bottom-sheet>
+  }
+  @if (!embeddedMode && viewport.isMobile() && !viewport.keyboardOpen()) {
+    <app-mobile-status-bar [items]="mobileStatusItems()">
+      @if (focusMode() || viewMode() === 'read') {
+        <button
+          type="button"
+          (click)="exitFocusOrRead()"
+          class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-600 text-white text-[11px] font-semibold"
+        >
+          <svg lucideIcon="minimize-2" [size]="12" class="w-3 h-3"></svg>
+          <span>{{ focusMode() ? i18n.t('word.canvas.exit_focus') : i18n.t('word.canvas.exit_read') }}</span>
+        </button>
+      }
+    </app-mobile-status-bar>
+  }
+
+  <!-- Bottom Word Status Bar (Desktop/Tablet) -->
+  @if (!embeddedMode && !viewport.isMobile()) {
   <footer
     class="border-t px-4 py-1.5 text-xs flex items-center justify-between flex-wrap gap-2 select-none shrink-0 no-print"
     [ngClass]="darkMode() ? 'bg-slate-950 border-slate-800 text-slate-400' : 'bg-white border-slate-200 text-slate-500'"
@@ -772,61 +793,15 @@
     </div>
   }
 
-  <!-- Floating Unobtrusive Status & Export Toast (Phase 1) -->
+  <!-- Toast compartido de Weave -->
   @if (activeFeedbackToast(); as toast) {
-    <div
-      class="absolute bottom-11 right-5 z-50 max-w-sm no-print pointer-events-none"
-      role="status"
-      aria-live="polite"
-    >
-      <div
-        class="pointer-events-auto flex items-center gap-2.5 px-3.5 py-2 rounded-lg border shadow-lg backdrop-blur-xs text-xs font-medium transition-colors"
-        [ngClass]="{
-          'bg-red-950/95 border-red-800 text-red-200': darkMode() && toast.tone === 'error',
-          'bg-red-50/95 border-red-200 text-red-700': !darkMode() && toast.tone === 'error',
-          'bg-emerald-950/95 border-emerald-800 text-emerald-200': darkMode() && toast.tone === 'success',
-          'bg-emerald-50/95 border-emerald-200 text-emerald-800': !darkMode() && toast.tone === 'success',
-          'bg-slate-900/95 border-slate-700 text-slate-100': darkMode() && (toast.tone === 'loading' || toast.tone === 'info'),
-          'bg-white/95 border-slate-200 text-slate-700': !darkMode() && (toast.tone === 'loading' || toast.tone === 'info')
-        }"
-      >
-        @if (toast.tone === 'loading') {
-          <svg class="w-4 h-4 shrink-0 animate-spin text-emerald-600" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3" opacity="0.25"></circle>
-            <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round"></path>
-          </svg>
-        } @else if (toast.tone === 'success') {
-          <svg lucideIcon="check-circle-2" [size]="15" class="w-4 h-4 shrink-0 text-emerald-500"></svg>
-        } @else if (toast.tone === 'error') {
-          <svg class="w-4 h-4 shrink-0 text-red-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="10"></circle>
-            <line x1="12" y1="8" x2="12" y2="12"></line>
-            <line x1="12" y1="16" x2="12.01" y2="16"></line>
-          </svg>
-        } @else {
-          <svg class="w-4 h-4 shrink-0 text-blue-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="10"></circle>
-            <line x1="12" y1="16" x2="12" y2="12"></line>
-            <line x1="12" y1="8" x2="12.01" y2="8"></line>
-          </svg>
-        }
-        <span class="leading-snug">{{ toast.text }}</span>
-        @if (toast.dismissible) {
-          <button
-            type="button"
-            (click)="dismissExportFeedback()"
-            class="ml-1 p-0.5 rounded opacity-65 hover:opacity-100 transition-opacity shrink-0"
-            aria-label="Cerrar notificación"
-            title="Cerrar"
-          >
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <line x1="18" y1="6" x2="6" y2="18"></line>
-              <line x1="6" y1="6" x2="18" y2="18"></line>
-            </svg>
-          </button>
-        }
-      </div>
-    </div>
+    <app-editor-toast
+      [text]="toast.text"
+      [tone]="toast.tone"
+      [dismissible]="toast.dismissible"
+      [darkMode]="darkMode()"
+      (dismiss)="dismissExportFeedback()"
+    />
   }
 
 </div>

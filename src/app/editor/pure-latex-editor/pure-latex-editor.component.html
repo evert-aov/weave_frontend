@@ -70,9 +70,20 @@
     </div>
   }
 
+  @if (viewport.isMobile()) {
+    <div class="latex-mobile-tabs" role="tablist" aria-label="Vista LaTeX">
+      <button type="button" role="tab" class="latex-mobile-tab" [class.active]="mobilePane() === 'code'" [attr.aria-selected]="mobilePane() === 'code'" (click)="mobilePane.set('code')">
+        Código
+      </button>
+      <button type="button" role="tab" class="latex-mobile-tab" [class.active]="mobilePane() === 'preview'" [attr.aria-selected]="mobilePane() === 'preview'" (click)="mobilePane.set('preview')">
+        Vista previa
+      </button>
+    </div>
+  }
+
   <!-- Área de trabajo dividida: Editor a la izquierda, Separador redimensionable, Vista previa a la derecha -->
-  <div class="latex-workspace">
-    <div class="pane-editor" [style.width.%]="splitPercent()" appFullscreenPanel #fullscreen="fullscreenPanel">
+  <div class="latex-workspace" [class.is-mobile]="viewport.isMobile()">
+    <div class="pane-editor" [style.width.%]="viewport.isMobile() ? 100 : splitPercent()" [style.display]="viewport.isMobile() && mobilePane() !== 'code' ? 'none' : null" appFullscreenPanel #fullscreen="fullscreenPanel">
       @if (activeProjectFile()?.encoding === 'base64') {
         <div class="binary-asset-preview">
           <app-icon name="image" [size]="28" />
@@ -95,6 +106,7 @@
       }
     </div>
 
+    @if (!viewport.isMobile()) {
     <div
       class="pane-divider"
       (pointerdown)="startSplitResize($event)"
@@ -110,8 +122,9 @@
         <span class="divider-arrow">›</span>
       </div>
     </div>
+    }
 
-    <div class="pane-preview" [style.width.%]="100 - splitPercent()">
+    <div class="pane-preview" [style.width.%]="viewport.isMobile() ? 100 : (100 - splitPercent())" [style.display]="viewport.isMobile() && mobilePane() !== 'preview' ? 'none' : null">
       <app-latex-preview
         [source]="source"
         [title]="note.title"

@@ -33,6 +33,12 @@ import { NotesService } from '../../core/services/notes.service';
 import { LocalFileRegistryService } from '../../core/services/local-file-registry.service';
 import { I18nService } from '../../core/services/i18n.service';
 import { ThemeService } from '../../core/services/theme.service';
+import { ViewportService } from '../../core/services/viewport.service';
+import { MobileEditorHeaderService } from '../../core/services/mobile-editor-header.service';
+import { DocumentFontLoaderService } from '../../core/services/document-font-loader.service';
+import { WordMobileBottomSheetComponent } from './components/word-mobile-bottom-sheet/word-mobile-bottom-sheet.component';
+import { MobileStatusBarComponent } from '../../shared/components/mobile';
+import { EditorToastComponent } from '../../shared/components/editor-toast/editor-toast.component';
 import { WordCompatibilityService } from './services/word-compatibility.service';
 import { LatexRendererService } from './services/latex-renderer.service';
 import { ImageStoreService } from './services/image-store.service';
@@ -128,6 +134,7 @@ import type { WordEditorHooks } from './controllers/word-editor-hooks';
     WordTocSidebarComponent,
     WordImagePropertiesSidebarComponent,
     WordDocxBannerComponent,
+    EditorToastComponent,
     WordStyleTemplatesModalComponent,
     WordLatexModalComponent,
     WordSmartArtModalComponent,
@@ -138,6 +145,8 @@ import type { WordEditorHooks } from './controllers/word-editor-hooks';
     WordAcademicPanelComponent,
     WordCommentsPanelComponent,
     WordInteractiveRulerComponent,
+    WordMobileBottomSheetComponent,
+    MobileStatusBarComponent,
   ],
   providers: [
     provideLucideIcons({ lucideFileText,
@@ -206,6 +215,10 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
   private readonly references = inject(DocumentReferenceService);
   private readonly dialogs = inject(DialogService);
   private readonly themeService = inject(ThemeService, { optional: true });
+  readonly viewport = inject(ViewportService);
+  private readonly fontLoader = inject(DocumentFontLoaderService, { optional: true });
+  private readonly mobileHeader = inject(MobileEditorHeaderService, { optional: true });
+  private readonly mobileHeaderToken = Symbol('pure-doc-editor');
   private readonly cdr = inject(ChangeDetectorRef, { optional: true });
 
   // ---------------------------------------------------------------------------
@@ -281,12 +294,75 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
   readonly viewMode = signal<DocumentViewMode>('print');
   readonly focusMode = signal<boolean>(false);
   readonly darkMode = computed<boolean>(() => this.themeService?.isDark() ?? false);
-  readonly darkCanvas = signal<boolean>(true);
+  readonly darkCanvas = signal<boolean>(false);
   readonly pageMovement = signal<PageMovementMode>('vertical');
   readonly showRuler = signal<boolean>(true);
   readonly showGridlines = signal<boolean>(false);
   readonly showTocSidebar = signal<boolean>(true);
   readonly zoom = signal<number>(100);
+  private readonly mobileManualZoom = signal<boolean>(false);
+  readonly effectivePageMovement = computed<PageMovementMode>(() =>
+    this.viewport.isMobile() ? 'vertical' : this.pageMovement(),
+  );
+
+  readonly effectiveCanvasScale = computed<number>(() => {
+    if (!this.viewport.isMobile() || this.embeddedMode || this.mobileManualZoom()) {
+      return this.zoom() / 100;
+    }
+    const availableWidth = Math.max(260, this.viewport.width() - 20);
+    const sheetW = Math.max(320, this.sheetWidthPx());
+    return Math.min(1, Math.max(0.32, availableWidth / sheetW));
+  });
+
+  readonly mobileStatusItems = computed<string[]>(() => {
+    const isEs = this.i18n.currentLang() === 'es';
+    const pageStr = isEs
+      ? `Pág. ${this.activePageIndex() + 1} de ${this.pages().length}`
+      : `Page ${this.activePageIndex() + 1} of ${this.pages().length}`;
+    const saveStr = this.localDocxMode()
+      ? (this.hasUnsavedLocalChanges()
+          ? (isEs ? 'Cambios locales' : 'Unsaved local')
+          : (isEs ? 'Guardado local' : 'Saved locally'))
+      : (this.notesService.saveStatus() === 'saving'
+          ? (isEs ? 'Guardando...' : 'Saving...')
+          : (isEs ? 'Guardado' : 'Saved'));
+    const paperStr = this.activePaperPreset().name;
+    return [pageStr, saveStr, paperStr];
+  });
+
+  resetMobileFitZoom(): void {
+    this.mobileManualZoom.set(false);
+    this.zoom.set(100);
+  }
+
+  private readonly syncDocFontEffect = effect(() => {
+    if (!this.active()) return;
+    const fontName = this.formats().fontName;
+    if (fontName) {
+      void this.fontLoader?.ensureFontStackLoaded(fontName);
+    }
+  });
+
+  private readonly syncMobileHeaderEffect = effect(() => {
+    if (this.embeddedMode || !this.active() || !this.viewport.isMobile()) {
+      this.mobileHeader?.clear(this.mobileHeaderToken);
+      return;
+    }
+    const words = this.stats().words;
+    const isEs = this.i18n.currentLang() === 'es';
+    const wordsLabel = words >= 1000
+      ? `${(words / 1000).toFixed(1)}k ${isEs ? 'palabras' : 'words'}`
+      : `${words} ${isEs ? 'palabras' : 'words'}`;
+    const origin = this.localDocxMode() || (this.note && this.notesService.isLocalNoteId(this.note._id))
+      ? 'Local'
+      : (isEs ? 'Nube' : 'Cloud');
+    this.mobileHeader?.register(this.mobileHeaderToken, {
+      subtitle: `${origin} • ${wordsLabel}`,
+      onUndo: () => this.onRibbonCommand({ command: 'undo' }),
+      onRedo: () => this.onRibbonCommand({ command: 'redo' }),
+      onSearch: () => this.searchMode.set(this.searchMode() === 'find' ? null : 'find'),
+    });
+  });
   readonly comments = signal<DocumentCommentThread[]>([]);
   readonly drawings = signal<Record<string, CanvasSceneData>>({});
   readonly floatingArtwork = signal<DocFloatingArtwork[]>([]);
@@ -1159,6 +1235,7 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
   }
 
   ngOnDestroy(): void {
+    this.mobileHeader?.clear(this.mobileHeaderToken);
     this.unregisterExport?.();
     this.unregisterAi();
     this.captureLatestSave();
@@ -2948,7 +3025,10 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
   }
 
   onZoomInput(e: Event): void { return this.navigationController.onZoomInput(e); }
-  setDocumentZoom(percent: number): void { this.navigationController.setDocumentZoom(percent); }
+  setDocumentZoom(percent: number): void {
+    if (this.viewport.isMobile()) this.mobileManualZoom.set(true);
+    this.navigationController.setDocumentZoom(percent);
+  }
   onPageWheel(event: WheelEvent): void { this.navigationController.onPageWheel(event); }
 
   onHeaderInput(e: Event): void { return this.layoutController.onHeaderInput(e); }

@@ -586,3 +586,73 @@ h1:empty::before {
   font-size: 11.5px;
   color: var(--muted);
 }
+
+
+/* Adaptación móvil para notas por bloques (< 768px) */
+.mobile-block-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 0;
+  scrollbar-width: none;
+}
+.mobile-block-row::-webkit-scrollbar {
+  display: none;
+}
+:host ::ng-deep .mbs-keyboard-bar .mobile-block-row {
+  display: contents;
+}
+.mobile-block-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.mobile-block-chip.danger {
+  color: #dc2626;
+  border-color: color-mix(in srgb, #dc2626 30%, var(--border));
+}
+
+@media (max-width: 767px) {
+  .document-scroll {
+    padding: 8px 8px 24px;
+  }
+  .document {
+    margin: 0 auto 24px;
+    padding: 20px 14px 40px 14px;
+    min-height: auto;
+    border-radius: 10px;
+  }
+  .doc-meta,
+  h1.doc-title,
+  h1,
+  .lead {
+    padding-left: 0;
+  }
+  h1.doc-title,
+  h1 {
+    font-size: 24px;
+  }
+  app-block-rail,
+  .block-gutter {
+    display: none !important;
+  }
+  .block-row {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 0 !important;
+  }
+  .block-content {
+    min-width: 0;
+    overflow-x: auto;
+  }
+}

@@ -174,7 +174,7 @@ export class WordPersistenceController {
 
     this.editor.viewMode.set(doc?.viewMode ?? (this.editor.embeddedMode ? 'web' : 'print'));
     this.editor.focusMode.set(false);
-    this.editor.darkCanvas.set(true);
+    this.editor.darkCanvas.set(doc?.darkCanvas === true);
     this.editor.pageMovement.set(doc?.pageMovement ?? 'vertical');
     this.editor.showRuler.set(doc?.showRuler ?? (this.editor.embeddedMode ? false : true));
     this.editor.showGridlines.set(doc?.showGridlines ?? false);
@@ -289,6 +289,7 @@ export class WordPersistenceController {
       showRuler: this.editor.showRuler(),
       showGridlines: this.editor.showGridlines(),
       zoom: this.editor.zoom(),
+      darkCanvas: this.editor.darkCanvas(),
       headingNumbering: this.editor.headingNumbering(),
       comments: this.editor.comments(),
       drawings: this.editor.drawings(),

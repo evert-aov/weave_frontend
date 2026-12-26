@@ -168,3 +168,42 @@
   min-height: 0;
   display: block;
 }
+
+
+@media (max-width: 767px) {
+  .sheet-modal-backdrop {
+    padding: 0;
+  }
+  .sheet-modal-shell {
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    border-radius: 0;
+    border: 0;
+  }
+  .sheet-modal-header {
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .sheet-modal-subtitle {
+    display: none;
+  }
+  .sheet-modal-actions {
+    gap: 6px;
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .sheet-modal-actions::-webkit-scrollbar {
+    display: none;
+  }
+  .sheet-modal-actions .btn-icon {
+    display: none;
+  }
+  .sheet-modal-actions button {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+}

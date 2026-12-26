@@ -261,13 +261,19 @@ export class WordFilesController {
   }
 
   async exportLegacyDoc(): Promise<void> {
-    this.showExportFeedback('Exportando documento compatible con Word (.doc)...');
+    if (this.exportingWord || this.editor.pdfExporting()) return;
+    this.exportingWord = true;
+    this.editor.pdfExporting.set(true);
+    this.showExportFeedback('Generando y descargando Word (.doc)…');
     try {
       const snapshot = this.exportSnapshotPages();
       await this.hooks.wordCompat.exportToWordDoc(this.exportTitle(), snapshot, this.editor.layoutConfig());
-      this.finishExportSuccess(`Exportado como "${this.exportTitle()}.doc" (${this.editor.activePaperPreset().name})`);
+      this.finishExportSuccess(`Descargando "${this.exportTitle()}.doc" (${this.editor.activePaperPreset().name})`);
     } catch (error) {
       this.finishExportError(error, 'No se pudo exportar el archivo DOC.');
+    } finally {
+      this.exportingWord = false;
+      this.editor.pdfExporting.set(false);
     }
   }
 
@@ -304,26 +310,41 @@ export class WordFilesController {
   }
 
   async exportHtml(): Promise<void> {
+    if (this.exportingWord || this.editor.pdfExporting()) return;
+    this.exportingWord = true;
+    this.editor.pdfExporting.set(true);
+    this.showExportFeedback('Generando y descargando HTML…');
     try {
       const snapshot = this.exportSnapshotPages();
       await this.hooks.wordCompat.exportToHtmlFile(this.exportTitle(), snapshot, this.editor.layoutConfig());
-      this.finishExportSuccess(`Exportado como "${this.exportTitle()}.html"`);
+      this.finishExportSuccess(`Descargando "${this.exportTitle()}.html"`);
     } catch (error) {
       this.finishExportError(error, 'No se pudo exportar el archivo HTML.');
+    } finally {
+      this.exportingWord = false;
+      this.editor.pdfExporting.set(false);
     }
   }
 
   exportMarkdown(): void {
+    if (this.exportingWord || this.editor.pdfExporting()) return;
+    this.exportingWord = true;
+    this.showExportFeedback('Descargando Markdown…');
     try {
       const snapshot = this.exportSnapshotPages();
       this.hooks.wordCompat.exportToMarkdown(this.exportTitle(), snapshot);
-      this.finishExportSuccess(`Exportado como "${this.exportTitle()}.md"`);
+      this.finishExportSuccess(`Descargando "${this.exportTitle()}.md"`);
     } catch (error) {
       this.finishExportError(error, 'No se pudo exportar el archivo Markdown.');
+    } finally {
+      this.exportingWord = false;
     }
   }
 
   exportTxt(): void {
+    if (this.exportingWord || this.editor.pdfExporting()) return;
+    this.exportingWord = true;
+    this.showExportFeedback('Descargando TXT…');
     try {
       const snapshot = this.exportSnapshotPages();
       const allText = snapshot
@@ -333,9 +354,11 @@ export class WordFilesController {
         })
         .join('\n\n');
       this.hooks.wordCompat.exportToPlainText(this.exportTitle(), allText);
-      this.finishExportSuccess(`Exportado como "${this.exportTitle()}.txt"`);
+      this.finishExportSuccess(`Descargando "${this.exportTitle()}.txt"`);
     } catch (error) {
       this.finishExportError(error, 'No se pudo exportar el archivo TXT.');
+    } finally {
+      this.exportingWord = false;
     }
   }
 

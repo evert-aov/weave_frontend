@@ -38,6 +38,9 @@ import { Block, BlockType } from '../../core/models/block.model';
 import type { NoteSummary } from '../../core/models/note.model';
 import { LazyLoadStateComponent } from '../../shared/components/lazy-load-state/lazy-load-state.component';
 import { WorkspaceActionsService } from '../../core/services/workspace-actions.service';
+import { ViewportService } from '../../core/services/viewport.service';
+import { AiService } from '../../core/services/ai.service';
+import { MobileBottomSheetComponent, MobileSheetState, MobileStatusBarComponent } from '../../shared/components/mobile';
 import {
   BlockSearchMatch,
   findBlockDocumentMatches,
@@ -89,6 +92,8 @@ import { EmptyWorkspaceViewComponent } from './components/empty-workspace-view/e
     PureSlideEditorComponent,
     PurePdfEditorComponent,
     EmptyWorkspaceViewComponent,
+    MobileBottomSheetComponent,
+    MobileStatusBarComponent,
   ],
   templateUrl: './document-editor.component.html',
   styleUrl: './document-editor.component.css',
@@ -96,8 +101,27 @@ import { EmptyWorkspaceViewComponent } from './components/empty-workspace-view/e
 export class DocumentEditorComponent implements AfterViewInit, OnDestroy {
   readonly notesService = inject(NotesService);
   readonly i18n = inject(I18nService);
+  readonly viewport = inject(ViewportService);
+  readonly aiService = inject(AiService);
   private readonly actions = inject(WorkspaceActionsService);
   private readonly hostElement = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  readonly mobileBlockSheetState = signal<MobileSheetState>('collapsed');
+
+  readonly blockMobileStatusItems = computed<string[]>(() => {
+    const note = this.activeNote();
+    if (!note) return [];
+    const isEs = this.i18n.currentLang() === 'es';
+    const count = note.blocks?.length ?? 0;
+    const blocksStr = isEs ? `${count} bloques` : `${count} blocks`;
+    const modeStr = this.notesService.isReadingMode()
+      ? (isEs ? 'Lectura' : 'Read')
+      : (isEs ? 'Edición' : 'Edit');
+    const saveStr = this.notesService.saveStatus() === 'saving'
+      ? (isEs ? 'Guardando...' : 'Saving...')
+      : (isEs ? 'Guardado' : 'Saved');
+    return [blocksStr, modeStr, saveStr];
+  });
 
   private readonly externalNoteSignal = signal<Note | undefined>(undefined);
   @Input() set externalNote(value: Note | undefined) {

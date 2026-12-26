@@ -591,3 +591,14 @@ app-pure-doc-editor {
   .word-hybrid-surface { display: none !important; }
   .word-editor-canvas.word-hybrid-source { opacity: 1 !important; }
 }
+
+
+@media (max-width: 767px) {
+  app-word-comments-panel {
+    position: fixed;
+    inset: 0;
+    z-index: 55;
+    width: 100vw;
+    height: 100dvh;
+  }
+}

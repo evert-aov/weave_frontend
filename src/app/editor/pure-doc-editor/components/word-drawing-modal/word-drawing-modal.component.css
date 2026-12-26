@@ -138,3 +138,28 @@
     transition: none;
   }
 }
+
+
+@media (max-width: 767px) {
+  .drawing-modal-backdrop {
+    padding: 0;
+  }
+  .drawing-modal-shell {
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    border-radius: 0;
+    border: 0;
+  }
+  .drawing-modal-header {
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px;
+    gap: 8px;
+  }
+  .drawing-modal-subtitle {
+    display: none;
+  }
+  .drawing-modal-actions {
+    gap: 6px;
+  }
+}
