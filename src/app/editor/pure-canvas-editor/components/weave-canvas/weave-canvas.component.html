@@ -7,6 +7,7 @@
     (pointerdown)="onPointerDown($event)"
     (pointermove)="onPointerMove($event)"
     (pointerup)="onPointerUp($event)"
+    (pointercancel)="onPointerUp($event)"
     (dblclick)="onDoubleClick($event)"
     (wheel)="onWheel($event)"
     (dragover)="onDragOver($event)"
@@ -296,8 +297,79 @@
     }
   }
 
-  <!-- Panel flotante de propiedades (color, relleno, grosor, capas) -->
-  @if (showInspector()) {
+  <!-- Panel flotante de propiedades (Escritorio: lateral vertical | Móvil: compacto por secciones en 1 fila) -->
+  @if (isInspectorVisible()) {
+    @if (viewport.isMobile()) {
+      @let activeSec = (mobileInspectorTab() === 'actions' && selectedIds().size === 0) ? 'stroke' : (hasOnlyImagesSelected() && mobileInspectorTab() !== 'opacity' && mobileInspectorTab() !== 'actions' ? 'opacity' : mobileInspectorTab());
+      <aside class="weave-mobile-inspector" (pointerdown)="$event.stopPropagation()">
+        <div class="wmi-header">
+          <div class="wmi-tabs" role="tablist">
+            @if (!hasOnlyImagesSelected()) {
+              <button type="button" role="tab" class="wmi-tab" [class.active]="activeSec === 'stroke'" (click)="mobileInspectorTab.set('stroke')">{{ i18n.currentLang() === 'es' ? 'Trazo' : 'Stroke' }}</button>
+              <button type="button" role="tab" class="wmi-tab" [class.active]="activeSec === 'fill'" (click)="mobileInspectorTab.set('fill')">{{ i18n.currentLang() === 'es' ? 'Relleno' : 'Fill' }}</button>
+              <button type="button" role="tab" class="wmi-tab" [class.active]="activeSec === 'width'" (click)="mobileInspectorTab.set('width')">{{ i18n.currentLang() === 'es' ? 'Grosor' : 'Width' }}</button>
+              <button type="button" role="tab" class="wmi-tab" [class.active]="activeSec === 'connector'" (click)="mobileInspectorTab.set('connector')">{{ i18n.currentLang() === 'es' ? 'Conector' : 'Connector' }}</button>
+              <button type="button" role="tab" class="wmi-tab" [class.active]="activeSec === 'text'" (click)="mobileInspectorTab.set('text')">{{ i18n.currentLang() === 'es' ? 'Texto' : 'Font' }}</button>
+            }
+            <button type="button" role="tab" class="wmi-tab" [class.active]="activeSec === 'opacity'" (click)="mobileInspectorTab.set('opacity')">{{ i18n.currentLang() === 'es' ? 'Opacidad' : 'Opacity' }}</button>
+            @if (selectedIds().size > 0) {
+              <button type="button" role="tab" class="wmi-tab" [class.active]="activeSec === 'actions'" (click)="mobileInspectorTab.set('actions')">{{ i18n.currentLang() === 'es' ? 'Acciones' : 'Actions' }}</button>
+            }
+          </div>
+          <button type="button" class="mobile-inspector-close" (click)="mobileInspectorOpen.set(false)" aria-label="Cerrar">✕</button>
+        </div>
+
+        <div class="wmi-row">
+          @if (activeSec === 'stroke') {
+            @for (c of strokePalette; track c) {
+              <button type="button" class="wmi-swatch" [class.selected]="strokeColor() === c" [style.background]="c" (click)="applyStrokeColor(c)" [title]="c"></button>
+            }
+          } @else if (activeSec === 'fill') {
+            @for (c of fillPalette; track c) {
+              <button type="button" class="wmi-swatch" [class.transparent-swatch]="c === 'transparent'" [class.selected]="backgroundColor() === c" [style.background]="c === 'transparent' ? '' : c" (click)="applyBackgroundColor(c)" [title]="c === 'transparent' ? 'Sin relleno' : c"></button>
+            }
+          } @else if (activeSec === 'width') {
+            @for (w of strokeWidths; track w) {
+              <button type="button" class="wmi-pill" [class.selected]="strokeWidth() === w" (click)="applyStrokeWidth(w)">
+                <span class="width-preview" [style.height.px]="w"></span>
+              </button>
+            }
+            <span class="wmi-sep"></span>
+            <button type="button" class="wmi-pill" [class.selected]="strokeStyle() === 'solid'" (click)="applyStrokeStyle('solid')" title="Sólido">───</button>
+            <button type="button" class="wmi-pill" [class.selected]="strokeStyle() === 'dashed'" (click)="applyStrokeStyle('dashed')" title="Discontinuo">- -</button>
+            <button type="button" class="wmi-pill" [class.selected]="strokeStyle() === 'dotted'" (click)="applyStrokeStyle('dotted')" title="Punteado">···</button>
+          } @else if (activeSec === 'connector') {
+            <button type="button" class="wmi-pill" [class.selected]="arrowRouting() === 'straight'" (click)="applyArrowRouting('straight')">╱ {{ i18n.currentLang() === 'es' ? 'Recta' : 'Straight' }}</button>
+            <button type="button" class="wmi-pill" [class.selected]="arrowRouting() === 'curved'" (click)="applyArrowRouting('curved')">∿ {{ i18n.currentLang() === 'es' ? 'Curva' : 'Curved' }}</button>
+            <button type="button" class="wmi-pill" [class.selected]="arrowRouting() === 'elbow'" (click)="applyArrowRouting('elbow')">┐ {{ i18n.currentLang() === 'es' ? 'Codo' : 'Elbow' }}</button>
+          } @else if (activeSec === 'text') {
+            @for (fs of fontSizes; track fs) {
+              <button type="button" class="wmi-pill" [class.selected]="fontSize() === fs" (click)="applyFontSize(fs)">{{ fs }} px</button>
+            }
+          } @else if (activeSec === 'opacity') {
+            <input type="range" min="10" max="100" step="5" class="wmi-slider" [ngModel]="opacity()" (ngModelChange)="applyOpacity($event)" />
+            <span class="wmi-val">{{ opacity() }}%</span>
+          } @else if (activeSec === 'actions') {
+            @if (hasSingleConnectableSelected()) {
+              <button type="button" class="wmi-pill" [class.selected]="selectedShapeType() === 'rectangle'" (click)="changeSelectedShapeType('rectangle')" aria-label="Rectángulo">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/></svg>
+              </button>
+              <button type="button" class="wmi-pill" [class.selected]="selectedShapeType() === 'diamond'" (click)="changeSelectedShapeType('diamond')" aria-label="Rombo">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 21 12l-9 9-9-9 9-9z"/></svg>
+              </button>
+              <button type="button" class="wmi-pill" [class.selected]="selectedShapeType() === 'ellipse'" (click)="changeSelectedShapeType('ellipse')" aria-label="Elipse">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="12" rx="9" ry="7"/></svg>
+              </button>
+              <span class="wmi-sep"></span>
+            }
+            <button type="button" class="wmi-pill" (click)="bringToFront()">{{ i18n.currentLang() === 'es' ? 'Al frente' : 'Front' }}</button>
+            <button type="button" class="wmi-pill" (click)="sendToBack()">{{ i18n.currentLang() === 'es' ? 'Atrás' : 'Back' }}</button>
+            <button type="button" class="wmi-pill" (click)="duplicateSelected()">{{ i18n.currentLang() === 'es' ? 'Duplicar' : 'Duplicate' }}</button>
+            <button type="button" class="wmi-pill danger" (click)="deleteSelected()">{{ i18n.currentLang() === 'es' ? 'Eliminar' : 'Delete' }}</button>
+          }
+        </div>
+      </aside>
+    } @else {
     <aside class="weave-inspector" (pointerdown)="$event.stopPropagation()">
       @if (!hasOnlyImagesSelected()) {
         <div class="inspector-section">
@@ -477,10 +549,26 @@
         </div>
       }
     </aside>
+    }
   }
 
   <!-- Controles inferiores: Zoom, Undo/Redo, Cuadrícula, Exportar -->
   <div class="weave-bottom-bar" (pointerdown)="$event.stopPropagation()">
+    @if (viewport.isMobile() && !readOnly) {
+      <div class="bar-group">
+        <button
+          type="button"
+          class="bar-btn mobile-style-trigger"
+          [class.active]="mobileInspectorOpen()"
+          (click)="mobileInspectorOpen.set(!mobileInspectorOpen())"
+          [title]="i18n.currentLang() === 'es' ? 'Color y estilo' : 'Color & style'"
+        >
+          <span class="mobile-color-dot" [style.background]="strokeColor()"></span>
+          <span>{{ i18n.currentLang() === 'es' ? 'Estilo' : 'Style' }}</span>
+        </button>
+      </div>
+    }
+
     <div class="bar-group">
       <button type="button" class="bar-btn" (click)="zoomOut()" title="Zoom -">−</button>
       <button type="button" class="bar-btn zoom-readout" (click)="resetZoom()" [title]="i18n.currentLang() === 'es' ? 'Restablecer zoom' : 'Reset zoom'">
@@ -490,7 +578,7 @@
       <button type="button" class="bar-btn" (click)="centerToContent()" [title]="i18n.currentLang() === 'es' ? 'Centrar contenido' : 'Fit to content'">⌖</button>
     </div>
 
-    @if (!readOnly) {
+    @if (!readOnly && !(viewport.isMobile() && hideMobileUndoRedo)) {
       <div class="bar-group">
         <button type="button" class="bar-btn" [disabled]="!canUndo()" (click)="undo()" [title]="i18n.currentLang() === 'es' ? 'Deshacer (Ctrl+Z)' : 'Undo (Ctrl+Z)'">↶</button>
         <button type="button" class="bar-btn" [disabled]="!canRedo()" (click)="redo()" [title]="i18n.currentLang() === 'es' ? 'Rehacer (Ctrl+Y)' : 'Redo (Ctrl+Y)'">↷</button>

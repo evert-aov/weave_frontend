@@ -23,6 +23,7 @@ import { firstValueFrom } from 'rxjs';
 import { I18nService } from '../../../../core/services/i18n.service';
 import { NotesService } from '../../../../core/services/notes.service';
 import { ThemeService } from '../../../../core/services/theme.service';
+import { ViewportService } from '../../../../core/services/viewport.service';
 import { downloadDataUrl } from '../../../../core/utils/download';
 import {
   ArrowRouting,
@@ -101,7 +102,16 @@ type InteractionMode =
       originals: Map<string, CanvasElement>;
     }
   | { kind: 'marquee'; startX: number; startY: number; currentX: number; currentY: number }
-  | { kind: 'erase'; erasedAny: boolean };
+  | { kind: 'erase'; erasedAny: boolean }
+  | {
+      kind: 'pinch';
+      startDist: number;
+      startMidX: number;
+      startMidY: number;
+      startZoom: number;
+      startScrollX: number;
+      startScrollY: number;
+    };
 
 @Component({
   selector: 'app-weave-canvas',
@@ -116,6 +126,7 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
   @Input() sceneKey = '';
   @Input() readOnly = false;
   @Input() compact = false;
+  @Input() hideMobileUndoRedo = false;
 
   @Output() sceneChange = new EventEmitter<CanvasSceneData>();
 
@@ -125,8 +136,15 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
 
   readonly i18n = inject(I18nService);
   readonly themeService = inject(ThemeService);
+  readonly viewport = inject(ViewportService);
   private readonly sanitizer = inject(DomSanitizer);
   private readonly notesService = inject(NotesService, { optional: true });
+  readonly mobileInspectorOpen = signal<boolean>(false);
+  readonly mobileInspectorTab = signal<'stroke' | 'fill' | 'width' | 'connector' | 'text' | 'opacity' | 'actions'>('stroke');
+  private readonly activeTouchPointers = new Map<number, { sx: number; sy: number }>();
+  readonly isInspectorVisible = computed<boolean>(() =>
+    this.viewport.isMobile() ? (!this.readOnly && this.mobileInspectorOpen()) : this.showInspector(),
+  );
 
   readonly strokePalette = STROKE_PALETTE;
   readonly fillPalette = FILL_PALETTE;
@@ -260,11 +278,13 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
     this.paperMode.set(scene.appState.paperMode ?? 'blank');
     const savedBg = scene.appState.viewBackgroundColor;
     this.canvasBackgroundColor.set(savedBg && savedBg !== '#14151a' ? savedBg : '#ffffff');
-    const z = scene.appState.zoom ?? 1;
+    const z = layout === 'notebook' && this.viewport.isMobile() && this.viewportWidth > 0
+      ? this.computeNotebookFitZoom()
+      : (scene.appState.zoom ?? 1);
     this.zoom.set(z);
     if (layout === 'notebook') {
       const clamped = this.clampNotebookViewport(
-        scene.appState.scrollX ?? 0,
+        this.viewport.isMobile() ? 0 : (scene.appState.scrollX ?? 0),
         scene.appState.scrollY ?? this.notebookTopPad() / z,
         z,
       );
@@ -458,11 +478,19 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
     this.showPaperMenu.update((v) => !v);
   }
 
+  private computeNotebookFitZoom(): number {
+    const { width: sheetW } = this.notebookDims();
+    if (this.viewport.isMobile()) {
+      const targetW = Math.max(240, this.viewportWidth - 8);
+      return Math.min(2, Math.max(0.25, Math.round((targetW / sheetW) * 1000) / 1000));
+    }
+    return Math.min(1, Math.max(0.35, Math.round(((this.viewportWidth - 72) / sheetW) * 100) / 100));
+  }
+
   setLayoutMode(mode: CanvasLayoutMode): void {
     this.layoutMode.set(mode);
     if (mode === 'notebook') {
-      const { width: sheetW } = this.notebookDims();
-      const fitZoom = Math.min(1, Math.max(0.35, Math.round(((this.viewportWidth - 72) / sheetW) * 100) / 100));
+      const fitZoom = this.computeNotebookFitZoom();
       this.zoom.set(fitZoom);
       const clamped = this.clampNotebookViewport(0, this.notebookTopPad() / fitZoom, fitZoom);
       this.scrollX.set(clamped.scrollX);
@@ -475,7 +503,9 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
   setPageSize(size: NotebookPageSizeId): void {
     this.pageSize.set(size);
     this.layoutMode.set('notebook');
-    const clamped = this.clampNotebookViewport(this.scrollX(), this.scrollY(), this.zoom());
+    const fitZoom = this.computeNotebookFitZoom();
+    this.zoom.set(fitZoom);
+    const clamped = this.clampNotebookViewport(0, this.scrollY(), fitZoom);
     this.scrollX.set(clamped.scrollX);
     this.scrollY.set(clamped.scrollY);
     this.scheduleRender();
@@ -485,8 +515,7 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
   setOrientation(orientation: NotebookOrientation): void {
     this.orientation.set(orientation);
     this.layoutMode.set('notebook');
-    const { width: sheetW } = this.notebookDims();
-    const fitZoom = Math.min(1, Math.max(0.35, Math.round(((this.viewportWidth - 72) / sheetW) * 100) / 100));
+    const fitZoom = this.computeNotebookFitZoom();
     this.zoom.set(fitZoom);
     const clamped = this.clampNotebookViewport(0, this.scrollY(), fitZoom);
     this.scrollX.set(clamped.scrollX);
@@ -521,8 +550,7 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
 
   centerToContent(): void {
     if (this.layoutMode() === 'notebook') {
-      const { width: sheetW } = this.notebookDims();
-      const fitZoom = Math.min(1, Math.max(0.35, Math.round(((this.viewportWidth - 72) / sheetW) * 100) / 100));
+      const fitZoom = this.computeNotebookFitZoom();
       this.zoom.set(fitZoom);
       const clamped = this.clampNotebookViewport(0, this.notebookTopPad() / fitZoom, fitZoom);
       this.scrollX.set(clamped.scrollX);
@@ -854,6 +882,37 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
     canvas.setPointerCapture?.(e.pointerId);
     const { sx, sy, wx, wy } = this.localCoords(e);
 
+    if (e.pointerType === 'touch') {
+      this.activeTouchPointers.set(e.pointerId, { sx, sy });
+      if (this.activeTouchPointers.size === 2) {
+        if (this.interaction.kind === 'draw') {
+          const drawElementId = this.interaction.elementId;
+          this.elements = this.elements.filter((item) => item.id !== drawElementId);
+          this.undoStack.pop();
+          this.canUndo.set(this.undoStack.length > 0);
+          this.selectedIds.set(new Set());
+        }
+        const [p1, p2] = Array.from(this.activeTouchPointers.values());
+        const startDist = Math.max(10, Math.hypot(p2.sx - p1.sx, p2.sy - p1.sy));
+        const startMidX = (p1.sx + p2.sx) / 2;
+        const startMidY = (p1.sy + p2.sy) / 2;
+        this.interaction = {
+          kind: 'pinch',
+          startDist,
+          startMidX,
+          startMidY,
+          startZoom: this.zoom(),
+          startScrollX: this.scrollX(),
+          startScrollY: this.scrollY(),
+        };
+        this.scheduleRender();
+        return;
+      }
+      if (this.activeTouchPointers.size > 2) {
+        return;
+      }
+    }
+
     // Middle click, Space+drag, Hand tool, or ReadOnly -> Pan
     if (e.button === 1 || this.spacePressed() || this.activeTool() === 'hand' || this.readOnly) {
       this.interaction = {
@@ -1010,6 +1069,32 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
 
   onPointerMove(e: PointerEvent): void {
     const { sx, sy, wx, wy } = this.localCoords(e);
+
+    if (e.pointerType === 'touch' && this.activeTouchPointers.has(e.pointerId)) {
+      this.activeTouchPointers.set(e.pointerId, { sx, sy });
+    }
+
+    if (this.interaction.kind === 'pinch') {
+      if (this.activeTouchPointers.size < 2) return;
+      const [p1, p2] = Array.from(this.activeTouchPointers.values());
+      const dist = Math.max(10, Math.hypot(p2.sx - p1.sx, p2.sy - p1.sy));
+      const midX = (p1.sx + p2.sx) / 2;
+      const midY = (p1.sy + p2.sy) / 2;
+      const nextZoom = Math.max(
+        0.15,
+        Math.min(4, Math.round(this.interaction.startZoom * (dist / this.interaction.startDist) * 1000) / 1000),
+      );
+      const worldMidX = this.interaction.startMidX / this.interaction.startZoom - this.interaction.startScrollX;
+      const worldMidY = this.interaction.startMidY / this.interaction.startZoom - this.interaction.startScrollY;
+      const nextScrollX = midX / nextZoom - worldMidX;
+      const nextScrollY = midY / nextZoom - worldMidY;
+      const clamped = this.clampNotebookViewport(nextScrollX, nextScrollY, nextZoom);
+      this.zoom.set(nextZoom);
+      this.scrollX.set(clamped.scrollX);
+      this.scrollY.set(clamped.scrollY);
+      this.scheduleRender();
+      return;
+    }
 
     if (this.interaction.kind === 'pan') {
       const dx = (sx - this.interaction.startScreenX) / this.zoom();
@@ -1318,6 +1403,16 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
 
   onPointerUp(e: PointerEvent): void {
     this.canvasElRef.nativeElement.releasePointerCapture?.(e.pointerId);
+    if (e.pointerType === 'touch') {
+      this.activeTouchPointers.delete(e.pointerId);
+      if (this.interaction.kind === 'pinch') {
+        if (this.activeTouchPointers.size < 2) {
+          this.interaction = { kind: 'idle' };
+          this.updateIdleCursor();
+        }
+        return;
+      }
+    }
     const mode = this.interaction;
     this.interaction = { kind: 'idle' };
     this.snapTargetId = null;

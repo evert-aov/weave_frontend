@@ -4,6 +4,7 @@
       class="pure-canvas-mount"
       [sceneKey]="note._id"
       [sceneData]="note.docData"
+      [hideMobileUndoRedo]="true"
       (sceneChange)="onSceneChange($event)"
     ></app-weave-canvas>
   </main>

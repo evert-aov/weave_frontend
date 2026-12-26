@@ -1,9 +1,11 @@
-import { Component, DestroyRef, Input, ViewChild, inject } from '@angular/core';
+import { Component, DestroyRef, Input, ViewChild, effect, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Note } from '../../core/models/note.model';
 import { AiDocumentService } from '../../core/services/ai-document.service';
 import { NotesService } from '../../core/services/notes.service';
 import { I18nService } from '../../core/services/i18n.service';
+import { ViewportService } from '../../core/services/viewport.service';
+import { MobileEditorHeaderService } from '../../core/services/mobile-editor-header.service';
 import { DocumentExportBridgeService } from '../../export/services/document-export-bridge.service';
 import { WeaveCanvasComponent } from './components/weave-canvas/weave-canvas.component';
 import type { CanvasSceneData } from './engine/canvas-model';
@@ -32,9 +34,28 @@ export class PureCanvasEditorComponent {
   private readonly i18n = inject(I18nService, { optional: true });
   private readonly exportBridge = inject(DocumentExportBridgeService, { optional: true });
   private readonly aiDocuments = inject(AiDocumentService, { optional: true });
+  private readonly viewport = inject(ViewportService);
+  private readonly mobileHeader = inject(MobileEditorHeaderService, { optional: true });
+  private readonly mobileHeaderToken = Symbol('pure-canvas-editor');
   private readonly destroyRef = inject(DestroyRef);
 
   constructor() {
+    this.destroyRef.onDestroy(() => this.mobileHeader?.clear(this.mobileHeaderToken));
+    effect(() => {
+      if (!this.viewport.isMobile()) {
+        this.mobileHeader?.clear(this.mobileHeaderToken);
+        return;
+      }
+      const isEs = this.i18n?.currentLang() === 'es';
+      const origin = this.note && this.notesService.isLocalNoteId(this.note._id)
+        ? 'Local'
+        : (isEs ? 'Nube' : 'Cloud');
+      this.mobileHeader?.register(this.mobileHeaderToken, {
+        subtitle: `${origin} • ${isEs ? 'Lienzo' : 'Canvas'}`,
+        onUndo: () => this.canvasComponent?.undo(),
+        onRedo: () => this.canvasComponent?.redo(),
+      });
+    });
     const unregisterExport = this.exportBridge?.register({
       owner: () => this.note?._id || undefined,
       strategies: () => [
