@@ -25,6 +25,7 @@ export interface NoteComment {
   anchorQuote?: string | null;
   authorUserId?: string | null;
   authorName: string;
+  isGuest?: boolean;
   content: string;
   resolved: boolean;
   createdAt: string;

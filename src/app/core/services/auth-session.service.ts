@@ -35,9 +35,10 @@ export class AuthSessionService {
   }
 
   constructor() {
-    // Remove the credential left by versions predating refresh sessions.
+    // Remove credentials left by older versions in persistent localStorage (M-05).
     try {
       localStorage.removeItem('weave_token');
+      localStorage.removeItem(TAURI_AUTH_STORAGE_KEY);
     } catch {
       /* Storage can be disabled. */
     }
@@ -47,7 +48,7 @@ export class AuthSessionService {
   private restoreTauriSession(): void {
     if (!isTauriRuntime()) return;
     try {
-      const raw = localStorage.getItem(TAURI_AUTH_STORAGE_KEY);
+      const raw = sessionStorage.getItem(TAURI_AUTH_STORAGE_KEY);
       if (!raw) return;
       const parsed = JSON.parse(raw) as AuthResponse;
       if (parsed?.accessToken && parsed?.user?.id) {
@@ -61,7 +62,7 @@ export class AuthSessionService {
   private persistTauriSession(response: AuthResponse): void {
     if (!isTauriRuntime()) return;
     try {
-      localStorage.setItem(TAURI_AUTH_STORAGE_KEY, JSON.stringify(response));
+      sessionStorage.setItem(TAURI_AUTH_STORAGE_KEY, JSON.stringify(response));
     } catch {
       /* Storage can be disabled. */
     }
@@ -70,6 +71,7 @@ export class AuthSessionService {
   private clearTauriSession(): void {
     if (!isTauriRuntime()) return;
     try {
+      sessionStorage.removeItem(TAURI_AUTH_STORAGE_KEY);
       localStorage.removeItem(TAURI_AUTH_STORAGE_KEY);
     } catch {
       /* Storage can be disabled. */

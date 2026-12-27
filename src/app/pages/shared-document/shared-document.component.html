@@ -175,13 +175,28 @@
         @for (thread of rootThreads(); track thread._id) {
           <article class="shared-comment-card">
             <div class="shared-comment-meta">
-              <strong>{{ thread.authorName }}</strong>
+              <strong>
+                {{ thread.authorName }}
+                @if (thread.isGuest ?? !thread.authorUserId) {
+                  <span class="shared-author-badge guest" title="Autor invitado sin autenticar">(Invitado)</span>
+                } @else {
+                  <span class="shared-author-badge verified" title="Propietario verificado">(Propietario)</span>
+                }
+              </strong>
               <span>{{ thread.createdAt | date:'short' }}</span>
             </div>
             <p>{{ thread.content }}</p>
             @for (reply of repliesFor(thread._id); track reply._id) {
               <div class="shared-reply">
-                <strong>{{ reply.authorName }}:</strong> {{ reply.content }}
+                <strong>
+                  {{ reply.authorName }}
+                  @if (reply.isGuest ?? !reply.authorUserId) {
+                    <span class="shared-author-badge guest">(Invitado)</span>
+                  } @else {
+                    <span class="shared-author-badge verified">(Propietario)</span>
+                  }:
+                </strong>
+                {{ reply.content }}
               </div>
             }
           </article>

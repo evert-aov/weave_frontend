@@ -11,6 +11,7 @@ const MESSAGE_SYNC = 0;
 const MESSAGE_AWARENESS = 1;
 const RECONNECT_MIN_MS = 600;
 const RECONNECT_MAX_MS = 8000;
+const COLLAB_WS_SUBPROTOCOL = 'weave-yjs-v1';
 
 export const REMOTE_ORIGIN = 'yjs-ws-remote';
 export const LOCAL_ORIGIN = 'yjs-local';
@@ -21,7 +22,9 @@ export interface YjsWsProviderCallbacks {
   onSynced?: () => void;
 }
 
-export function buildCollabWsUrl(config: Pick<CollabSessionConfig, 'noteId' | 'authToken' | 'getAuthToken' | 'shareToken'>): string {
+export function buildCollabWsUrl(
+  config: Pick<CollabSessionConfig, 'noteId' | 'authToken' | 'getAuthToken' | 'shareToken'>,
+): string {
   const base = environment.serverBaseUrl?.replace(/\/+$/, '');
   let wsBase: string;
   if (base) {
@@ -32,8 +35,8 @@ export function buildCollabWsUrl(config: Pick<CollabSessionConfig, 'noteId' | 'a
       (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost') &&
       window.location.port === '5000';
     if (isLocalDevProxy) {
-      // Conectar directo al backend en dev evita errores EPIPE del WS proxy de Vite.
-      wsBase = `ws://${window.location.hostname}:5001`;
+      // Conectar directo a 127.0.0.1:5001 en dev (evita EPIPE del proxy y squatting IPv6 en [::1], S-04).
+      wsBase = 'ws://127.0.0.1:5001';
     } else {
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       wsBase = `${proto}//${window.location.host}`;
@@ -41,12 +44,21 @@ export function buildCollabWsUrl(config: Pick<CollabSessionConfig, 'noteId' | 'a
   } else {
     wsBase = 'ws://127.0.0.1:5001';
   }
-  const params = new URLSearchParams();
+  // M-02: No exponer tokens JWT ni shareTokens en la URL del WebSocket.
+  return `${wsBase}/ws/collab/${encodeURIComponent(config.noteId)}`;
+}
+
+export function buildCollabWsProtocols(
+  config: Pick<CollabSessionConfig, 'authToken' | 'getAuthToken' | 'shareToken'>,
+): string[] {
   const resolvedToken = config.getAuthToken?.() ?? config.authToken;
-  if (resolvedToken) params.set('token', resolvedToken);
-  else if (config.shareToken) params.set('shareToken', config.shareToken);
-  const query = params.toString();
-  return `${wsBase}/ws/collab/${encodeURIComponent(config.noteId)}${query ? `?${query}` : ''}`;
+  if (resolvedToken) {
+    return [COLLAB_WS_SUBPROTOCOL, `weave-bearer.${resolvedToken}`];
+  }
+  if (config.shareToken) {
+    return [COLLAB_WS_SUBPROTOCOL, `weave-share.${config.shareToken}`];
+  }
+  return [COLLAB_WS_SUBPROTOCOL];
 }
 
 /**
@@ -140,7 +152,7 @@ export class YjsWsProvider {
 
     this.callbacks.onStatusChange?.('connecting');
     try {
-      const ws = new WebSocket(buildCollabWsUrl(this.config));
+      const ws = new WebSocket(buildCollabWsUrl(this.config), buildCollabWsProtocols(this.config));
       ws.binaryType = 'arraybuffer';
       this.ws = ws;
 

@@ -1,3 +1,4 @@
+import DOMPurify from 'dompurify';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -22,11 +23,12 @@ import { PureSheetEditorComponent } from '../../editor/pure-sheet-editor/pure-sh
 import { PureCanvasEditorComponent } from '../../editor/pure-canvas-editor/pure-canvas-editor.component';
 import type { Note } from '../../core/models/note.model';
 
-function stripUnsafeHtml(raw: string): string {
-  return (raw || '')
-    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
-    .replace(/<iframe[\s\S]*?>[\s\S]*?<\/iframe>/gi, '')
-    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+function sanitizeDocumentHtml(raw: string): string {
+  return DOMPurify.sanitize(raw || '', {
+    USE_PROFILES: { html: true },
+    FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'svg', 'math', 'style'],
+    FORBID_ATTR: ['style', 'srcdoc'],
+  });
 }
 
 const GUEST_NAME_KEY = 'weave_guest_name';
@@ -154,7 +156,7 @@ export class SharedDocumentComponent implements OnInit {
 
   safeHtml(raw: unknown): SafeHtml {
     return this.sanitizer.bypassSecurityTrustHtml(
-      stripUnsafeHtml(typeof raw === 'string' ? raw : ''),
+      sanitizeDocumentHtml(typeof raw === 'string' ? raw : ''),
     );
   }
 
