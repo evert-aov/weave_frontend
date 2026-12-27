@@ -68,7 +68,6 @@ import { ViewportService } from '../../../../core/services/viewport.service';
         </div>
       } @else if (tab === 'file') {
         <div class="pmbs-grid">
-          <button type="button" class="pmbs-chip" [disabled]="ed.isBusy()" (click)="ed.saveDocument()"><app-icon name="save" [size]="14"></app-icon><span>{{ ed.t('pdf.top.save') }}</span></button>
           <button type="button" class="pmbs-chip" [disabled]="ed.isBusy()" (click)="ed.downloadPdf()"><app-icon name="pdf" [size]="14"></app-icon><span>{{ ed.t('pdf.action.download_pdf') }}</span></button>
           <button type="button" class="pmbs-chip" [disabled]="ed.isBusy()" (click)="ed.createPdfFromAnyFile()"><app-icon name="upload" [size]="14"></app-icon><span>{{ ed.t('pdf.action.create_pdf') }}</span></button>
           <button type="button" class="pmbs-chip" [disabled]="ed.isBusy()" (click)="ed.mergeAnotherPdf()"><app-icon name="folder-input" [size]="14"></app-icon><span>{{ ed.t('pdf.action.merge') }}</span></button>

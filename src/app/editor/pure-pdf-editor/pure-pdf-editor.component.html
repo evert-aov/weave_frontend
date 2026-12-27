@@ -19,19 +19,6 @@
       }
       <button
         type="button"
-        [disabled]="isBusy()"
-        (click)="saveDocument()"
-        class="btn-compact"
-        style="border: 1px solid var(--ribbon-border); background: var(--ribbon-panel); height: 26px; padding: 0 10px;"
-      >
-        <app-icon name="save" [size]="14" class="icon-blue" />
-        <span>{{ t('pdf.top.save') }}</span>
-        @if (hasUnsavedChanges()) {
-          <span class="unsaved-dot" [title]="t('pdf.top.unsaved')"></span>
-        }
-      </button>
-      <button
-        type="button"
         (click)="thumbsOpen.update(v => !v)"
         class="btn-compact"
         [class.active]="thumbsOpen()"
@@ -47,10 +34,6 @@
           @case ('file') {
             <div class="ribbon-group">
               <div class="control-row">
-                <button type="button" class="btn-vertical" [disabled]="isBusy()" (click)="saveDocument()">
-                  <app-icon name="save" [size]="20" class="icon-blue" />
-                  <span class="btn-label">{{ t('pdf.top.save') }}</span>
-                </button>
                 <button type="button" class="btn-vertical" [disabled]="isBusy()" (click)="createPdfFromAnyFile()">
                   <app-icon name="upload" [size]="20" class="icon-green" />
                   <span class="btn-label">{{ t('pdf.action.create_pdf') }}</span>

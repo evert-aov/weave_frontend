@@ -70,7 +70,7 @@ export class ExportService {
       if ((docType === 'sheet' || docType === 'canvas') && !hasFormat('pdf')) {
         result.push(this.pdfStrategy);
       }
-      if (!hasFormat('json')) {
+      if (docType !== 'pdf' && !hasFormat('json')) {
         result.push(this.jsonStrategy);
       }
       return result;

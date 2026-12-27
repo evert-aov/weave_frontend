@@ -32,6 +32,7 @@ import { ThemeService } from '../../core/services/theme.service';
 import { ViewportService } from '../../core/services/viewport.service';
 import { MobileEditorHeaderService } from '../../core/services/mobile-editor-header.service';
 import { DocumentFontLoaderService } from '../../core/services/document-font-loader.service';
+import { DocumentExportBridgeService } from '../../export/services/document-export-bridge.service';
 import { MobileStatusBarComponent } from '../../shared/components/mobile';
 import { EditorToastComponent, EditorToastTone } from '../../shared/components/editor-toast/editor-toast.component';
 import { PdfMobileBottomSheetComponent } from './components/pdf-mobile-bottom-sheet/pdf-mobile-bottom-sheet.component';
@@ -83,6 +84,59 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
 
   private readonly notesService = inject(NotesService);
   private readonly localFiles = inject(LocalFileRegistryService);
+  private readonly exportBridge = inject(DocumentExportBridgeService, { optional: true });
+  private readonly unregisterExport = this.exportBridge?.register({
+    owner: () => this.note?._id || undefined,
+    strategies: () => {
+      const isEs = this.i18n.currentLang() === 'es';
+      return [
+        {
+          format: 'pdf',
+          label: 'PDF',
+          description: isEs
+            ? 'Descarga el documento PDF con todos tus cambios y metadatos integrados.'
+            : 'Downloads the PDF document with all your edits and embedded metadata.',
+          extension: '.pdf',
+          mimeType: 'application/pdf',
+          icon: 'pdf',
+          export: () => this.downloadPdf(),
+        },
+        {
+          format: 'docx',
+          label: isEs ? 'Word (.docx)' : 'Word (.docx)',
+          description: isEs
+            ? 'Convierte el contenido del PDF a un documento editable de Microsoft Word.'
+            : 'Converts the PDF content into an editable Microsoft Word document.',
+          extension: '.docx',
+          mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          icon: 'file-text',
+          export: () => this.exportConverted('docx'),
+        },
+        {
+          format: 'html',
+          label: 'HTML',
+          description: isEs
+            ? 'Exporta el PDF como una página web HTML fiel con texto seleccionable.'
+            : 'Exports the PDF as a faithful HTML web page with selectable text.',
+          extension: '.html',
+          mimeType: 'text/html',
+          icon: 'code',
+          export: () => this.exportConverted('html'),
+        },
+        {
+          format: 'png',
+          label: isEs ? 'Imagen PNG (página actual)' : 'PNG Image (current page)',
+          description: isEs
+            ? `Exporta únicamente la página ${this.activePageIndex() + 1} como imagen PNG.`
+            : `Exports only page ${this.activePageIndex() + 1} as a PNG image.`,
+          extension: '.png',
+          mimeType: 'image/png',
+          icon: 'image',
+          export: () => this.exportConverted('png'),
+        },
+      ];
+    },
+  });
   readonly i18n = inject(I18nService);
   readonly theme = inject(ThemeService);
   readonly screen = inject(ViewportService);
@@ -126,6 +180,9 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
   private scrollRenderTimer: ReturnType<typeof setTimeout> | null = null;
   private thumbsScrollTimer: ReturnType<typeof setTimeout> | null = null;
   private statusHideTimer: ReturnType<typeof setTimeout> | null = null;
+  private autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  private autoSaveInFlight = false;
+  private autoSavePending = false;
   private isZoomAdjusting = false;
   private renderEpoch = 0;
   private readonly history = new HistoryStack<PdfDocumentState>(40);
@@ -164,9 +221,20 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
     const total = this.state().pages.length || 1;
     const pageStr = isEs ? `Pág. ${this.activePageIndex() + 1} de ${total}` : `Page ${this.activePageIndex() + 1} of ${total}`;
     const zoomStr = `${Math.round(this.zoom() * 100)}%`;
-    const saveStr = this.hasUnsavedChanges()
-      ? (isEs ? 'Sin guardar' : 'Unsaved')
-      : (isEs ? 'Guardado' : 'Saved');
+    const isLocal = Boolean(this.note && this.localFiles.get(this.note._id));
+    let saveStr: string;
+    if (isLocal) {
+      saveStr = this.hasUnsavedChanges()
+        ? (isEs ? 'Sin guardar' : 'Unsaved')
+        : (isEs ? 'Guardado' : 'Saved');
+    } else {
+      const status = this.notesService.saveStatus();
+      saveStr = status === 'saved'
+        ? (isEs ? 'Guardado' : 'Saved')
+        : status === 'saving'
+          ? (isEs ? 'Guardando…' : 'Saving…')
+          : (isEs ? 'Sin guardar' : 'Unsaved');
+    }
     return [pageStr, zoomStr, saveStr];
   });
 
@@ -407,15 +475,22 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
     if (changes['note'] && !changes['note'].firstChange) {
       if (this.activeNoteId) {
         this.persistSessionDraft(this.activeNoteId);
+        this.flushCloudAutoSave(this.activeNoteId);
       }
       void this.initializeNote();
     }
   }
 
   ngOnDestroy(): void {
+    this.unregisterExport?.();
     this.mobileHeader?.clear(this.mobileHeaderToken);
     if (this.activeNoteId) {
       this.persistSessionDraft(this.activeNoteId);
+      this.flushCloudAutoSave(this.activeNoteId);
+    }
+    if (this.autoSaveTimer) {
+      clearTimeout(this.autoSaveTimer);
+      this.autoSaveTimer = null;
     }
     if (this.scrollRenderTimer) clearTimeout(this.scrollRenderTimer);
     if (this.thumbsScrollTimer) clearTimeout(this.thumbsScrollTimer);
@@ -2905,6 +2980,11 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
 
   async saveDocument(): Promise<void> {
     if (this.isBusy()) return;
+    if (this.autoSaveTimer) {
+      clearTimeout(this.autoSaveTimer);
+      this.autoSaveTimer = null;
+    }
+    this.autoSavePending = false;
     this.isBusy.set(true);
     try {
       const source = await this.getSourcePdfBytes();
@@ -2927,6 +3007,7 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
           { ...this.state(), pdfBase64: uint8ToBase64(outBytes) },
           this.note._id,
         );
+        this.notesService.saveCurrentNote();
         this.notify('Documento PDF guardado en Workspace.');
       }
     } catch (err) {
@@ -2976,6 +3057,71 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
     this.localFiles.markDirty(this.note._id, true);
     if (this.activeNoteId) {
       this.persistSessionDraft(this.activeNoteId);
+    }
+    if (this.note?._id && !this.localFiles.get(this.note._id)) {
+      this.notesService.saveStatus.set('unsaved');
+      this.scheduleCloudAutoSave();
+    }
+  }
+
+  private scheduleCloudAutoSave(): void {
+    if (this.autoSaveTimer) {
+      clearTimeout(this.autoSaveTimer);
+    }
+    const targetNoteId = this.note?._id;
+    if (!targetNoteId || this.localFiles.get(targetNoteId)) return;
+    this.autoSaveTimer = setTimeout(() => {
+      this.autoSaveTimer = null;
+      void this.performCloudAutoSave(targetNoteId);
+    }, 1500);
+  }
+
+  private flushCloudAutoSave(targetNoteId: string): void {
+    if (!this.autoSaveTimer) return;
+    clearTimeout(this.autoSaveTimer);
+    this.autoSaveTimer = null;
+    if (this.localFiles.get(targetNoteId)) return;
+    if (this.currentPdfBytes.byteLength > 0) {
+      this.notesService.updateDocData(
+        { ...this.state(), pdfBase64: uint8ToBase64(this.currentPdfBytes) },
+        targetNoteId,
+      );
+      this.hasUnsavedChanges.set(false);
+      this.sessionCache.markSaved(targetNoteId, this.cloneState(this.state()));
+    }
+  }
+
+  private async performCloudAutoSave(targetNoteId: string): Promise<void> {
+    if (this.localFiles.get(targetNoteId)) return;
+    if (this.autoSaveInFlight) {
+      this.autoSavePending = true;
+      return;
+    }
+    this.autoSaveInFlight = true;
+    try {
+      const snapshotState = this.cloneState(this.state());
+      const source = await this.getSourcePdfBytes();
+      const outBytes = await this.pdfService.savePdfWithEdits(source, snapshotState, this.engine);
+      if (this.activeNoteId !== targetNoteId) return;
+      this.currentPdfBytes = outBytes;
+      this.notesService.updateDocData(
+        { ...snapshotState, pdfBase64: uint8ToBase64(outBytes) },
+        targetNoteId,
+      );
+      if (!this.autoSavePending && !this.autoSaveTimer) {
+        this.hasUnsavedChanges.set(false);
+        this.sessionCache.markSaved(targetNoteId, snapshotState);
+      }
+    } catch {
+      if (this.activeNoteId === targetNoteId) {
+        this.notesService.saveStatus.set('unsaved');
+      }
+    } finally {
+      this.autoSaveInFlight = false;
+      if (this.autoSavePending && this.activeNoteId === targetNoteId) {
+        this.autoSavePending = false;
+        this.scheduleCloudAutoSave();
+      }
     }
   }
 
