@@ -64,6 +64,8 @@ import {
   CanvasShapeKind,
 } from '../../engine/canvas-shapes';
 import {
+  RemoteCanvasCursorOverlay,
+  RemoteCanvasDragBoxOverlay,
   ResizeHandle,
   elementsInBox,
   exportSceneToPngDataUrl,
@@ -127,8 +129,18 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
   @Input() readOnly = false;
   @Input() compact = false;
   @Input() hideMobileUndoRedo = false;
+  @Input() set remoteCursors(value: readonly RemoteCanvasCursorOverlay[]) {
+    this.remoteCursorsOverlay = value ?? [];
+    this.scheduleRender();
+  }
+  @Input() set remoteDragBoxes(value: readonly RemoteCanvasDragBoxOverlay[]) {
+    this.remoteDragBoxesOverlay = value ?? [];
+    this.scheduleRender();
+  }
 
   @Output() sceneChange = new EventEmitter<CanvasSceneData>();
+  @Output() pointerWorldMove = new EventEmitter<{ x: number; y: number } | null>();
+  @Output() dragBoxChange = new EventEmitter<{ x: number; y: number; width: number; height: number; elementIds: string[] } | null>();
 
   @ViewChild('canvasHost', { static: true }) canvasHostRef!: ElementRef<HTMLDivElement>;
   @ViewChild('canvasEl', { static: true }) canvasElRef!: ElementRef<HTMLCanvasElement>;
@@ -216,6 +228,8 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
   readonly zoomPercent = computed(() => Math.round(this.zoom() * 100));
 
   private elements: CanvasElement[] = [];
+  private remoteCursorsOverlay: readonly RemoteCanvasCursorOverlay[] = [];
+  private remoteDragBoxesOverlay: readonly RemoteCanvasDragBoxOverlay[] = [];
   private undoStack: CanvasElement[][] = [];
   private redoStack: CanvasElement[][] = [];
   private clipboard: CanvasElement[] = [];
@@ -391,6 +405,8 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
         editingElementId: this.inlineEdit()?.elementId ?? null,
         snapTargetId: this.snapTargetId,
         readOnly: this.readOnly,
+        remoteCursors: this.remoteCursorsOverlay,
+        remoteDragBoxes: this.remoteDragBoxesOverlay,
       },
       () => this.scheduleRender(),
     );
@@ -402,6 +418,17 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
     this.redoStack = [];
     this.canUndo.set(this.undoStack.length > 0);
     this.canRedo.set(false);
+  }
+
+  applyRemoteScene(elements: CanvasElement[], appState?: Partial<CanvasSceneData['appState']>): void {
+    this.elements = cloneElements(elements);
+    this.elementCount.set(this.elements.length);
+    if (appState?.viewBackgroundColor) this.canvasBackgroundColor.set(appState.viewBackgroundColor);
+    if (appState?.paperMode) this.paperMode.set(appState.paperMode);
+    if (appState?.layoutMode) this.layoutMode.set(appState.layoutMode);
+    if (appState?.pageSize) this.pageSize.set(appState.pageSize);
+    if (appState?.orientation) this.orientation.set(appState.orientation);
+    this.scheduleRender();
   }
 
   private emitSceneChange(): void {
@@ -1069,6 +1096,7 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
 
   onPointerMove(e: PointerEvent): void {
     const { sx, sy, wx, wy } = this.localCoords(e);
+    this.pointerWorldMove.emit({ x: wx, y: wy });
 
     if (e.pointerType === 'touch' && this.activeTouchPointers.has(e.pointerId)) {
       this.activeTouchPointers.set(e.pointerId, { sx, sy });
@@ -1234,6 +1262,18 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
             return { ...el, x: orig.x + dx, y: orig.y + dy };
           }),
         );
+        const movedIds = Array.from(this.interaction.originals.keys());
+        const movedEls = this.elements.filter((item) => this.interaction.kind === 'move' && this.interaction.originals.has(item.id));
+        const movedBounds = getElementsBounds(movedEls);
+        if (movedBounds) {
+          this.dragBoxChange.emit({
+            x: movedBounds.minX,
+            y: movedBounds.minY,
+            width: movedBounds.width,
+            height: movedBounds.height,
+            elementIds: movedIds,
+          });
+        }
         this.scheduleRender();
       }
       return;
@@ -1359,6 +1399,18 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
           };
         }),
       );
+      const resizedIds = Array.from(resize.originals.keys());
+      const resizedEls = this.elements.filter((item) => resize.originals.has(item.id));
+      const resizedBounds = getElementsBounds(resizedEls);
+      if (resizedBounds) {
+        this.dragBoxChange.emit({
+          x: resizedBounds.minX,
+          y: resizedBounds.minY,
+          width: resizedBounds.width,
+          height: resizedBounds.height,
+          elementIds: resizedIds,
+        });
+      }
       this.scheduleRender();
       return;
     }
@@ -1437,8 +1489,10 @@ export class WeaveCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
       }
       this.scheduleRender();
     } else if (mode.kind === 'move' && mode.moved) {
+      this.dragBoxChange.emit(null);
       this.emitSceneChange();
     } else if (mode.kind === 'resize') {
+      this.dragBoxChange.emit(null);
       this.emitSceneChange();
     } else if (mode.kind === 'erase' && mode.erasedAny) {
       this.emitSceneChange();

@@ -99,12 +99,32 @@ export interface RenderViewport {
   notebookBaseHeight: number;
 }
 
+export interface RemoteCanvasCursorOverlay {
+  clientId: number;
+  name: string;
+  color: string;
+  x: number;
+  y: number;
+}
+
+export interface RemoteCanvasDragBoxOverlay {
+  clientId: number;
+  name: string;
+  color: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface RenderOverlayState {
   selectedIds: ReadonlySet<string>;
   marquee?: { x1: number; y1: number; x2: number; y2: number } | null;
   editingElementId?: string | null;
   snapTargetId?: string | null;
   readOnly?: boolean;
+  remoteCursors?: readonly RemoteCanvasCursorOverlay[];
+  remoteDragBoxes?: readonly RemoteCanvasDragBoxOverlay[];
 }
 
 const HANDLE_SIZE = 8;
@@ -522,6 +542,69 @@ export function renderCanvasScene(
     ctx.fillRect(x, y, w, h);
     ctx.strokeRect(x, y, w, h);
     ctx.restore();
+  }
+
+  // Awareness efímero: cajas de arrastre remotas (nunca guardadas en Y.Doc ni DB)
+  if (overlay.remoteDragBoxes?.length) {
+    for (const box of overlay.remoteDragBoxes) {
+      const tl = worldToScreen(box.x, box.y, vp);
+      const br = worldToScreen(box.x + box.width, box.y + box.height, vp);
+      const bx = Math.min(tl.x, br.x) - 4;
+      const by = Math.min(tl.y, br.y) - 4;
+      const bw = Math.abs(br.x - tl.x) + 8;
+      const bh = Math.abs(br.y - tl.y) + 8;
+      ctx.save();
+      ctx.strokeStyle = box.color;
+      ctx.fillStyle = `${box.color}18`;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 4]);
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeRect(bx, by, bw, bh);
+      ctx.setLineDash([]);
+      ctx.font = '600 11px "DM Sans", system-ui, sans-serif';
+      const labelW = ctx.measureText(box.name).width + 10;
+      ctx.fillStyle = box.color;
+      ctx.beginPath();
+      ctx.roundRect(bx, Math.max(4, by - 20), labelW, 17, 4);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(box.name, bx + 5, Math.max(4, by - 20) + 8.5);
+      ctx.restore();
+    }
+  }
+
+  // Awareness efímero: cursores de colaboradores conectados
+  if (overlay.remoteCursors?.length) {
+    for (const cursor of overlay.remoteCursors) {
+      const pt = worldToScreen(cursor.x, cursor.y, vp);
+      ctx.save();
+      ctx.translate(pt.x, pt.y);
+      ctx.fillStyle = cursor.color;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, 15);
+      ctx.lineTo(4.2, 11.4);
+      ctx.lineTo(10.5, 11.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = '600 11px "DM Sans", system-ui, sans-serif';
+      const textW = ctx.measureText(cursor.name).width;
+      const pillX = 11;
+      const pillY = 12;
+      ctx.fillStyle = cursor.color;
+      ctx.beginPath();
+      ctx.roundRect(pillX, pillY, textW + 10, 18, 5);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(cursor.name, pillX + 5, pillY + 9);
+      ctx.restore();
+    }
   }
 }
 

@@ -4,8 +4,13 @@
       class="pure-canvas-mount"
       [sceneKey]="note._id"
       [sceneData]="note.docData"
+      [readOnly]="readOnly"
       [hideMobileUndoRedo]="true"
+      [remoteCursors]="remoteCursors()"
+      [remoteDragBoxes]="remoteDragBoxes()"
       (sceneChange)="onSceneChange($event)"
+      (pointerWorldMove)="onPointerWorldMove($event)"
+      (dragBoxChange)="onDragBoxChange($event)"
     ></app-weave-canvas>
   </main>
 </div>
