@@ -471,10 +471,38 @@
               <span class="user-menu-name">{{ i18n.t('sidebar.settings') }}</span>
             </div>
             <div class="user-menu-divider"></div>
-            <button type="button" class="user-menu-item" (click)="toggleTheme()">
-              <app-icon [name]="theme.isDark() ? 'sun' : 'moon'" [size]="13"></app-icon>
-              <span>{{ theme.isDark() ? i18n.t('sidebar.theme_light') : i18n.t('sidebar.theme_dark') }}</span>
-            </button>
+            <div class="sidebar-theme-segment" role="radiogroup" [attr.aria-label]="i18n.currentLang() === 'es' ? 'Tema' : 'Theme'">
+              <button
+                type="button"
+                class="sidebar-theme-btn"
+                [class.active]="theme.mode() === 'system'"
+                (click)="theme.setMode('system')"
+                [title]="i18n.currentLang() === 'es' ? 'Sistema' : 'System'"
+              >
+                <app-icon name="monitor" [size]="12"></app-icon>
+                <span>{{ i18n.currentLang() === 'es' ? 'Auto' : 'Auto' }}</span>
+              </button>
+              <button
+                type="button"
+                class="sidebar-theme-btn"
+                [class.active]="theme.mode() === 'light'"
+                (click)="theme.setMode('light')"
+                [title]="i18n.t('sidebar.theme_light')"
+              >
+                <app-icon name="sun" [size]="12"></app-icon>
+                <span>{{ i18n.currentLang() === 'es' ? 'Claro' : 'Light' }}</span>
+              </button>
+              <button
+                type="button"
+                class="sidebar-theme-btn"
+                [class.active]="theme.mode() === 'dark'"
+                (click)="theme.setMode('dark')"
+                [title]="i18n.t('sidebar.theme_dark')"
+              >
+                <app-icon name="moon" [size]="12"></app-icon>
+                <span>{{ i18n.currentLang() === 'es' ? 'Oscuro' : 'Dark' }}</span>
+              </button>
+            </div>
             <button type="button" class="user-menu-item" (click)="toggleLanguage()">
               <app-icon name="type" [size]="13"></app-icon>
               <span>{{ i18n.currentLang() === 'es' ? 'English' : 'Español' }}</span>
@@ -511,10 +539,38 @@
               <span class="user-menu-email">{{ authService.currentUser()?.email || '' }}</span>
             </div>
             <div class="user-menu-divider"></div>
-            <button type="button" class="user-menu-item" (click)="toggleTheme()">
-              <app-icon [name]="theme.isDark() ? 'sun' : 'moon'" [size]="13"></app-icon>
-              <span>{{ theme.isDark() ? i18n.t('sidebar.theme_light') : i18n.t('sidebar.theme_dark') }}</span>
-            </button>
+            <div class="sidebar-theme-segment" role="radiogroup" [attr.aria-label]="i18n.currentLang() === 'es' ? 'Tema' : 'Theme'">
+              <button
+                type="button"
+                class="sidebar-theme-btn"
+                [class.active]="theme.mode() === 'system'"
+                (click)="theme.setMode('system')"
+                [title]="i18n.currentLang() === 'es' ? 'Sistema' : 'System'"
+              >
+                <app-icon name="monitor" [size]="12"></app-icon>
+                <span>{{ i18n.currentLang() === 'es' ? 'Auto' : 'Auto' }}</span>
+              </button>
+              <button
+                type="button"
+                class="sidebar-theme-btn"
+                [class.active]="theme.mode() === 'light'"
+                (click)="theme.setMode('light')"
+                [title]="i18n.t('sidebar.theme_light')"
+              >
+                <app-icon name="sun" [size]="12"></app-icon>
+                <span>{{ i18n.currentLang() === 'es' ? 'Claro' : 'Light' }}</span>
+              </button>
+              <button
+                type="button"
+                class="sidebar-theme-btn"
+                [class.active]="theme.mode() === 'dark'"
+                (click)="theme.setMode('dark')"
+                [title]="i18n.t('sidebar.theme_dark')"
+              >
+                <app-icon name="moon" [size]="12"></app-icon>
+                <span>{{ i18n.currentLang() === 'es' ? 'Oscuro' : 'Dark' }}</span>
+              </button>
+            </div>
             <button type="button" class="user-menu-item logout-item" [disabled]="loggingOut()" (click)="logout()">
               <app-icon name="close" [size]="13"></app-icon>
               <span>{{ i18n.t('nav.logout') }}</span>

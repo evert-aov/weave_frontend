@@ -148,10 +148,44 @@
               </button>
             }
             <div class="settings-divider"></div>
-            <button type="button" class="settings-item" (click)="themeService.toggleTheme(); showMobileMoreMenu.set(false)">
-              <app-icon [name]="themeService.isDark() ? 'sun' : 'moon'" [size]="14"></app-icon>
-              <span>{{ themeService.isDark() ? (i18n.currentLang() === 'es' ? 'Tema claro' : 'Light theme') : (i18n.currentLang() === 'es' ? 'Tema oscuro' : 'Dark theme') }}</span>
-            </button>
+            <div class="theme-segment" role="radiogroup" [attr.aria-label]="i18n.currentLang() === 'es' ? 'Tema' : 'Theme'">
+              <button
+                type="button"
+                class="theme-segment-btn"
+                [class.active]="themeService.mode() === 'system'"
+                [attr.aria-checked]="themeService.mode() === 'system'"
+                role="radio"
+                (click)="themeService.setMode('system'); showMobileMoreMenu.set(false)"
+                [title]="i18n.currentLang() === 'es' ? 'Sistema' : 'System'"
+              >
+                <app-icon name="monitor" [size]="13"></app-icon>
+                <span>{{ i18n.currentLang() === 'es' ? 'Auto' : 'Auto' }}</span>
+              </button>
+              <button
+                type="button"
+                class="theme-segment-btn"
+                [class.active]="themeService.mode() === 'light'"
+                [attr.aria-checked]="themeService.mode() === 'light'"
+                role="radio"
+                (click)="themeService.setMode('light'); showMobileMoreMenu.set(false)"
+                [title]="i18n.currentLang() === 'es' ? 'Claro' : 'Light'"
+              >
+                <app-icon name="sun" [size]="13"></app-icon>
+                <span>{{ i18n.currentLang() === 'es' ? 'Claro' : 'Light' }}</span>
+              </button>
+              <button
+                type="button"
+                class="theme-segment-btn"
+                [class.active]="themeService.mode() === 'dark'"
+                [attr.aria-checked]="themeService.mode() === 'dark'"
+                role="radio"
+                (click)="themeService.setMode('dark'); showMobileMoreMenu.set(false)"
+                [title]="i18n.currentLang() === 'es' ? 'Oscuro' : 'Dark'"
+              >
+                <app-icon name="moon" [size]="13"></app-icon>
+                <span>{{ i18n.currentLang() === 'es' ? 'Oscuro' : 'Dark' }}</span>
+              </button>
+            </div>
             <button type="button" class="settings-item" (click)="copyDocumentLink(); showMobileMoreMenu.set(false)">
               <app-icon name="link" [size]="14"></app-icon>
               <span>{{ isCopiedLink() ? (i18n.currentLang() === 'es' ? '¡Enlace copiado!' : 'Link copied!') : (i18n.currentLang() === 'es' ? 'Copiar enlace' : 'Copy link') }}</span>
@@ -396,11 +430,46 @@
       <!-- Menú flotante de Settings -->
       @if (showSettingsMenu()) {
         <div class="settings-dropdown-menu">
-          <!-- Conmutador de Tema Claro / Oscuro -->
-          <button type="button" class="settings-item" (click)="themeService.toggleTheme()">
-            <app-icon [name]="themeService.isDark() ? 'sun' : 'moon'" [size]="14"></app-icon>
-            <span>{{ themeService.isDark() ? (i18n.currentLang() === 'es' ? 'Modo Claro' : 'Light Mode') : (i18n.currentLang() === 'es' ? 'Modo Oscuro' : 'Dark Mode') }}</span>
-          </button>
+          <!-- Selector de Tema: Sistema / Claro / Oscuro -->
+          <div class="theme-segment" role="radiogroup" [attr.aria-label]="i18n.currentLang() === 'es' ? 'Tema' : 'Theme'">
+            <button
+              type="button"
+              class="theme-segment-btn"
+              [class.active]="themeService.mode() === 'system'"
+              [attr.aria-checked]="themeService.mode() === 'system'"
+              role="radio"
+              (click)="themeService.setMode('system')"
+              [title]="i18n.currentLang() === 'es' ? 'Seguir tema del sistema' : 'Follow system theme'"
+            >
+              <app-icon name="monitor" [size]="13"></app-icon>
+              <span>{{ i18n.currentLang() === 'es' ? 'Sistema' : 'System' }}</span>
+            </button>
+            <button
+              type="button"
+              class="theme-segment-btn"
+              [class.active]="themeService.mode() === 'light'"
+              [attr.aria-checked]="themeService.mode() === 'light'"
+              role="radio"
+              (click)="themeService.setMode('light')"
+              [title]="i18n.currentLang() === 'es' ? 'Modo claro' : 'Light mode'"
+            >
+              <app-icon name="sun" [size]="13"></app-icon>
+              <span>{{ i18n.currentLang() === 'es' ? 'Claro' : 'Light' }}</span>
+            </button>
+            <button
+              type="button"
+              class="theme-segment-btn"
+              [class.active]="themeService.mode() === 'dark'"
+              [attr.aria-checked]="themeService.mode() === 'dark'"
+              role="radio"
+              (click)="themeService.setMode('dark')"
+              [title]="i18n.currentLang() === 'es' ? 'Modo oscuro' : 'Dark mode'"
+            >
+              <app-icon name="moon" [size]="13"></app-icon>
+              <span>{{ i18n.currentLang() === 'es' ? 'Oscuro' : 'Dark' }}</span>
+            </button>
+          </div>
+          <div class="settings-divider"></div>
 
           <!-- Conmutador de Idioma ES / EN -->
           <button type="button" class="settings-item" (click)="i18n.toggleLanguage()">

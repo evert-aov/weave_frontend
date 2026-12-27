@@ -12,6 +12,7 @@ export type IconName =
   | 'more'
   | 'sun'
   | 'moon'
+  | 'monitor'
   | 'share'
   | 'code'
   | 'sheet'
