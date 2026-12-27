@@ -19,6 +19,10 @@ import { WordCommentsPanelComponent } from './components/word-comments-panel/wor
 import { WordInteractiveRulerComponent } from './components/word-interactive-ruler/word-interactive-ruler.component';
 import { WordImagesController } from './controllers/word-images.controller';
 import { AiDocumentService } from '../../core/services/ai-document.service';
+import { AuthService } from '../../core/services/auth.service';
+import { AuthSessionService } from '../../core/services/auth-session.service';
+import { CollabPresenceService } from '../../core/services/collab-presence.service';
+import { DocYjsAdapter, RemoteDocCursor } from '../../core/collab/doc-yjs-adapter';
 import { DocumentExportBridgeService } from '../../export/services/document-export-bridge.service';
 import { domTextFields, applyHtmlText } from '../../core/utils/ai-edit-text';
 import { resolveDocumentPageSections } from './utils/page-section-layout';
@@ -175,6 +179,8 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
   @Input() hideRibbon = false;
   @Input() externalBlockId?: string;
   @Input() externalContent?: Record<string, any>;
+  @Input() shareToken: string | null = null;
+  @Input() collabUserName = '';
   @Input() set readOnly(value: boolean) {
     const isRead = Boolean(value);
     this.embeddedReadOnly.set(isRead);
@@ -198,7 +204,26 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
   @ViewChildren('footerEl') footerRefs?: QueryList<ElementRef<HTMLDivElement>>;
 
   private readonly notesService = inject(NotesService);
+  private readonly authSession = inject(AuthSessionService, { optional: true });
+  private readonly authService = inject(AuthService, { optional: true });
+  private readonly collabPresence = inject(CollabPresenceService, { optional: true });
   readonly localFiles = inject(LocalFileRegistryService, { optional: true });
+  readonly remoteCursors = signal<RemoteDocCursor[]>([]);
+  private docCollab: DocYjsAdapter | null = null;
+  private collabNoteId: string | null = null;
+  private isApplyingRemoteDoc = false;
+  private collabSynced = false;
+  private collabReconciled = false;
+  private lastPushedSectionRevisions = new Map<number, number>();
+  private pendingRemoteSections: Map<number, import('./engine/document-model').DocumentNode[]> | null = null;
+  private pendingRemoteTotalSections: number | undefined = undefined;
+  private readonly inFlightCollabImageUploads = new Set<string>();
+  private readonly collabReadyEffect = effect(() => {
+    const ready = this.documentReady();
+    if (ready && this.collabSynced && !this.collabReconciled) {
+      untracked(() => this.reconcileCollabState());
+    }
+  });
   private readonly rawI18n = inject(I18nService, { optional: true });
   readonly i18n = {
     t: (key: string, params?: Record<string, string | number>): string => {
@@ -450,6 +475,13 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
     this.loadedModelSections.set(undefined);
     this.flowController.pendingRenderPages=null;
     this.pages.set(pages);
+    if (!this.isApplyingRemoteDoc && !this.isReadMode()) {
+      if (!this.collabReconciled && this.collabSynced) {
+        this.reconcileCollabState();
+      } else {
+        this.pushLocalDocToCollab();
+      }
+    }
     if (this.trackChangesEnabled() || this.revisions().length > 0 || this.commentsPanelOpen()) {
       this.reviewController.refreshRevisions();
     }
@@ -636,6 +668,9 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
           this.activePageIndex.set(options.activePageIndex);
         }
         this.updateSelectionFormats();
+        if (!this.isApplyingRemoteDoc && !this.isReadMode()) {
+          this.pushLocalDocToCollab();
+        }
         this.scheduleAutoSave(this.collectDocData());
       },
       get composing() { return editor.composing; },
@@ -1151,6 +1186,9 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
   ngOnInit(): void {
     this.loadedNoteId = this.note?._id || null;
     void this.hydrateFromNote();
+    if (!this.embeddedMode) {
+      this.setupCollab();
+    }
     if (typeof document !== 'undefined') {
       this.eventZone.runOutsideAngular(() => document.addEventListener('selectionchange', this.handleSelectionChange));
     }
@@ -1228,13 +1266,17 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
         void this.flushSave().then(() => {
           if (this.destroyed) return;
           this.loadedNoteId = newId;
+          this.setupCollab();
           return this.hydrateFromNote();
         });
       }
+    } else if (!this.embeddedMode && changes['shareToken'] && !changes['shareToken'].firstChange) {
+      this.setupCollab();
     }
   }
 
   ngOnDestroy(): void {
+    this.teardownCollab();
     this.mobileHeader?.clear(this.mobileHeaderToken);
     this.unregisterExport?.();
     this.unregisterAi();
@@ -1489,6 +1531,14 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
 
   updateSelectionFormats(): void {
     if (this.canvasEnabled() && this.canvasEditor?.session) {
+      const activeSel = this.canvasEditor.session.selection;
+      if (activeSel && this.docCollab) {
+        this.docCollab.setLocalCursor({
+          nodeId: activeSel.focus.nodeId,
+          offset: activeSel.focus.offset,
+          pageIndex: this.activePageIndex(),
+        });
+      }
       if (this.formatPainterActive() && this.copiedInlineStyle()) {
         const copied = this.copiedInlineStyle()!;
         const sel = this.canvasEditor.session.selection;
@@ -1556,6 +1606,329 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
       return;
     }
     return this.formattingController.updateSelectionFormats();
+  }
+
+  private setupCollab(): void {
+    const noteId = this.note?._id;
+    if (this.embeddedMode || !noteId || this.notesService.isLocalNoteId(noteId)) {
+      this.teardownCollab();
+      return;
+    }
+    const authToken = this.shareToken ? null : (this.authSession?.token() ?? null);
+    if (!authToken && !this.shareToken) {
+      this.teardownCollab();
+      return;
+    }
+    if (this.collabNoteId === noteId && this.docCollab) return;
+
+    this.teardownCollab();
+    this.collabNoteId = noteId;
+    this.collabSynced = false;
+    this.collabReconciled = false;
+    this.lastPushedSectionRevisions.clear();
+    this.pendingRemoteSections = null;
+    this.pendingRemoteTotalSections = undefined;
+    const userName =
+      this.collabUserName.trim() ||
+      this.authService?.currentUser?.()?.name ||
+      'Usuario';
+
+    this.docCollab = new DocYjsAdapter(
+      {
+        noteId,
+        authToken,
+        getAuthToken: this.shareToken ? undefined : () => this.authSession?.token() ?? null,
+        shareToken: this.shareToken,
+        userName,
+        readOnly: this.isReadMode(),
+      },
+      {
+        onStatusChange: (status) => this.collabPresence?.updateStatus(noteId, status),
+        onPeersChange: (peers) => this.collabPresence?.updatePeers(noteId, peers),
+        onSynced: () => {
+          if (this.collabNoteId !== noteId) return;
+          this.collabSynced = true;
+          this.reconcileCollabState();
+        },
+        onRemoteSections: (sections, totalSections) => this.applyRemoteDocSections(sections, totalSections),
+        onRemoteCursors: (cursors) => this.remoteCursors.set(cursors),
+      },
+    );
+  }
+
+  onCanvasSessionReady(): void {
+    this.reconcileCollabState();
+    if (this.pendingRemoteSections || this.pendingRemoteTotalSections !== undefined) {
+      const pending = this.pendingRemoteSections ?? new Map();
+      const total = this.pendingRemoteTotalSections;
+      this.pendingRemoteSections = null;
+      this.pendingRemoteTotalSections = undefined;
+      this.applyRemoteDocSections(pending, total);
+    }
+  }
+
+  private snapshotSectionRevisions(
+    session: NonNullable<WordCanvasEditorComponent['session']>,
+  ): void {
+    this.lastPushedSectionRevisions.clear();
+    const sections = session.getSectionsSnapshot();
+    for (let i = 0; i < sections.length; i++) {
+      this.lastPushedSectionRevisions.set(i, sections[i].model.state.revision);
+    }
+  }
+
+  private reconcileCollabState(): void {
+    if (!this.docCollab || !this.collabSynced || this.collabReconciled) return;
+    const session = this.canvasEnabled() ? this.canvasEditor?.session : undefined;
+    if (!session || !this.documentReady()) return;
+
+    this.collabReconciled = true;
+    this.snapshotSectionRevisions(session);
+
+    if (this.docCollab.isSeeded()) {
+      this.pendingRemoteSections = null;
+      this.pendingRemoteTotalSections = undefined;
+      const remoteAll = this.docCollab.consumeAllSectionsMap();
+      const totalSections = this.docCollab.getTotalSections();
+      if (remoteAll.size > 0 || totalSections !== undefined) {
+        this.applyRemoteDocSections(remoteAll, totalSections);
+      }
+      return;
+    }
+
+    if (!this.isReadMode()) {
+      const sections = session.getSectionsSnapshot();
+      const ephemeralSrcs = new Set<string>();
+      const allRoots = sections.map((sec) => {
+        const portable = this.mapImageSrcsInNodes(sec.model.state.roots, (src) =>
+          this.imageStore.toPortableUrlSync(src),
+        );
+        this.collectEphemeralImageSrcs(portable, ephemeralSrcs);
+        return portable;
+      });
+      this.docCollab.seedSectionsIfEmpty(allRoots);
+      this.snapshotSectionRevisions(session);
+      if (ephemeralSrcs.size > 0) {
+        void this.externalizeCollabImages(ephemeralSrcs);
+      }
+    }
+  }
+
+  private pushLocalDocToCollab(): void {
+    if (!this.docCollab || !this.collabSynced || !this.collabReconciled || this.isApplyingRemoteDoc || this.isReadMode()) {
+      return;
+    }
+    const session = this.canvasEnabled() ? this.canvasEditor?.session : undefined;
+    if (!session) return;
+    const sections = session.getSectionsSnapshot();
+    const changed = new Map<number, readonly import('./engine/document-model').DocumentNode[]>();
+    const ephemeralSrcs = new Set<string>();
+    for (let i = 0; i < sections.length; i++) {
+      const rev = sections[i].model.state.revision;
+      if (this.lastPushedSectionRevisions.get(i) !== rev) {
+        const portable = this.mapImageSrcsInNodes(sections[i].model.state.roots, (src) =>
+          this.imageStore.toPortableUrlSync(src),
+        );
+        this.collectEphemeralImageSrcs(portable, ephemeralSrcs);
+        changed.set(i, portable);
+      }
+    }
+    if (changed.size === 0 && sections.length === this.lastPushedSectionRevisions.size) {
+      return;
+    }
+    this.docCollab.pushChangedSections(changed, sections.length);
+    for (const secIdx of changed.keys()) {
+      this.lastPushedSectionRevisions.set(secIdx, sections[secIdx].model.state.revision);
+    }
+    if (sections.length < this.lastPushedSectionRevisions.size) {
+      for (const k of Array.from(this.lastPushedSectionRevisions.keys())) {
+        if (k >= sections.length) this.lastPushedSectionRevisions.delete(k);
+      }
+    }
+    if (ephemeralSrcs.size > 0) {
+      void this.externalizeCollabImages(ephemeralSrcs);
+    }
+  }
+
+  private mapImageSrcsInNodes(
+    nodes: readonly import('./engine/document-model').DocumentNode[],
+    transform: (src: string) => string,
+  ): readonly import('./engine/document-model').DocumentNode[] {
+    let changed = false;
+    const out: import('./engine/document-model').DocumentNode[] = [];
+    for (const node of nodes) {
+      if (node.kind === 'element') {
+        const src = node.tag === 'img' ? node.attributes['src'] : undefined;
+        const nextSrc = src ? transform(src) : src;
+        const nextChildren = node.children.length
+          ? this.mapImageSrcsInNodes(node.children, transform)
+          : node.children;
+        if (nextSrc !== src || nextChildren !== node.children) {
+          changed = true;
+          out.push({
+            ...node,
+            ...(nextSrc !== src && nextSrc !== undefined
+              ? { attributes: { ...node.attributes, src: nextSrc } }
+              : {}),
+            children: nextChildren,
+          });
+          continue;
+        }
+      }
+      out.push(node);
+    }
+    return changed ? out : nodes;
+  }
+
+  private collectEphemeralImageSrcs(
+    nodes: readonly import('./engine/document-model').DocumentNode[],
+    out: Set<string>,
+  ): void {
+    for (const node of nodes) {
+      if (node.kind !== 'element') continue;
+      if (node.tag === 'img') {
+        const src = node.attributes['src'];
+        if (src && (src.startsWith('blob:') || src.startsWith('data:image/') || src.startsWith('weave-img://'))) {
+          out.add(src);
+        }
+      }
+      if (node.children.length) {
+        this.collectEphemeralImageSrcs(node.children, out);
+      }
+    }
+  }
+
+  private async externalizeCollabImages(srcs: ReadonlySet<string>): Promise<void> {
+    if (this.shareToken || this.isReadMode() || this.localDocxMode() || !this.docCollab) return;
+    const noteId = this.collabNoteId;
+    const pending = Array.from(srcs).filter((s) => !this.inFlightCollabImageUploads.has(s));
+    if (!pending.length) return;
+    for (const s of pending) this.inFlightCollabImageUploads.add(s);
+
+    const replacements = new Map<string, string>();
+    const queue = [...pending];
+    try {
+      await Promise.all(
+        Array.from({ length: Math.min(4, queue.length) }, async () => {
+          while (queue.length) {
+            const raw = queue.shift()!;
+            try {
+              const portable = raw.startsWith('weave-img://')
+                ? this.imageStore.toRelativeUrl(await this.imageStore.resolveImageSrc(raw))
+                : await this.imageStore.externalizeImageSrc(raw);
+              if (
+                portable &&
+                portable !== raw &&
+                !portable.startsWith('blob:') &&
+                !portable.startsWith('data:image/svg+xml')
+              ) {
+                replacements.set(raw, portable);
+              }
+            } catch {
+              // Mantiene la referencia original si falla la subida temporalmente.
+            }
+          }
+        }),
+      );
+    } finally {
+      for (const s of pending) this.inFlightCollabImageUploads.delete(s);
+    }
+
+    if (!replacements.size || this.destroyed || this.collabNoteId !== noteId || !this.docCollab) {
+      return;
+    }
+    const session = this.canvasEnabled() ? this.canvasEditor?.session : undefined;
+    if (!session) return;
+
+    const sections = session.getSectionsSnapshot();
+    const displayUpdates = new Map<number, readonly import('./engine/document-model').DocumentNode[]>();
+    const collabUpdates = new Map<number, readonly import('./engine/document-model').DocumentNode[]>();
+
+    for (let i = 0; i < sections.length; i++) {
+      const roots = sections[i].model.state.roots;
+      const nextDisplay = this.mapImageSrcsInNodes(roots, (src) => {
+        const rel = replacements.get(src);
+        return rel ? this.imageStore.toDisplayUrl(rel) : src;
+      });
+      if (nextDisplay !== roots) {
+        displayUpdates.set(i, nextDisplay);
+        collabUpdates.set(
+          i,
+          this.mapImageSrcsInNodes(nextDisplay, (src) => this.imageStore.toPortableUrlSync(src)),
+        );
+      }
+    }
+
+    if (!collabUpdates.size) return;
+    this.isApplyingRemoteDoc = true;
+    try {
+      const applied = session.applyRemoteSectionRoots(displayUpdates);
+      if (applied) {
+        const syncedPages = this.canvasEditor?.refreshAfterRemote();
+        this.pages.set(syncedPages ?? session.pages);
+      }
+      this.docCollab.pushChangedSections(collabUpdates, session.getSectionsSnapshot().length);
+      this.snapshotSectionRevisions(session);
+      this.cdr?.markForCheck();
+    } finally {
+      this.isApplyingRemoteDoc = false;
+    }
+  }
+
+  private applyRemoteDocSections(
+    sections: Map<number, import('./engine/document-model').DocumentNode[]>,
+    totalSections?: number,
+  ): void {
+    if (!sections.size && totalSections === undefined) return;
+    const session = this.canvasEnabled() ? this.canvasEditor?.session : undefined;
+    if (!session) {
+      if (!this.pendingRemoteSections) {
+        this.pendingRemoteSections = new Map();
+      }
+      for (const [idx, nodes] of sections) {
+        this.pendingRemoteSections.set(idx, nodes);
+      }
+      if (totalSections !== undefined) {
+        this.pendingRemoteTotalSections = totalSections;
+      }
+      return;
+    }
+    const resolvedSections = new Map<number, readonly import('./engine/document-model').DocumentNode[]>();
+    for (const [idx, nodes] of sections) {
+      resolvedSections.set(
+        idx,
+        this.mapImageSrcsInNodes(nodes, (src) => this.imageStore.toDisplayUrl(src)),
+      );
+    }
+    this.isApplyingRemoteDoc = true;
+    try {
+      const applied = session.applyRemoteSectionRoots(resolvedSections, totalSections);
+      if (applied) {
+        this.loadedModelSections.set(undefined);
+        const syncedPages = this.canvasEditor?.refreshAfterRemote();
+        this.pages.set(syncedPages ?? session.pages);
+        this.snapshotSectionRevisions(session);
+        this.cdr?.markForCheck();
+      }
+    } finally {
+      this.isApplyingRemoteDoc = false;
+    }
+  }
+
+  private teardownCollab(): void {
+    const id = this.collabNoteId;
+    if (this.docCollab) {
+      this.docCollab.destroy();
+      this.docCollab = null;
+    }
+    this.collabNoteId = null;
+    this.collabSynced = false;
+    this.collabReconciled = false;
+    this.lastPushedSectionRevisions.clear();
+    this.pendingRemoteSections = null;
+    this.pendingRemoteTotalSections = undefined;
+    this.remoteCursors.set([]);
+    if (id) this.collabPresence?.clearSession(id);
   }
 
   handleInsertTabCharacter(): void {

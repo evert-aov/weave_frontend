@@ -152,6 +152,16 @@
        [style.width.px]="guide.width"
        [style.height.px]="guide.height"></div>
  }
+ @for (rc of remoteCursorOverlays(); track rc.clientId) {
+  <div class="canvas-remote-cursor"
+       aria-hidden="true"
+       [style.top.px]="rc.top"
+       [style.left.px]="rc.left"
+       [style.height.px]="rc.height"
+       [style.background-color]="rc.color">
+   <span class="canvas-remote-cursor-label" [style.background-color]="rc.color">{{ rc.name }}</span>
+  </div>
+ }
  @if (editingRegion(); as region) {
   <div #regionContainer class="canvas-region-editor canvas-region-toolbar-only"
        [style.top.px]="regionToolbarTopPx(region)"

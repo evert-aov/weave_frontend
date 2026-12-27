@@ -64,6 +64,7 @@ type WordPersistenceControllerHost = Pick<PureDocEditorComponent,
   | 'searchMode'
   | 'searchQuery'
   | 'searchStatus'
+  | 'shareToken'
   | 'showFormattingMarks'
   | 'showGridlines'
   | 'showRuler'
@@ -370,7 +371,9 @@ export class WordPersistenceController {
       });
       return;
     }
-    this.hooks.notesService.updateDocData(slim, targetNoteId);
+    if (!this.editor.shareToken) {
+      this.hooks.notesService.updateDocData(slim, targetNoteId);
+    }
   }
 
   hydrationVersion = 0;

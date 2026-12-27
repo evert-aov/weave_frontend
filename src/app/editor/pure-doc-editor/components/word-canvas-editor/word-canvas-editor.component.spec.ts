@@ -562,4 +562,45 @@ describe('Canvas document viewport',()=>{
   expect(outHtml.toLowerCase()).toContain('#ffff00');
  });
 
+ it('keeps the active CanvasEditSession intact when refreshAfterRemote pages are fed back via [pages] input',async()=>{
+  vi.spyOn(CanvasPageRenderer.prototype,'render').mockImplementation(()=>{});
+  const fixture=TestBed.createComponent(WordCanvasEditorComponent);
+  const initialPages=[
+   {id:'p0',html:'<h1>Portada</h1><p>Documento original</p>'},
+   {id:'p1',html:'<p>Capítulo uno con contenido base</p>',breakBefore:'manual' as const},
+  ];
+  fixture.componentRef.setInput('pages',initialPages);
+  fixture.componentRef.setInput('geometry',{width:600,height:800,top:50,right:50,bottom:50,left:50});
+  fixture.detectChanges();await fixture.whenStable();fixture.detectChanges();
+
+  const editor=fixture.componentInstance;
+  const originalSession=editor.session!;
+  const changedSpy=vi.spyOn(editor.changed,'emit');
+
+  // Simula una actualización remota Yjs en la sección 1
+  const sec1Roots=originalSession.getSectionsSnapshot()[1].model.state.roots;
+  const firstBlock=sec1Roots[0];
+  expect(firstBlock.kind).toBe('element');
+  const updatedRoots=[{
+   ...firstBlock,
+   children:[{id:`${firstBlock.id}:t0`,kind:'text' as const,text:'Capítulo uno editado por invitado'}],
+  }];
+  expect(originalSession.applyRemoteSectionRoots(new Map([[1,updatedRoots]]))).toBe(true);
+
+  const syncedPages=editor.refreshAfterRemote();
+  expect(syncedPages).not.toBeNull();
+  expect(syncedPages!.length).toBe(2);
+
+  // Alimentar las páginas devueltas por refreshAfterRemote() de vuelta al input [pages]
+  fixture.componentRef.setInput('pages',syncedPages!);
+  fixture.detectChanges();await fixture.whenStable();fixture.detectChanges();
+
+  // La sesión NO debe destruirse ni reconstruirse ni re-emitir changed (sin bucle ping-pong)
+  expect(editor.session).toBe(originalSession);
+  expect(changedSpy).not.toHaveBeenCalled();
+  expect(editor.session!.displayLists.length).toBe(2);
+  expect(editor.session!.pages.length).toBe(2);
+  expect(editor.session!.pages[1].html).toContain('Capítulo uno editado por invitado');
+ });
+
 });

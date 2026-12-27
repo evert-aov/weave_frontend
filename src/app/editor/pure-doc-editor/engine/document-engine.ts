@@ -287,21 +287,42 @@ export class DocumentCanvasEngine {
   ): PageDisplayList[] {
     const t0 = this.perf.now();
     const grouped: DocumentPage[][] = [];
-    for (const page of pages) {
-      const prevGroup = grouped.at(-1);
-      const prevPage = prevGroup?.at(-1);
-      const prevTocKind = prevPage ? tocSectionKind(prevPage.html) : null;
-      const currTocKind = tocSectionKind(page.html);
-      const continueTocSection = prevTocKind !== null && prevTocKind === currTocKind;
-      const transitionFromToc = prevTocKind !== null && prevTocKind !== currTocKind;
-      if (!prevGroup || ((page.breakBefore === 'manual' || page.sectionBreak === 'nextPage' || transitionFromToc) && !continueTocSection)) {
-        grouped.push([]);
+    const exactPreloadedPartition = (() => {
+      if (this.sections.length || !preloadedModels?.length) return false;
+      let cursor = 0;
+      for (const m of preloadedModels) {
+        if (!m.pageIds.length) return false;
+        for (const pid of m.pageIds) {
+          if (cursor >= pages.length || pages[cursor].id !== pid) return false;
+          cursor++;
+        }
       }
-      grouped[grouped.length - 1].push(
-        (transitionFromToc || page.sectionBreak === 'nextPage') && page.breakBefore !== 'manual'
-          ? { ...page, breakBefore: 'manual' }
-          : page,
-      );
+      return cursor === pages.length;
+    })();
+
+    if (exactPreloadedPartition && preloadedModels) {
+      let cursor = 0;
+      for (const m of preloadedModels) {
+        grouped.push(pages.slice(cursor, cursor + m.pageIds.length));
+        cursor += m.pageIds.length;
+      }
+    } else {
+      for (const page of pages) {
+        const prevGroup = grouped.at(-1);
+        const prevPage = prevGroup?.at(-1);
+        const prevTocKind = prevPage ? tocSectionKind(prevPage.html) : null;
+        const currTocKind = tocSectionKind(page.html);
+        const continueTocSection = prevTocKind !== null && prevTocKind === currTocKind;
+        const transitionFromToc = prevTocKind !== null && prevTocKind !== currTocKind;
+        if (!prevGroup || ((page.breakBefore === 'manual' || page.sectionBreak === 'nextPage' || transitionFromToc) && !continueTocSection)) {
+          grouped.push([]);
+        }
+        grouped[grouped.length - 1].push(
+          (transitionFromToc || page.sectionBreak === 'nextPage') && page.breakBefore !== 'manual'
+            ? { ...page, breakBefore: 'manual' }
+            : page,
+        );
+      }
     }
 
     const nextSections: DocumentSectionState[] = [];
@@ -312,11 +333,13 @@ export class DocumentCanvasEngine {
       const sectionId = group[0].id;
       const preloaded =
         !this.sections.length && preloadedModels
-          ? preloadedModels.find(
-              m =>
-                m.pageIds.length === group.length &&
-                m.pageIds.every((pid, pIdx) => pid === group[pIdx].id),
-            )
+          ? (exactPreloadedPartition
+              ? preloadedModels[i]
+              : preloadedModels.find(
+                  m =>
+                    m.pageIds.length === group.length &&
+                    m.pageIds.every((pid, pIdx) => pid === group[pIdx].id),
+                ))
           : undefined;
       const groupSectionBreak = preloaded?.sectionBreak ?? group[0].sectionBreak;
       const groupSectionConfig = preloaded?.sectionConfig ?? group[0].sectionConfig;
@@ -356,7 +379,9 @@ export class DocumentCanvasEngine {
         geometryKey: gKey,
       };
       this.layoutSection(sectionState, effectiveGeom, group.map(p => p.id), !preloaded);
-      if (preloaded) sectionState.pagesRevision = sectionState.laidOutRevision;
+      if (preloaded && sectionState.displayLists.length === group.length) {
+        sectionState.pagesRevision = sectionState.laidOutRevision;
+      }
       nextSections.push(sectionState);
     }
 

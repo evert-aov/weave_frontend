@@ -38,6 +38,7 @@ export class ImageStoreService {
 
   private dbPromise: Promise<IDBDatabase | null> | null = null;
   private readonly memCache = new Map<string, string>();
+  private readonly blobUrlCache = new Map<string, string>();
   private readonly inProgressUploads = new Map<string, Promise<string>>();
 
   private openDb(): Promise<IDBDatabase | null> {
@@ -154,8 +155,8 @@ export class ImageStoreService {
     try {
       if (/^https?:\/\//i.test(url)) {
         const parsed = new URL(url);
-        if (parsed.pathname.startsWith('/uploads/')) {
-          return parsed.pathname;
+        if (parsed.pathname.startsWith('/uploads/') || parsed.pathname.startsWith('/api/assets/')) {
+          return parsed.pathname + parsed.search;
         }
       }
     } catch {}
@@ -163,35 +164,54 @@ export class ImageStoreService {
   }
 
   /**
-   * Convierte una ruta relativa de imagen (`/uploads/...`) a una URL completa accesible
-   * por el navegador usando `environment.serverBaseUrl`.
+   * Convierte una ruta de imagen (`/uploads/...` o URL absoluta con `/uploads/...`)
+   * a una URL completa accesible por este cliente usando `environment.serverBaseUrl`.
    */
   toDisplayUrl(url: string): string {
     if (!url) return url;
-    if (url.startsWith('/uploads/')) {
-      return this.serverBaseUrl ? `${this.serverBaseUrl}${url}` : url;
+    const normalized = this.toRelativeUrl(url);
+    if (normalized.startsWith('/uploads/') || normalized.startsWith('/api/assets/')) {
+      return this.serverBaseUrl ? `${this.serverBaseUrl}${normalized}` : normalized;
     }
     return url;
+  }
+
+  /**
+   * Convierte de forma síncrona una URL a su forma portable para sincronización
+   * colaborativa (`/uploads/...`), resolviendo también `blob:` ya subidos.
+   */
+  toPortableUrlSync(rawSrc: string): string {
+    if (!rawSrc) return rawSrc;
+    if (rawSrc.startsWith('blob:')) {
+      const cached = this.blobUrlCache.get(rawSrc);
+      if (cached) return cached;
+    }
+    return this.toRelativeUrl(rawSrc);
   }
 
   async externalizeImageSrc(rawSrc: string): Promise<string> {
     if (!rawSrc) return rawSrc;
     if (this.isLocalNote()) return rawSrc;
+    if (rawSrc.startsWith('blob:')) {
+      const cached = this.blobUrlCache.get(rawSrc);
+      if (cached) return cached;
+    }
     if (rawSrc.startsWith('data:') || rawSrc.startsWith('blob:')) {
       try {
         const dataUrl = rawSrc.startsWith('blob:') ? await this.blobUrlToDataUrl(rawSrc) : rawSrc;
         if (!dataUrl) return rawSrc;
         const serverUrl = await this.uploadAndPersist(dataUrl);
-        return this.toRelativeUrl(serverUrl);
+        const relativeUrl = this.toRelativeUrl(serverUrl);
+        if (rawSrc.startsWith('blob:')) {
+          this.blobUrlCache.set(rawSrc, relativeUrl);
+        }
+        return relativeUrl;
       } catch (err) {
         console.error('[ImageStoreService] Error subiendo imagen embebida:', err);
         return rawSrc;
       }
     }
-    if (this.serverBaseUrl && rawSrc.startsWith(`${this.serverBaseUrl}/uploads/`)) {
-      return rawSrc.slice(this.serverBaseUrl.length);
-    }
-    return rawSrc;
+    return this.toRelativeUrl(rawSrc);
   }
 
   async resolveImageSrc(rawSrc: string): Promise<string> {
@@ -250,6 +270,9 @@ export class ImageStoreService {
 
         const serverUrl = await this.uploadAndPersist(dataUrl);
         const relativeUrl = this.toRelativeUrl(serverUrl);
+        if (rawSrc.startsWith('blob:')) {
+          this.blobUrlCache.set(rawSrc, relativeUrl);
+        }
         result = result.split(fullMatch).join(`${prefix}${quote}${relativeUrl}${quote}`);
       } catch (err) {
         console.error('[ImageStoreService] Error subiendo imagen embebida:', err);

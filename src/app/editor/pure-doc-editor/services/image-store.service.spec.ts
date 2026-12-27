@@ -71,7 +71,7 @@ describe('ImageStoreService', () => {
 
       const outputHtml = await service.externalizeImages(inputHtml);
 
-      expect(notesServiceMock.uploadBase64Image).toHaveBeenCalledWith(sampleBase64);
+      expect(notesServiceMock.uploadBase64Image).toHaveBeenCalledWith(sampleBase64, undefined, undefined);
       expect(outputHtml).toContain('src="/uploads/img-persisted-123.png"');
       expect(outputHtml).not.toContain(sampleBase64);
     });
@@ -97,7 +97,7 @@ describe('ImageStoreService', () => {
       const inputHtml = `<p><img src="weave-img://${legacyId}" alt="legacy"/></p>`;
       const result = await service.resolveImages(inputHtml);
 
-      expect(notesServiceMock.uploadBase64Image).toHaveBeenCalledWith(legacyDataUrl);
+      expect(notesServiceMock.uploadBase64Image).toHaveBeenCalledWith(legacyDataUrl, undefined, undefined);
       expect(result).not.toContain(`weave-img://${legacyId}`);
       expect(result).toContain('/uploads/img-persisted-123.png');
     });
@@ -109,6 +109,29 @@ describe('ImageStoreService', () => {
 
       expect(result).toContain('data:image/svg+xml');
       expect(result).not.toContain(`weave-img://${missingId}`);
+    });
+  });
+
+  describe('portable collab image URLs', () => {
+    it('normalizes cross-origin /uploads/ URLs for portable sync and local display', () => {
+      const foreignUrl = 'http://127.0.0.1:5001/uploads/uagrm-logo.png';
+      expect(service.toPortableUrlSync(foreignUrl)).toBe('/uploads/uagrm-logo.png');
+
+      const display = service.toDisplayUrl(foreignUrl);
+      if (environment.serverBaseUrl) {
+        expect(display).toBe(`${environment.serverBaseUrl}/uploads/uagrm-logo.png`);
+      } else {
+        expect(display).toBe('/uploads/uagrm-logo.png');
+      }
+    });
+
+    it('caches externalized blob: URLs so toPortableUrlSync resolves them synchronously', async () => {
+      const blobUrl = 'blob:http://localhost:5000/test-blob-1';
+      vi.spyOn(service as any, 'blobUrlToDataUrl').mockResolvedValue('data:image/png;base64,abc123');
+
+      const relative = await service.externalizeImageSrc(blobUrl);
+      expect(relative).toBe('/uploads/img-persisted-123.png');
+      expect(service.toPortableUrlSync(blobUrl)).toBe('/uploads/img-persisted-123.png');
     });
   });
 });

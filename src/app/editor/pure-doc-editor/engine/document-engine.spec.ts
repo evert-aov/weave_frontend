@@ -79,4 +79,45 @@ describe('DocumentCanvasEngine authoritative engine', () => {
     expect(engine.redo(0, geometry)).toBe(true);
     expect(engine.findText('Modificado')).toHaveLength(1);
   });
+
+  it('re-derives pages when preloaded model sections lay out to a different page count', () => {
+    const source = new DocumentCanvasEngine();
+    const longHtml = Array.from({ length: 40 }, (_, i) => `<p>Línea extensa número ${i} con contenido suficiente para ocupar espacio vertical en el documento.</p>`).join('');
+    source.syncPages([{ id: 'p1', html: longHtml }], { width: 600, height: 2400, top: 40, right: 40, bottom: 40, left: 40 });
+    const tallSnapshot = source.snapshot();
+    expect(tallSnapshot[0].pageIds).toHaveLength(1);
+
+    // Cargar ese snapshot con una geometría más baja que genera múltiples páginas
+    const target = new DocumentCanvasEngine();
+    const compactGeometry = { width: 600, height: 320, top: 40, right: 40, bottom: 40, left: 40 };
+    const displayLists = target.syncPages([{ id: 'p1', html: '<p>Placeholder</p>' }], compactGeometry, tallSnapshot);
+    expect(displayLists.length).toBeGreaterThan(1);
+    // getPages() debe coincidir 1-a-1 con displayLists.length (nunca quedar atascado en 1)
+    expect(target.getPages().length).toBe(displayLists.length);
+  });
+
+  it('preserves exact preloadedModels section boundaries without re-splitting TOC transitions', () => {
+    const source = new DocumentCanvasEngine();
+    source.syncPages(
+      [
+        { id: 'p-cover', html: '<h1>Portada</h1>' },
+        { id: 'p-body', html: '<p>Cuerpo principal</p>', breakBefore: 'manual' },
+      ],
+      geometry,
+    );
+    const snaps = source.snapshot();
+    expect(snaps).toHaveLength(2);
+
+    // Simular un documento v3 donde la sección 0 abarca dos páginas (portada + TOC)
+    const twoPageSec0 = { ...snaps[0], pageIds: ['p-cover', 'p-toc'] };
+    const savedPages: DocumentPage[] = [
+      { id: 'p-cover', html: '<h1>Portada</h1>' },
+      { id: 'p-toc', html: '<div class="word-toc-page-section"><p>Índice</p></div>', breakBefore: 'manual' },
+      { id: 'p-body', html: '<p>Cuerpo principal</p>', breakBefore: 'manual' },
+    ];
+
+    const reloaded = new DocumentCanvasEngine();
+    reloaded.syncPages(savedPages, geometry, [twoPageSec0, snaps[1]]);
+    expect(reloaded.getSections()).toHaveLength(2);
+  });
 });

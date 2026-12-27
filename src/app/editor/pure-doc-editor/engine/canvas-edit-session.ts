@@ -9340,6 +9340,115 @@ export class CanvasEditSession {
     return true;
   }
 
+  /**
+   * Aplica secciones recibidas de colaboración remota (Yjs) sin ensuciar el Undo/Redo local
+   * ni disparar checkpoints de persistencia.
+   */
+  applyRemoteSectionRoots(
+    updatedBySection: ReadonlyMap<number, readonly DocumentNode[]>,
+    totalSections?: number,
+  ): boolean {
+    if (!updatedBySection.size && totalSections === undefined) return false;
+    const sameNodes = (a: readonly DocumentNode[], b: readonly DocumentNode[]): boolean => {
+      if (a === b) return true;
+      if (a.length !== b.length) return false;
+      for (let i = 0; i < a.length; i++) {
+        const na = a[i];
+        const nb = b[i];
+        if (na === nb) continue;
+        if (na.kind !== nb.kind || na.id !== nb.id) return false;
+        if (na.kind === 'text' && nb.kind === 'text') {
+          if (na.text !== nb.text) return false;
+          continue;
+        }
+        if (na.kind === 'element' && nb.kind === 'element') {
+          if (na.tag !== nb.tag) return false;
+          const ka = Object.keys(na.attributes);
+          const kb = Object.keys(nb.attributes);
+          if (ka.length !== kb.length) return false;
+          for (const k of ka) {
+            if (na.attributes[k] !== nb.attributes[k]) return false;
+          }
+          if (!sameNodes(na.children, nb.children)) return false;
+        }
+      }
+      return true;
+    };
+
+    const sections = this.engine.getSections();
+    let maxRemoteIdx = -1;
+    for (const [secIdx, nextRoots] of updatedBySection) {
+      if (nextRoots.length > 0 && secIdx > maxRemoteIdx) maxRemoteIdx = secIdx;
+    }
+
+    let applied = false;
+    const targetCount =
+      totalSections !== undefined && totalSections > 0
+        ? Math.max(totalSections, maxRemoteIdx + 1)
+        : Math.max(sections.length, maxRemoteIdx + 1);
+
+    if (targetCount !== sections.length) {
+      const snaps = this.engine.snapshot().slice(0, targetCount);
+      for (let idx = snaps.length; idx < targetCount; idx++) {
+        const incoming = updatedBySection.get(idx);
+        const roots = incoming && incoming.length ? incoming : [{
+          id: `sec-${idx}:node-1`,
+          kind: 'element' as const,
+          tag: 'p',
+          attributes: {},
+          children: [{ id: `sec-${idx}:node-1:t0`, kind: 'text' as const, text: '' }],
+        }];
+        snaps.push({
+          id: `remote-sec-${idx}`,
+          ...(idx > 0 ? { breakBefore: 'manual' as const } : {}),
+          state: { revision: 1, roots, selection: null },
+          pageIds: [`remote-sec-${idx}-p1`],
+        });
+      }
+      this.engine.restore(snaps, this.geometry);
+      this.section = Math.max(0, Math.min(this.section, snaps.length - 1));
+      applied = true;
+    }
+
+    const liveSections = this.engine.getSections();
+    for (const [secIdx, nextRoots] of updatedBySection) {
+      const sec = liveSections[secIdx];
+      if (!sec || !nextRoots.length) continue;
+      if (sameNodes(sec.model.state.roots, nextRoots)) continue;
+      this.engine.commitSectionState(
+        secIdx,
+        { ...sec.model.state, revision: sec.model.state.revision + 1, roots: nextRoots },
+        this.geometry,
+      );
+      applied = true;
+    }
+    if (!applied) return false;
+    const currentSec = this.engine.getSections()[this.section];
+    if (this.selection && currentSec) {
+      const anchorNode = findNodeById(currentSec.model.state.roots, this.selection.anchor.nodeId);
+      const focusNode = findNodeById(currentSec.model.state.roots, this.selection.focus.nodeId);
+      if (!anchorNode || !focusNode || anchorNode.kind !== 'text' || focusNode.kind !== 'text') {
+        const leaves = textNodes(currentSec.model.state.roots);
+        this.selection = leaves.length
+          ? { anchor: { nodeId: leaves[0].id, offset: 0 }, focus: { nodeId: leaves[0].id, offset: 0 } }
+          : null;
+      } else {
+        const clampedAnchor = Math.min(this.selection.anchor.offset, anchorNode.text.length);
+        const clampedFocus = Math.min(this.selection.focus.offset, focusNode.text.length);
+        if (
+          clampedAnchor !== this.selection.anchor.offset ||
+          clampedFocus !== this.selection.focus.offset
+        ) {
+          this.selection = {
+            anchor: { nodeId: anchorNode.id, offset: clampedAnchor },
+            focus: { nodeId: focusNode.id, offset: clampedFocus },
+          };
+        }
+      }
+    }
+    return true;
+  }
+
   /** Aplica ediciones IA directamente sobre las secciones afectadas en una sola transacción de historial. */
   applyAiEdits(values: ReadonlyMap<string, string>, template?: StyleTemplate): boolean {
     const sections = this.engine.getSections();

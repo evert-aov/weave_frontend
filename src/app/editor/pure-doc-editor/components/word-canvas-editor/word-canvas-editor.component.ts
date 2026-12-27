@@ -1,4 +1,5 @@
 import type { DocFloatingArtwork, DocumentLayoutConfig, DocumentViewMode, StyleTemplate } from '../../models/word-document.model';
+import type { RemoteDocCursor } from '../../../../core/collab/doc-yjs-adapter';
 import type { CanvasSceneData } from '../../../pure-canvas-editor/engine/canvas-model';
 import type { SerializedDocSectionModel } from '../../models/word-editor-state.model';
 import {AfterViewInit,ChangeDetectionStrategy,ChangeDetectorRef,Component,ElementRef,OnDestroy,computed,effect,inject,input,linkedSignal,output,signal,untracked,viewChild} from '@angular/core';
@@ -82,11 +83,13 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
  readonly selectedArtworkId=input<string|null>(null);
  readonly drawings=input<Record<string,CanvasSceneData>>({});
  readonly embeddedSheets=input<Record<string,unknown>>({});
+ readonly remoteCursors=input<RemoteDocCursor[]>([]);
  readonly changed=output<DocumentPage[]>();
  readonly checkpoint=output<void>();
  readonly history=output<boolean>();
  readonly activePage=output<number>();
  readonly selectionChange=output<void>();
+ readonly sessionReady=output<void>();
  readonly tocNavigate=output<CanvasTocEntryHit>();
  readonly latexEdit=output<CanvasLatexFormulaHit>();
  readonly linkClick=output<string>();
@@ -106,9 +109,54 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
  readonly regionContainer=viewChild<ElementRef<HTMLElement>>('regionContainer');
  session?:CanvasEditSession;
  readonly visiblePages=signal<{page:PageDisplayList;index:number;top:number;left:number;badge:string}[]>([]);
+ private readonly layoutVersion=signal(0);
  readonly visibleArtwork=computed(()=>{
   const visibleIdx=new Set(this.visiblePages().map(slot=>slot.index));
   return this.floatingArtwork().filter(item=>visibleIdx.has(item.pageIndex));
+ });
+ readonly remoteCursorOverlays=computed(()=>{
+  this.layoutVersion();
+  const cursors=this.remoteCursors();
+  const pages=this.session?.displayLists??[];
+  if(!cursors.length||!pages.length)return [];
+  const z=this.scale();
+  const out:{clientId:number;name:string;color:string;top:number;left:number;height:number}[]=[];
+  for(const cursor of cursors){
+   const startIdx=cursor.pageIndex!==undefined&&cursor.pageIndex>=0&&cursor.pageIndex<pages.length?cursor.pageIndex:0;
+   let placed=false;
+   for(let i=startIdx;i<pages.length;i++){
+    const caret=caretForPosition(pages[i],{nodeId:cursor.nodeId,offset:cursor.offset});
+    if(caret){
+     out.push({
+      clientId:cursor.clientId,
+      name:cursor.name,
+      color:cursor.color,
+      top:this.pageTopFor(i)+caret.top*z,
+      left:this.pageLeftFor(i)+caret.x*z,
+      height:Math.max(14,caret.height*z),
+     });
+     placed=true;
+     break;
+    }
+   }
+   if(!placed&&startIdx>0){
+    for(let i=0;i<startIdx;i++){
+     const caret=caretForPosition(pages[i],{nodeId:cursor.nodeId,offset:cursor.offset});
+     if(caret){
+      out.push({
+       clientId:cursor.clientId,
+       name:cursor.name,
+       color:cursor.color,
+       top:this.pageTopFor(i)+caret.top*z,
+       left:this.pageLeftFor(i)+caret.x*z,
+       height:Math.max(14,caret.height*z),
+      });
+      break;
+     }
+    }
+   }
+  }
+  return out;
  });
  readonly visibleLiveCharts=computed(()=>{
   const sheetsMap=this.embeddedSheets();
@@ -233,7 +281,7 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
      const config=JSON.stringify([geometry,defaults,continuous]);
      if(!this.session||pages!==this.published){
       const candidate=new CanvasEditSession(geometry,defaults);candidate.engine.continuous=continuous;candidate.load(pages,modelSections);candidate.trackChangesEnabled=this.trackChangesEnabled();candidate.onCheckpoint=()=>this.checkpoint.emit();this.session=candidate;
-      this.config=config;queueMicrotask(()=>{if(!this.disposed)this.publish();});
+      this.config=config;queueMicrotask(()=>{if(!this.disposed&&this.session===candidate){this.publish();this.sessionReady.emit();}});
      } else {
       this.session.trackChangesEnabled=this.trackChangesEnabled();
       if(config!==this.config){this.session.engine.continuous=continuous;this.session.engine.reconfigure(geometry,defaults);this.session.geometry=geometry;this.config=config;this.publish();}
@@ -256,6 +304,17 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
   if(headingNumbering!==undefined)this.effectiveHeadingNumbering.set(headingNumbering);
   if(geometry&&defaults)this.config=JSON.stringify([geometry,defaults]);
   this.publish();this.selectionChange.emit();if(this.session?.selection)this.focus();this.cdr.detectChanges();
+ }
+ refreshAfterRemote():DocumentPage[]|null {
+  if(!this.session||this.disposed)return null;
+  if(this.publishTimer){clearTimeout(this.publishTimer);this.publishTimer=null;}
+  this.session.renumberHeadings(this.effectiveHeadingNumbering());
+  this.session.normalizeApaChapterHeadings(this.effectiveStyleTemplate());
+  const nextPages=this.session.pages;
+  this.published=nextPages;
+  this.refresh();
+  this.cdr.markForCheck();
+  return nextPages;
  }
  focus():void {
   this.proxy()?.nativeElement.focus({preventScroll:true});
@@ -369,7 +428,7 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
     if(command.kind!=='image')return true;
     if(command.assetId.startsWith('weave-drawing://'))return true;
     let image=this.assets.get(command.assetId);
-    if(!image){image=new Image();image.onload=()=>{if(!this.disposed)this.refresh();};image.onerror=()=>{};image.src=command.assetId;this.assets.set(command.assetId,image);}
+    if(!image){image=new Image();image.onload=()=>{if(!this.disposed){this.refresh();this.cdr.markForCheck();}};image.onerror=()=>{};image.src=command.assetId;this.assets.set(command.assetId,image);}
     if(image.complete&&image.naturalWidth){assets.set(command.assetId,image);return true;}return false;
    });
    const pageIndex=start+offset;
@@ -379,6 +438,9 @@ export class WordCanvasEditorComponent implements AfterViewInit,OnDestroy {
    return {index:pageIndex,top:boxes.tops[pageIndex]??0,left:boxes.lefts[pageIndex]??0,badge,page:this.decoratePage({...this.session!.overlay(page),commands,assets,drawings:drawingsMap},pageIndex,pages.length,false,this.resolvedSectionsCache)};
   });
   this.visiblePages.set(nextVisible);
+  if(this.remoteCursors().length>0){
+   this.layoutVersion.update(v=>v+1);
+  }
   const a11yBlocks=this.session.getAccessibleBlocks();
   const blocksChanged=a11yBlocks!==this.accessibleBlocks();
   if(blocksChanged)this.accessibleBlocks.set(a11yBlocks);
