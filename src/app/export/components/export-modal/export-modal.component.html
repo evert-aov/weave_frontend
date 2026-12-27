@@ -28,17 +28,25 @@
       </label>
       <div class="format-grid">
         @for (strat of strategies; track strat.format) {
-          <div
+          <button
+            type="button"
             class="format-card"
             [class.selected]="selectedFormat() === strat.format"
             (click)="selectedFormat.set(strat.format)"
           >
-            <div class="format-card-header">
-              <span class="format-badge">{{ strat.extension.toUpperCase() }}</span>
-              <span class="format-name">{{ strat.label }}</span>
+            <div class="format-card-top">
+              <span class="format-icon" [ngClass]="'tone-' + strat.format">
+                <app-icon [name]="getFormatIcon(strat.icon, strat.format)" [size]="20"></app-icon>
+              </span>
+              <div class="format-meta">
+                <div class="format-card-header">
+                  <span class="format-name">{{ strat.label }}</span>
+                  <span class="format-badge">{{ strat.extension.toUpperCase() }}</span>
+                </div>
+                <p class="format-desc">{{ strat.description }}</p>
+              </div>
             </div>
-            <p class="format-desc">{{ strat.description }}</p>
-          </div>
+          </button>
         }
       </div>
 

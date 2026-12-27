@@ -15,7 +15,7 @@
   border: 1px solid var(--border);
   border-radius: 12px;
   width: 100%;
-  max-width: 480px;
+  max-width: 640px;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.16);
   overflow: hidden;
   animation: scaleUp 0.18s ease;
@@ -92,51 +92,119 @@
   margin-bottom: 8px;
 }
 .format-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
   margin-bottom: 16px;
 }
 .format-card {
-  padding: 10px 14px;
-  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--soft);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
 }
 .format-card:hover {
   border-color: var(--border-strong);
   background: var(--panel);
 }
+.format-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 .format-card.selected {
   border-color: var(--accent);
   background: var(--accent-soft);
 }
+.format-card-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+}
+.format-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.format-icon.tone-pdf {
+  color: #dc2626;
+  background: color-mix(in srgb, #dc2626 10%, var(--bg));
+  border-color: color-mix(in srgb, #dc2626 24%, var(--border));
+}
+.format-icon.tone-docx {
+  color: #2563eb;
+  background: color-mix(in srgb, #2563eb 10%, var(--bg));
+  border-color: color-mix(in srgb, #2563eb 24%, var(--border));
+}
+.format-icon.tone-xlsx,
+.format-icon.tone-csv {
+  color: #059669;
+  background: color-mix(in srgb, #059669 10%, var(--bg));
+  border-color: color-mix(in srgb, #059669 24%, var(--border));
+}
+.format-icon.tone-png {
+  color: #7c3aed;
+  background: color-mix(in srgb, #7c3aed 10%, var(--bg));
+  border-color: color-mix(in srgb, #7c3aed 24%, var(--border));
+}
+.format-icon.tone-html,
+.format-icon.tone-tex,
+.format-icon.tone-json {
+  color: #d97706;
+  background: color-mix(in srgb, #d97706 10%, var(--bg));
+  border-color: color-mix(in srgb, #d97706 24%, var(--border));
+}
+.format-meta {
+  min-width: 0;
+  flex: 1;
+}
 .format-card-header {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  margin-bottom: 3px;
+  margin-bottom: 4px;
 }
 .format-badge {
-  font-size: 10px;
-  font-weight: 800;
+  font-size: 9.5px;
+  font-weight: 700;
   padding: 2px 6px;
   border-radius: 4px;
   background: var(--accent);
   color: #ffffff;
+  flex-shrink: 0;
 }
 .format-name {
   font-size: 13px;
   font-weight: 600;
   color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .format-desc {
   font-size: 11px;
   color: var(--muted);
   margin: 0;
   line-height: 1.4;
+}
+@media (max-width: 520px) {
+  .format-grid {
+    grid-template-columns: 1fr;
+  }
 }
 .options-box {
   padding: 12px;

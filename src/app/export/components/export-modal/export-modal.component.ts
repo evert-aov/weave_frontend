@@ -2,7 +2,7 @@ import { Component, EventEmitter, Input, OnChanges, OnInit, Output, SimpleChange
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Note } from '../../../core/models/note.model';
-import { IconComponent } from '../../../shared/components/icon/icon.component';
+import { IconComponent, IconName } from '../../../shared/components/icon/icon.component';
 import { ExportService } from '../../services/export.service';
 import { ExportFormat, ExportOptions } from '../../models/export.model';
 import { I18nService } from '../../../core/services/i18n.service';
@@ -81,6 +81,29 @@ export class ExportModalComponent implements OnInit, OnChanges {
       );
     } finally {
       this.isExporting.set(false);
+    }
+  }
+
+  getFormatIcon(icon: string, format: ExportFormat): IconName {
+    switch (format) {
+      case 'pdf':
+        return 'pdf';
+      case 'docx':
+        return 'file-text';
+      case 'xlsx':
+      case 'csv':
+        return 'sheet';
+      case 'png':
+        return 'image';
+      case 'html':
+      case 'tex':
+      case 'json':
+        return 'code';
+      case 'markdown':
+      case 'txt':
+        return 'file-text';
+      default:
+        return (icon as IconName) || 'file';
     }
   }
 
