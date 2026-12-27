@@ -79,17 +79,6 @@
     </button>
     <button
       type="button"
-      [class.active]="layout.sidebarViewMode() === 'recent'"
-      (click)="showRecentDocuments(notesService.isSidebarCollapsed())"
-      [title]="i18n.t('nav.recent_documents')"
-    >
-      <app-icon name="history" [size]="15"></app-icon>
-      @if (!notesService.isSidebarCollapsed()) {
-        <span>{{ i18n.t('nav.recent_documents') }}</span>
-      }
-    </button>
-    <button
-      type="button"
       [class.active]="layout.sidebarViewMode() === 'local'"
       (click)="showLocalFiles(notesService.isSidebarCollapsed())"
       [title]="i18n.t('nav.local_files')"
@@ -97,20 +86,6 @@
       <app-icon name="folder-input" [size]="15"></app-icon>
       @if (!notesService.isSidebarCollapsed()) {
         <span>{{ i18n.t('nav.local_files') }}</span>
-      }
-    </button>
-    <button
-      type="button"
-      [class.active]="layout.sidebarViewMode() === 'favorites'"
-      (click)="showFavorites(notesService.isSidebarCollapsed())"
-      [title]="i18n.t('nav.favorites')"
-    >
-      <app-icon name="star" [size]="15"></app-icon>
-      @if (!notesService.isSidebarCollapsed()) {
-        <span>{{ i18n.t('nav.favorites') }}</span>
-        @if (favoritesCount() > 0) {
-          <small class="count-badge">{{ favoritesCount() }}</small>
-        }
       }
     </button>
     <button
@@ -151,16 +126,6 @@
       >
         <app-icon name="network" [size]="15"></app-icon>
         <span>{{ i18n.t('graph.open') }}</span>
-      </button>
-      <button
-        type="button"
-        class="nav-secondary"
-        [class.active]="layout.bibliographyOpen()"
-        (click)="layout.bibliographyOpen.set(true)"
-        [title]="i18n.t('bib.title')"
-      >
-        <app-icon name="book" [size]="15"></app-icon>
-        <span>{{ i18n.t('bib.open') }}</span>
       </button>
     }
   </nav>
@@ -206,54 +171,7 @@
       </div>
     </section>
 
-    @if (layout.sidebarViewMode() === 'trash') {
-      <section class="sidebar-section trash-section" aria-labelledby="trash-heading">
-        <div class="section-label">
-          <span id="trash-heading">{{ i18n.t('nav.trash') }}</span>
-          @if (notesService.trashList().length > 0) {
-            <button
-              type="button"
-              (click)="emptyTrash()"
-              [title]="i18n.t('nav.trash_empty')"
-              [attr.aria-label]="i18n.t('nav.trash_empty')"
-            >
-              <app-icon name="trash" [size]="13"></app-icon>
-            </button>
-          }
-        </div>
-        <div class="trash-list">
-          @for (item of notesService.trashList(); track item._id) {
-            <div class="trash-row">
-              <div class="trash-info">
-                <app-icon [name]="getNoteIcon(item.docType)" [size]="13"></app-icon>
-                <span class="trash-title">{{ item.title || 'Untitled' }}</span>
-              </div>
-              <div class="trash-actions">
-                <button
-                  type="button"
-                  (click)="restoreFromTrash(item._id)"
-                  [title]="i18n.t('nav.trash_restore')"
-                >
-                  <app-icon name="rotate-ccw" [size]="13"></app-icon>
-                </button>
-                <button
-                  type="button"
-                  class="danger"
-                  (click)="permanentlyDeleteFromTrash(item)"
-                  [title]="i18n.t('nav.trash_delete_permanent')"
-                >
-                  <app-icon name="close" [size]="13"></app-icon>
-                </button>
-              </div>
-            </div>
-          } @empty {
-            <div class="empty-space-hint">
-              <small>{{ i18n.t('nav.trash_empty_state') }}</small>
-            </div>
-          }
-        </div>
-      </section>
-    } @else if (isAuthenticated()) {
+    @if (isAuthenticated()) {
       <section class="sidebar-section spaces-section" aria-labelledby="spaces-heading">
         <div class="sidebar-filters">
           <select

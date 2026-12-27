@@ -39,6 +39,16 @@
             <app-lazy-load-state [failed]="true"></app-lazy-load-state>
           }
         </div>
+      } @else if (layout.sidebarViewMode() === 'trash') {
+        <div class="editor-pane">
+          @defer (on immediate) {
+            <app-trash-view></app-trash-view>
+          } @placeholder {
+            <app-lazy-load-state></app-lazy-load-state>
+          } @error {
+            <app-lazy-load-state [failed]="true"></app-lazy-load-state>
+          }
+        </div>
       } @else {
         <div
           class="editor-pane"
@@ -118,13 +128,6 @@
       (apply)="aiService.applyPendingEdits($event)"
       (discard)="aiService.discardPendingEdits()"
     ></app-ai-edit-diff-modal>
-  }
-}
-@if (layout.bibliographyOpen()) {
-  @defer (on immediate) {
-    <app-bibliography-modal
-      (close)="layout.bibliographyOpen.set(false)"
-    ></app-bibliography-modal>
   }
 }
 @if (layout.shareModalOpen() && notesService.currentNote(); as sharedNote) {

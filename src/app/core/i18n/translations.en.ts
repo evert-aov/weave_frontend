@@ -129,8 +129,6 @@ export const EN_TRANSLATIONS: Record<string, string> = {
     'nav.logout': 'Sign out',
     'theme.toggle': 'Toggle theme',
     'lang.toggle': 'Language',
-    'bib.title': 'Bibliography library',
-    'bib.open': 'Bibliography',
     'share.title': 'Share document',
     'share.button': 'Share',
     'comments.title': 'Comments',

@@ -4,7 +4,6 @@ import { Component, Input, OnChanges, OnDestroy, ViewChild, computed, inject, si
 import { FullscreenPanelDirective } from '../../shared/directives/fullscreen-panel.directive';
 import { Note } from '../../core/models/note.model';
 import { NotesService } from '../../core/services/notes.service';
-import { BibliographyService } from '../../core/services/bibliography.service';
 import { IconComponent } from '../../shared/components/icon/icon.component';
 import { NativeLatexEditorComponent } from '../../shared/latex/native-latex-editor.component';
 import { LatexPreviewComponent } from '../../shared/latex/latex-preview.component';
@@ -38,7 +37,6 @@ export class PureLatexEditorComponent implements OnChanges, OnDestroy {
   readonly notes = inject(NotesService);
   readonly viewport = inject(ViewportService);
   readonly mobilePane = signal<'code' | 'preview'>('code');
-  private readonly bibService = inject(BibliographyService, { optional: true });
   private readonly keybindings = inject(EditorKeybindingsService);
   readonly fileError = signal('');
   readonly splitPercent = signal<number>(50);
@@ -125,21 +123,6 @@ export class PureLatexEditorComponent implements OnChanges, OnDestroy {
     ]);
     this.activeFilePath.set(candidate);
     this.persistDocData();
-  }
-  syncBibliographyFromLibrary(): void {
-    if (this.notes.isReadingMode() || !this.bibService) return;
-    this.bibService.exportBibtex().subscribe({
-      next: ({ bibtex }) => {
-        const content = bibtex || '% Sin entradas guardadas en Biblioteca';
-        this.projectFiles.update((prev) => {
-          const without = prev.filter((f) => f.path !== 'references.bib');
-          return [...without, { path: 'references.bib', encoding: 'utf8', content }];
-        });
-        this.activeFilePath.set('references.bib');
-        this.persistDocData();
-      },
-      error: () => this.fileError.set('No se pudo sincronizar la biblioteca BibTeX.'),
-    });
   }
   async importProjectAsset(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;

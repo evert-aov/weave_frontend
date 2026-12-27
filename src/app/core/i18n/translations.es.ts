@@ -130,8 +130,6 @@ export const ES_TRANSLATIONS: Record<string, string> = {
     'nav.logout': 'Cerrar sesión',
     'theme.toggle': 'Cambiar tema',
     'lang.toggle': 'Idioma',
-    'bib.title': 'Biblioteca bibliográfica',
-    'bib.open': 'Bibliografía',
     'share.title': 'Compartir documento',
     'share.button': 'Compartir',
     'comments.title': 'Comentarios',

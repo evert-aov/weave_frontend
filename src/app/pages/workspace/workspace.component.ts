@@ -21,11 +21,11 @@ import { DialogService } from '../../core/services/dialog.service';
 import { AppDialogComponent } from '../../shared/components/app-dialog/app-dialog.component';
 import { NewDocumentModalComponent } from '../../shared/components/new-document-modal/new-document-modal.component';
 import { AdminDashboardComponent } from '../admin-dashboard/admin-dashboard.component';
+import { TrashViewComponent } from '../trash-view/trash-view.component';
 import { AuthService } from '../../core/services/auth.service';
 import { AiDbNoteModalComponent } from '../../layout/ai-db-note-modal/ai-db-note-modal.component';
 import { downloadJson } from '../../core/utils/download';
 import { AiEditDiffModalComponent } from '../../shared/components/ai-edit-diff-modal/ai-edit-diff-modal.component';
-import { BibliographyModalComponent } from '../../shared/components/bibliography-modal/bibliography-modal.component';
 import { ShareDocumentModalComponent } from '../../shared/components/share-document-modal/share-document-modal.component';
 import { CommentsDrawerComponent } from '../../shared/components/comments-drawer/comments-drawer.component';
 import { AiService } from '../../core/services/ai.service';
@@ -60,9 +60,9 @@ import { IconComponent } from '../../shared/components/icon/icon.component';
     AppDialogComponent,
     NewDocumentModalComponent,
     AdminDashboardComponent,
+    TrashViewComponent,
     AiDbNoteModalComponent,
     AiEditDiffModalComponent,
-    BibliographyModalComponent,
     ShareDocumentModalComponent,
     CommentsDrawerComponent,
     IconComponent,
@@ -148,9 +148,6 @@ export class WorkspaceComponent implements OnDestroy {
       case 'open-versions':
         if (this.layout.versionHistoryEnabled && this.notesService.currentNote()) this.layout.versionHistoryOpen.set(true);
         break;
-      case 'open-bibliography':
-        this.layout.bibliographyOpen.set(true);
-        break;
       case 'open-share':
         if (this.notesService.currentNote()) this.layout.shareModalOpen.set(true);
         break;
@@ -168,8 +165,8 @@ export class WorkspaceComponent implements OnDestroy {
         break;
       case 'open-trash':
         if (!this.authSession.token()) break;
-        this.notesService.isSidebarCollapsed.set(false);
         this.layout.sidebarViewMode.set('trash');
+        this.notesService.currentNote.set(null);
         this.notesService.loadTrash().subscribe({ error: () => {} });
         break;
       case 'export-backup':

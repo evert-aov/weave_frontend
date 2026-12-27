@@ -59,7 +59,6 @@ describe('SidebarComponent (collapsed mode)', () => {
             globalSearchEnabled: false,
             commandPaletteOpen: signal(false),
             knowledgeGraphOpen: signal(false),
-            bibliographyOpen: signal(false),
             sidebarViewMode,
             setNavigationWidth: vi.fn(),
           },

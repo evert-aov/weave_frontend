@@ -14,7 +14,6 @@ export class WorkspaceLayoutService {
   readonly commandPaletteOpen = signal<boolean>(false);
   readonly versionHistoryOpen = signal<boolean>(false);
   readonly knowledgeGraphOpen = signal<boolean>(false);
-  readonly bibliographyOpen = signal<boolean>(false);
   readonly shareModalOpen = signal<boolean>(false);
   readonly commentsDrawerOpen = signal<boolean>(false);
   readonly sidebarViewMode = signal<'dashboard' | 'recent' | 'local' | 'all' | 'favorites' | 'trash' | 'admin'>('all');

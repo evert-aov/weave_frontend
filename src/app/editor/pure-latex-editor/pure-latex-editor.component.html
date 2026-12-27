@@ -26,10 +26,6 @@
             <span class="btn-label">Activo</span>
           </button>
           <input #assetInput type="file" accept=".png,.jpg,.jpeg,.pdf,.bib,.tex,.sty" hidden (change)="importProjectAsset($event)" />
-          <button type="button" class="tool-btn" (click)="syncBibliographyFromLibrary()" title="Generar references.bib desde Biblioteca Global">
-            <app-icon name="book" [size]="13" />
-            <span class="btn-label">BibTeX</span>
-          </button>
         }
         <button type="button" class="tool-btn" (click)="downloadSource()" title="Descargar código .tex">
           <app-icon name="download" [size]="13" />

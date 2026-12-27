@@ -83,10 +83,6 @@ export class SidebarComponent implements OnInit {
     return (this.authService.currentUser?.()?.role || 'user') === 'admin';
   }
 
-  readonly favoritesCount = computed<number>(
-    () => this.notesService.notesList().filter((n) => Boolean(n.isFavorite)).length,
-  );
-
   readonly availableTags = computed<string[]>(() => {
     const set = new Set<string>();
     for (const note of this.notesService.notesList()) {
@@ -326,17 +322,6 @@ export class SidebarComponent implements OnInit {
     if (expand) this.notesService.isSidebarCollapsed.set(false);
   }
 
-  showRecentDocuments(expand = false): void {
-    this.layout.sidebarViewMode.set('recent');
-    this.notesService.activeSpace.set('all');
-    this.notesService.currentNote.set(null);
-    this.layout.dashboardTab?.set('all');
-    if (this.isAuthenticated()) {
-      this.notesService.loadNotes().subscribe({ error: () => {} });
-    }
-    if (expand) this.notesService.isSidebarCollapsed.set(false);
-  }
-
   showLocalFiles(expand = false): void {
     this.layout.sidebarViewMode.set('local');
     this.notesService.currentNote.set(null);
@@ -344,20 +329,9 @@ export class SidebarComponent implements OnInit {
     if (expand) this.notesService.isSidebarCollapsed.set(false);
   }
 
-  showFavorites(expand = false): void {
-    this.layout.sidebarViewMode.set('favorites');
-    this.notesService.activeSpace.set('all');
-    if (this.isAuthenticated()) {
-      this.notesService.loadNotes('all').subscribe({ error: () => {} });
-    } else {
-      this.notesService.currentNote.set(null);
-      this.layout.dashboardTab?.set('favorites');
-    }
-    if (expand) this.notesService.isSidebarCollapsed.set(false);
-  }
-
   showTrash(expand = false): void {
     this.layout.sidebarViewMode.set('trash');
+    this.notesService.currentNote.set(null);
     if (this.isAuthenticated()) {
       this.notesService.loadTrash().subscribe({ error: () => {} });
     }
@@ -374,55 +348,6 @@ export class SidebarComponent implements OnInit {
   openDirectories(): void {
     this.layout.sidebarViewMode.set('all');
     this.notesService.isSidebarCollapsed.set(false);
-  }
-
-  restoreFromTrash(noteId: string): void {
-    if (!this.isAuthenticated()) return;
-    this.notesService.restoreNote(noteId).subscribe({ error: () => {} });
-  }
-
-  permanentlyDeleteFromTrash(note: NoteSummary): void {
-    this.dialogs.open({
-      kind: 'confirm',
-      title: this.i18n.t('nav.trash_delete_permanent'),
-      icon: 'trash',
-      destructive: true,
-      message:
-        this.i18n.currentLang() === 'es'
-          ? `¿Eliminar definitivamente “${note.title}”? Esta acción no se puede deshacer.`
-          : `Permanently delete “${note.title}”? This cannot be undone.`,
-      submitLabel: this.i18n.t('nav.trash_delete_permanent'),
-      onSubmit: async () => {
-        await new Promise<void>((resolve, reject) => {
-          this.notesService.permanentlyDeleteNote(note._id).subscribe({
-            next: () => resolve(),
-            error: (err) => reject(err),
-          });
-        });
-      },
-    });
-  }
-
-  emptyTrash(): void {
-    this.dialogs.open({
-      kind: 'confirm',
-      title: this.i18n.t('nav.trash_empty'),
-      icon: 'trash',
-      destructive: true,
-      message:
-        this.i18n.currentLang() === 'es'
-          ? '¿Vaciar toda la papelera definitivamente?'
-          : 'Permanently delete all items in trash?',
-      submitLabel: this.i18n.t('nav.trash_empty'),
-      onSubmit: async () => {
-        await new Promise<void>((resolve, reject) => {
-          this.notesService.emptyTrash().subscribe({
-            next: () => resolve(),
-            error: (err) => reject(err),
-          });
-        });
-      },
-    });
   }
 
   openNote(note: NoteSummary): void {
