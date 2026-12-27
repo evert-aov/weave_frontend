@@ -10,7 +10,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { CollaborationService, NoteShare } from '../../../core/services/collaboration.service';
+import { CollaborationService, NoteShare, SharePermission } from '../../../core/services/collaboration.service';
 import { IconComponent } from '../icon/icon.component';
 
 @Component({
@@ -29,7 +29,7 @@ export class ShareDocumentModalComponent implements OnChanges {
   @Output() close = new EventEmitter<void>();
 
   readonly shares = signal<NoteShare[]>([]);
-  readonly permission = signal<'read' | 'comment'>('read');
+  readonly permission = signal<SharePermission>('read');
   readonly expiresInDays = signal<number | null>(null);
   readonly busy = signal(false);
   readonly statusMessage = signal('');

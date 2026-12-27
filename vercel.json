@@ -30,7 +30,7 @@
         },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://api.dicebear.com https://img.youtube.com https://i.ytimg.com https://weave-backend-dc2s.onrender.com; media-src 'self' blob: data: https:; connect-src 'self' blob: https://weave-backend-dc2s.onrender.com https://i.ytimg.com https://img.youtube.com; frame-src 'self' blob: https://www.youtube.com https://player.vimeo.com https://drive.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+          "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://api.dicebear.com https://img.youtube.com https://i.ytimg.com https://weave-backend-dc2s.onrender.com; media-src 'self' blob: data: https:; connect-src 'self' blob: wss: https://weave-backend-dc2s.onrender.com https://i.ytimg.com https://img.youtube.com; frame-src 'self' blob: https://www.youtube.com https://player.vimeo.com https://drive.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
         }
       ]
     }

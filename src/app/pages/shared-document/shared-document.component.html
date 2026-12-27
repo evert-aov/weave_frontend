@@ -1,4 +1,4 @@
-<div class="shared-shell" [class.shared-shell-full]="payload()?.note?.docType === 'doc'">
+<div class="shared-shell" [class.shared-shell-full]="isCollabEditorType()">
   <header class="shared-topbar">
     <div class="shared-brand">
       <span class="brand-badge">W</span>
@@ -10,8 +10,35 @@
 
     <div class="shared-topbar-right">
       @if (payload(); as doc) {
-        <span class="shared-mode-badge">
-          {{ doc.permission === 'comment' ? 'Lectura y comentarios' : 'Solo lectura' }}
+        @if (activePeers().length > 0) {
+          <div class="shared-presence" title="Usuarios conectados">
+            <span class="shared-presence-dot" [ngClass]="collabPresence.status()"></span>
+            <div class="shared-avatar-stack">
+              @for (peer of activePeers().slice(0, 4); track peer.clientId) {
+                <span
+                  class="shared-avatar"
+                  [style.background-color]="peer.color"
+                  [title]="peer.name + (peer.isLocal ? ' (tú)' : '')"
+                >{{ peerInitials(peer.name) }}</span>
+              }
+              @if (activePeers().length > 4) {
+                <span class="shared-avatar shared-avatar-more">+{{ activePeers().length - 4 }}</span>
+              }
+            </div>
+          </div>
+        }
+        @if (canEditRealtime()) {
+          <input
+            type="text"
+            class="shared-guest-name"
+            [ngModel]="guestName()"
+            (ngModelChange)="onGuestNameChange($event)"
+            placeholder="Tu nombre"
+            aria-label="Tu nombre de colaborador"
+          />
+        }
+        <span class="shared-mode-badge" [class.live-edit]="doc.permission === 'edit'">
+          {{ permissionLabel(doc.permission) }}
         </span>
         <button
           type="button"
@@ -31,19 +58,49 @@
   } @else if (error()) {
     <div class="shared-state error" role="alert">{{ error() }}</div>
   } @else if (payload(); as doc) {
-    @if (doc.note.docType === 'doc') {
+    @if (isCollabEditorType()) {
       <div class="shared-editor-layout" [class.comments-closed]="!commentsOpen()">
         <main class="shared-editor-host">
-          @defer (on immediate) {
-            @if (sharedNote(); as note) {
-              <app-pure-doc-editor
-                [note]="note"
-                [readOnly]="true"
-                [active]="true"
-              ></app-pure-doc-editor>
+          @if (sharedNote(); as note) {
+            @switch (doc.note.docType) {
+              @case ('doc') {
+                @defer (on immediate) {
+                  <app-pure-doc-editor
+                    [note]="note"
+                    [readOnly]="!canEditRealtime()"
+                    [shareToken]="token"
+                    [collabUserName]="guestName()"
+                    [active]="true"
+                  ></app-pure-doc-editor>
+                } @placeholder {
+                  <div class="shared-state">Cargando editor de documentos…</div>
+                }
+              }
+              @case ('sheet') {
+                @defer (on immediate) {
+                  <app-pure-sheet-editor
+                    [note]="note"
+                    [readOnly]="!canEditRealtime()"
+                    [shareToken]="token"
+                    [collabUserName]="guestName()"
+                  ></app-pure-sheet-editor>
+                } @placeholder {
+                  <div class="shared-state">Cargando hoja de cálculo…</div>
+                }
+              }
+              @case ('canvas') {
+                @defer (on immediate) {
+                  <app-pure-canvas-editor
+                    [note]="note"
+                    [readOnly]="!canEditRealtime()"
+                    [shareToken]="token"
+                    [collabUserName]="guestName()"
+                  ></app-pure-canvas-editor>
+                } @placeholder {
+                  <div class="shared-state">Cargando pizarra colaborativa…</div>
+                }
+              }
             }
-          } @placeholder {
-            <div class="shared-state">Cargando editor en modo lectura…</div>
           }
         </main>
 
@@ -102,9 +159,9 @@
         <strong>Comentarios ({{ comments().length }})</strong>
       </div>
 
-      @if (doc.permission === 'comment') {
+      @if (canComment()) {
         <div class="shared-comment-form">
-          <input type="text" [ngModel]="authorName()" (ngModelChange)="authorName.set($event)" placeholder="Tu nombre *" />
+          <input type="text" [ngModel]="authorName()" (ngModelChange)="onGuestNameChange($event)" placeholder="Tu nombre *" />
           <textarea rows="3" [ngModel]="newComment()" (ngModelChange)="newComment.set($event)" placeholder="Escribe un comentario…"></textarea>
           <button type="button" [disabled]="!authorName().trim() || !newComment().trim() || busy()" (click)="submitGuestComment()">
             Publicar
@@ -128,6 +185,8 @@
               </div>
             }
           </article>
+        } @empty {
+          <p class="shared-readonly-note">Aún no hay comentarios.</p>
         }
       </div>
     </ng-template>

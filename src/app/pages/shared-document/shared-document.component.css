@@ -72,6 +72,68 @@
   background: var(--soft, #f1f5f9);
 }
 
+.shared-mode-badge.live-edit {
+  background: color-mix(in srgb, #10b981 12%, var(--bg, #ffffff));
+  border-color: color-mix(in srgb, #10b981 40%, var(--border, #cbd5e1));
+  color: #047857;
+  font-weight: 600;
+}
+
+.shared-guest-name {
+  height: 28px;
+  width: 132px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border, #cbd5e1);
+  background: var(--bg, #ffffff);
+  color: var(--text, #0f172a);
+  font-size: 12px;
+}
+
+.shared-presence {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border, #cbd5e1);
+  background: var(--soft, #f1f5f9);
+}
+
+.shared-presence-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+
+.shared-presence-dot.synced { background: #10b981; }
+.shared-presence-dot.connected,
+.shared-presence-dot.connecting { background: #f59e0b; }
+
+.shared-avatar-stack {
+  display: inline-flex;
+  align-items: center;
+}
+
+.shared-avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 700;
+  color: #ffffff;
+  border: 1.5px solid var(--surface, #ffffff);
+  margin-left: -6px;
+}
+
+.shared-avatar:first-child { margin-left: 0; }
+.shared-avatar-more { background: #64748b; }
+
 .shared-comments-toggle {
   display: inline-flex;
   align-items: center;

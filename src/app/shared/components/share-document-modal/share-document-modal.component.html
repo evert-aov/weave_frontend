@@ -17,6 +17,7 @@
       <select [ngModel]="permission()" (ngModelChange)="permission.set($event)" aria-label="Permiso del enlace">
         <option value="read">Solo lectura</option>
         <option value="comment">Lectura y comentarios</option>
+        <option value="edit">Edición en tiempo real</option>
       </select>
       <select [ngModel]="expiresInDays()" (ngModelChange)="expiresInDays.set($event)" aria-label="Expiración">
         <option [ngValue]="null">Sin expiración</option>
@@ -37,7 +38,7 @@
       @for (share of shares(); track share._id) {
         <div class="share-item">
           <div class="share-item-info">
-            <span class="share-perm">{{ share.permission === 'comment' ? 'Comentar' : 'Solo lectura' }}</span>
+            <span class="share-perm">{{ share.permission === 'edit' ? 'Edición en vivo' : (share.permission === 'comment' ? 'Comentar' : 'Solo lectura') }}</span>
             <code class="share-url">{{ shareUrl(share.token) }}</code>
           </div>
           <div class="share-item-actions">

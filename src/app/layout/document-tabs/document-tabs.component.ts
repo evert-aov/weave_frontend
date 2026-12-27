@@ -11,6 +11,7 @@ import { ThemeService } from '../../core/services/theme.service';
 import { SplitViewService } from '../../core/services/split-view.service';
 import { OfflineSyncService } from '../../core/services/offline-sync.service';
 import { WorkspaceLayoutService } from '../../core/services/workspace-layout.service';
+import { CollabPresenceService } from '../../core/services/collab-presence.service';
 import { ViewportService } from '../../core/services/viewport.service';
 import { MobileEditorHeaderService } from '../../core/services/mobile-editor-header.service';
 import { DialogService } from '../../core/services/dialog.service';
@@ -46,6 +47,7 @@ export class DocumentTabsComponent {
   readonly splitView = inject(SplitViewService);
   readonly offlineSync = inject(OfflineSyncService);
   readonly layout = inject(WorkspaceLayoutService);
+  readonly collabPresence = inject(CollabPresenceService);
   readonly viewport = inject(ViewportService);
   readonly mobileHeader = inject(MobileEditorHeaderService);
   private readonly actions = inject(WorkspaceActionsService);
@@ -59,6 +61,17 @@ export class DocumentTabsComponent {
   readonly showMobileMoreMenu = signal<boolean>(false);
   readonly isCopiedLink = signal<boolean>(false);
   readonly isFullscreen = signal<boolean>(false);
+  readonly activeCollabPeers = computed(() => {
+    const noteId = this.notesService.currentNote()?._id;
+    if (!noteId || this.collabPresence.activeNoteId() !== noteId) return [];
+    return this.collabPresence.peers();
+  });
+
+  peerInitials(name: string): string {
+    const parts = (name || '?').trim().split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+    return (parts[0] || '?').slice(0, 2).toUpperCase();
+  }
 
   readonly mobileSubtitle = computed<string>(() => {
     const custom = this.mobileHeader.actions()?.subtitle;

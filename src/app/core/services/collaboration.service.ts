@@ -4,11 +4,13 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import type { Block } from '../models/block.model';
 
+export type SharePermission = 'read' | 'comment' | 'edit';
+
 export interface NoteShare {
   _id: string;
   noteId: string;
   token: string;
-  permission: 'read' | 'comment';
+  permission: SharePermission;
   isActive: boolean;
   expiresAt?: string | null;
   createdAt: string;
@@ -30,7 +32,7 @@ export interface NoteComment {
 }
 
 export interface SharedDocumentPayload {
-  permission: 'read' | 'comment';
+  permission: SharePermission;
   expiresAt?: string | null;
   note: {
     _id: string;
@@ -57,7 +59,7 @@ export class CollaborationService {
 
   createShare(
     noteId: string,
-    permission: 'read' | 'comment',
+    permission: SharePermission,
     expiresInDays?: number,
   ): Observable<NoteShare> {
     return this.http.post<NoteShare>(`${this.notesUrl}/${noteId}/shares`, {

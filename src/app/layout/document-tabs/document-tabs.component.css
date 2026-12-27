@@ -242,6 +242,69 @@
   }
 }
 
+.collab-presence-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--soft);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.collab-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--faint);
+  flex-shrink: 0;
+
+  &.synced {
+    background: #10b981;
+  }
+
+  &.connected,
+  &.connecting {
+    background: #f59e0b;
+  }
+
+  &.disconnected {
+    background: #94a3b8;
+  }
+}
+
+.collab-avatar-stack {
+  display: inline-flex;
+  align-items: center;
+}
+
+.collab-avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 700;
+  color: #ffffff;
+  border: 1.5px solid var(--bg);
+  margin-left: -6px;
+  letter-spacing: 0.02em;
+
+  &:first-child {
+    margin-left: 0;
+  }
+}
+
+.collab-avatar-more {
+  background: var(--muted);
+  color: #ffffff;
+  font-size: 9px;
+}
+
 .save-box {
   .save-dot {
     width: 7px;

@@ -284,6 +284,32 @@
       <span class="box-label">{{ i18n.t('comments.open') }}</span>
     </button>
 
+    @if (activeCollabPeers().length > 0) {
+      <div
+        class="collab-presence-strip"
+        [title]="i18n.currentLang() === 'es' ? 'Colaboradores conectados' : 'Connected collaborators'"
+        aria-label="Colaboradores conectados"
+      >
+        <span
+          class="collab-status-dot"
+          [ngClass]="collabPresence.status()"
+          [title]="collabPresence.status()"
+        ></span>
+        <div class="collab-avatar-stack">
+          @for (peer of activeCollabPeers().slice(0, 4); track peer.clientId) {
+            <span
+              class="collab-avatar"
+              [style.background-color]="peer.color"
+              [title]="peer.name + (peer.isLocal ? ' (tú)' : '')"
+            >{{ peerInitials(peer.name) }}</span>
+          }
+          @if (activeCollabPeers().length > 4) {
+            <span class="collab-avatar collab-avatar-more">+{{ activeCollabPeers().length - 4 }}</span>
+          }
+        </div>
+      </div>
+    }
+
     <button
       type="button"
       class="action-box"
