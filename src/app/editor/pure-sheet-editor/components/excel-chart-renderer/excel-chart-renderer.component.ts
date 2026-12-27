@@ -173,7 +173,7 @@ export class ExcelChartRendererComponent implements OnInit, AfterViewInit, OnCha
     const { width, height } = this.viewport();
     const w = Math.max(40, Math.round(width || 500));
     const h = Math.max(40, Math.round(height || 240));
-    const dpr = Math.min(2, (typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1);
+    const dpr = Math.min(3, Math.max(2, (typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1));
     const targetW = Math.round(w * dpr);
     const targetH = Math.round(h * dpr);
     if (canvas.width !== targetW) canvas.width = targetW;

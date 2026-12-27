@@ -88,6 +88,15 @@ export interface ExcelCanvasGridHost {
   handleFloatingObjectDoubleClick?(worldX: number, worldY: number): boolean;
   clearFloatingObjectHover?(): void;
   readonly activeEditorState?: SheetActiveEditorState | null;
+  readonly remoteSelections?: Array<{
+    clientId: number;
+    name: string;
+    color: string;
+    startRow: number;
+    startCol: number;
+    endRow: number;
+    endCol: number;
+  }>;
 }
 
 /** High-FPS HiDPI Canvas surface for the Excel grid and headers. */
@@ -503,6 +512,7 @@ export class ExcelCanvasGridComponent implements AfterViewInit, AfterViewChecked
       activeEditor?.value ?? '',
       activeEditor?.selectionStart ?? 0,
       activeEditor?.selectionEnd ?? 0,
+      this.host.remoteSelections ?? null,
       this.resolveBackgroundImage(sheet.pageLayout?.backgroundUrl) ? sheet.pageLayout?.backgroundUrl ?? '' : '',
     ];
 
@@ -562,6 +572,7 @@ export class ExcelCanvasGridComponent implements AfterViewInit, AfterViewChecked
       activeResize,
       hoveredHeader: this.hoveredHeader,
       activeEditor,
+      remoteSelections: this.host.remoteSelections,
       formatDisplay: (val, style) => this.host.formatCellDisplay(val, style),
       mergedRegion: (col, row) => this.host.mergedRegion(col, row),
       getEffectiveBorders: (col, row) => this.host.getEffectiveCellBorders(col, row),

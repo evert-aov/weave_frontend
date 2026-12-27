@@ -8,6 +8,10 @@ import { Component, ChangeDetectorRef, EventEmitter, Input, Output, OnInit, OnCh
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Note } from '../../core/models/note.model';
+import { AuthService } from '../../core/services/auth.service';
+import { AuthSessionService } from '../../core/services/auth-session.service';
+import { CollabPresenceService } from '../../core/services/collab-presence.service';
+import { RemoteSheetSelection, SheetYjsAdapter } from '../../core/collab/sheet-yjs-adapter';
 import { NotesService } from '../../core/services/notes.service';
 import { LocalFileRegistryService } from '../../core/services/local-file-registry.service';
 import { ThemeService } from '../../core/services/theme.service';
@@ -124,6 +128,8 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
   @Input() externalContent?: Record<string, any>;
   @Input() active = true;
   @Input() readOnly = false;
+  @Input() shareToken: string | null = null;
+  @Input() collabUserName = '';
   @Input() compactViewer = false;
   @Input() embeddedHeightPx?: number;
   @Output() readonly blockContentChange = new EventEmitter<Record<string, any>>();
@@ -172,9 +178,19 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
   });
   readonly clipboard = inject(SpreadsheetClipboardService);
   private readonly aiDocuments = inject(AiDocumentService);
+  private readonly authSession = inject(AuthSessionService, { optional: true });
+  private readonly authService = inject(AuthService, { optional: true });
+  private readonly collabPresence = inject(CollabPresenceService, { optional: true });
   private readonly exportBridge = inject(DocumentExportBridgeService, { optional: true });
   readonly liveEmbedPicker = inject(LiveEmbedPickerService, { optional: true });
   private unregisterExport?: () => void;
+  private sheetCollab: SheetYjsAdapter | null = null;
+  private collabNoteId: string | null = null;
+  private remoteSelectionsList: RemoteSheetSelection[] = [];
+
+  get remoteSelections(): RemoteSheetSelection[] {
+    return this.remoteSelectionsList.filter((s) => s.sheetId === this.activeSheetId);
+  }
 
   // Weave top bar & menu states
   exportMenuOpen = false;
@@ -433,6 +449,7 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
       this.registerAiAdapter();
       this.registerExportBridge();
       this.applyInitialPickSelection();
+      this.setupCollab();
     }
   }
 
@@ -475,6 +492,7 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
         this.registerAiAdapter();
         this.registerExportBridge();
         this.applyInitialPickSelection();
+        this.setupCollab();
         this.renderRevision += 1;
         this.canvasGrid?.renderNow(true);
         this.scheduleBackgroundRecalc();
@@ -485,6 +503,7 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
   ngOnDestroy(): void {
     this.mobileHeader?.clear(this.mobileHeaderToken);
     this.workbook.flushAutoSave();
+    this.teardownCollab();
     this.isDestroyed = true;
     this.formulaRecalc.terminate();
     this.stopInkReplay();
@@ -1035,9 +1054,15 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
 
   // --- SELECTION & NAVIGATION ---
 
-  onCellMouseDown(col: number, row: number, event: MouseEvent): void { return this.interaction.onCellMouseDown(col, row, event); }
+  onCellMouseDown(col: number, row: number, event: MouseEvent): void {
+    this.interaction.onCellMouseDown(col, row, event);
+    this.publishCollabSelection();
+  }
 
-  onCellMouseEnter(col: number, row: number): void { return this.interaction.onCellMouseEnter(col, row); }
+  onCellMouseEnter(col: number, row: number): void {
+    this.interaction.onCellMouseEnter(col, row);
+    this.publishCollabSelection();
+  }
 
   onCellDoubleClick(col: number, row: number): void { return this.interaction.onCellDoubleClick(col, row); }
 
@@ -2588,11 +2613,118 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
     try{
       const isRow=action==='rowAbove'||action==='rowBelow';
       const index=isRow?target.row+(action==='rowBelow'?1:0):target.col+(action==='columnRight'?1:0);
-      const next=applyWorkbookOperations({sheets:this.sheets,activeSheetId:this.activeSheetId},JSON.stringify({operations:[{type:isRow?'insertRows':'insertColumns',sheetId:target.sheetId,index,count:1}]}));
-      this.pushUndoSnapshot();this.sheets=next.sheets;this.activeSheetId=target.sheetId;
-      this.referenceTrace=null;this.renderRevision += 1;this.scheduleAutoSave();this.canvasGrid?.renderNow(true);
+      if (this.sheetCollab) {
+        this.pushUndoSnapshot();
+        if (isRow) this.sheetCollab.insertRows(target.sheetId, index, 1);
+        else this.sheetCollab.insertCols(target.sheetId, index, 1);
+        this.sheets = this.sheetCollab.readSheets();
+        this.activeSheetId = target.sheetId;
+        this.referenceTrace = null;
+        this.renderRevision += 1;
+        this.workbook.calculationCache = new WeakMap();
+        this.canvasGrid?.scheduleRender();
+        this.scheduleBackgroundRecalc();
+      } else {
+        const next=applyWorkbookOperations({sheets:this.sheets,activeSheetId:this.activeSheetId},JSON.stringify({operations:[{type:isRow?'insertRows':'insertColumns',sheetId:target.sheetId,index,count:1}]}));
+        this.pushUndoSnapshot();this.sheets=next.sheets;this.activeSheetId=target.sheetId;
+        this.referenceTrace=null;this.renderRevision += 1;this.scheduleAutoSave();this.canvasGrid?.renderNow(true);
+      }
     }catch {this.cellContextError=this.i18n.t('excel.context.failed');}
     this.gridContainer?.nativeElement.focus({preventScroll:true});
+  }
+
+  pushCollabWorkbookDiff(): void {
+    if (!this.sheetCollab?.provider?.synced || this.readOnly) return;
+    this.sheetCollab.syncWorkbookDiff(this.sheets);
+  }
+
+  private publishCollabSelection(): void {
+    if (!this.sheetCollab || !this.activeSheetId) return;
+    const range = this.normalizedRange;
+    this.sheetCollab.setLocalSelection(
+      this.activeSheetId,
+      this.selectedCell.col,
+      this.selectedCell.row,
+      range.maxCol,
+      range.maxRow,
+    );
+  }
+
+  private setupCollab(): void {
+    const noteId = this.note?._id;
+    if (this.embeddedMode || !noteId || this.notesService.isLocalNoteId(noteId)) {
+      this.teardownCollab();
+      return;
+    }
+    const authToken = this.shareToken ? null : (this.authSession?.token() ?? null);
+    if (!authToken && !this.shareToken) {
+      this.teardownCollab();
+      return;
+    }
+    if (this.collabNoteId === noteId && this.sheetCollab) return;
+
+    this.teardownCollab();
+    this.collabNoteId = noteId;
+    const userName =
+      this.collabUserName.trim() ||
+      this.authService?.currentUser?.()?.name ||
+      'Usuario';
+
+    this.sheetCollab = new SheetYjsAdapter(
+      {
+        noteId,
+        authToken,
+        getAuthToken: this.shareToken ? undefined : () => this.authSession?.token() ?? null,
+        shareToken: this.shareToken,
+        userName,
+        readOnly: this.readOnly,
+      },
+      {
+        onStatusChange: (status) => this.collabPresence?.updateStatus(noteId, status),
+        onPeersChange: (peers) => this.collabPresence?.updatePeers(noteId, peers),
+        onSynced: () => {
+          const adapter = this.sheetCollab;
+          if (!adapter || this.collabNoteId !== noteId) return;
+          if (adapter.sheetOrder.length === 0) {
+            if (!this.readOnly && this.sheets.length > 0) {
+              adapter.seedFromWorkbook(this.sheets);
+            }
+          } else {
+            this.applyRemoteSheets(adapter.readSheets());
+          }
+        },
+        onRemoteSheets: (remoteSheets) => this.applyRemoteSheets(remoteSheets),
+        onRemoteSelections: (selections) => {
+          this.remoteSelectionsList = selections;
+          this.renderRevision += 1;
+          this.canvasGrid?.scheduleRender();
+        },
+      },
+    );
+  }
+
+  private applyRemoteSheets(remoteSheets: Sheet[]): void {
+    if (!remoteSheets.length) return;
+    this.sheets = remoteSheets;
+    if (!this.sheets.some((s) => s.id === this.activeSheetId)) {
+      this.activeSheetId = this.sheets[0].id;
+    }
+    this.workbook.calculationCache = new WeakMap();
+    this.renderRevision += 1;
+    this.canvasGrid?.scheduleRender();
+    this.scheduleBackgroundRecalc();
+    this.viewChanges?.markForCheck();
+  }
+
+  private teardownCollab(): void {
+    const id = this.collabNoteId;
+    if (this.sheetCollab) {
+      this.sheetCollab.destroy();
+      this.sheetCollab = null;
+    }
+    this.collabNoteId = null;
+    this.remoteSelectionsList = [];
+    if (id) this.collabPresence?.clearSession(id);
   }
 
   handleInsertRowAbove(): void { return this.data.handleInsertRowAbove(); }

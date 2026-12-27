@@ -159,6 +159,16 @@ export interface SheetActiveEditorState {
   style?: CellStyle;
 }
 
+export interface SheetRemoteSelectionRect {
+  clientId: number;
+  name: string;
+  color: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface SheetCanvasFrame {
   viewportWidth: number;
   viewportHeight: number;
@@ -196,6 +206,7 @@ export interface SheetCanvasFrame {
   activeResizeGuide: SheetResizeGuide | null;
   hoveredHeader: SheetHoveredHeader | null;
   activeEditor: SheetActiveEditorState | null;
+  remoteSelections?: SheetRemoteSelectionRect[];
   backgroundImage: HTMLImageElement | null;
   palette: SheetCanvasPalette;
   isDarkChrome: boolean;
@@ -264,6 +275,15 @@ export interface SheetCanvasBuildParams {
   activeResize?: { type: 'col' | 'row'; index: number; size: number } | null;
   hoveredHeader?: SheetHoveredHeader | null;
   activeEditor?: SheetActiveEditorState | null;
+  remoteSelections?: Array<{
+    clientId: number;
+    name: string;
+    color: string;
+    startRow: number;
+    startCol: number;
+    endRow: number;
+    endCol: number;
+  }>;
   formatDisplay: (val: string | number, style?: CellStyle) => string;
   mergedRegion: (col: number, row: number) => MergeRegion | undefined;
   getEffectiveBorders: (col: number, row: number) => CellBorders | undefined;
@@ -571,6 +591,25 @@ export class SheetCanvasRenderer {
       activeResizeGuide,
       hoveredHeader: params.hoveredHeader ?? null,
       activeEditor: params.activeEditor ?? null,
+      remoteSelections: (params.remoteSelections ?? []).map((rs) => {
+        const minC = Math.max(0, Math.min(params.totalCols - 1, rs.startCol));
+        const maxC = Math.max(0, Math.min(params.totalCols - 1, rs.endCol));
+        const minR = Math.max(0, Math.min(params.totalRows - 1, rs.startRow));
+        const maxR = Math.max(0, Math.min(params.totalRows - 1, rs.endRow));
+        const x1 = headerW + params.colAxis.offset(minC) - (minC >= frozenCols ? params.scrollLeft : 0);
+        const y1 = headerH + params.rowAxis.offset(minR) - (minR >= frozenRows ? params.scrollTop : 0);
+        const x2 = headerW + params.colAxis.offset(maxC + 1) - (maxC >= frozenCols ? params.scrollLeft : 0);
+        const y2 = headerH + params.rowAxis.offset(maxR + 1) - (maxR >= frozenRows ? params.scrollTop : 0);
+        return {
+          clientId: rs.clientId,
+          name: rs.name,
+          color: rs.color,
+          x: x1,
+          y: y1,
+          width: Math.max(0, x2 - x1),
+          height: Math.max(0, y2 - y1),
+        };
+      }),
       backgroundImage: params.backgroundImage ?? null,
       palette: getSheetCanvasPalette(params.isDarkChrome, params.pageLayout?.theme, params.darkSheet === true),
       isDarkChrome: params.isDarkChrome,
@@ -1702,6 +1741,34 @@ export class SheetCanvasRenderer {
           ctx.lineWidth = 1;
           ctx.strokeRect(fh.x + 0.5, fh.y + 0.5, fh.size - 1, fh.size - 1);
         }
+      }
+    }
+
+    if (frame.remoteSelections?.length) {
+      for (const rs of frame.remoteSelections) {
+        const intersectsQuad =
+          rs.x < clipX + clipW &&
+          rs.x + rs.width > clipX &&
+          rs.y < clipY + clipH &&
+          rs.y + rs.height > clipY;
+        if (!intersectsQuad && (frame.frozenCols > 0 || frame.frozenRows > 0)) continue;
+        ctx.save();
+        ctx.fillStyle = `${rs.color}18`;
+        ctx.fillRect(rs.x, rs.y, rs.width, rs.height);
+        ctx.strokeStyle = rs.color;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(rs.x + 1, rs.y + 1, Math.max(0, rs.width - 2), Math.max(0, rs.height - 2));
+        ctx.font = '600 10px "DM Sans", system-ui, sans-serif';
+        const labelW = ctx.measureText(rs.name).width + 8;
+        const labelY = Math.max(clipY, rs.y - 16);
+        ctx.fillStyle = rs.color;
+        ctx.beginPath();
+        ctx.roundRect(rs.x, labelY, labelW, 15, 3);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(rs.name, rs.x + 4, labelY + 7.5);
+        ctx.restore();
       }
     }
 

@@ -289,7 +289,7 @@ describe('ExcelChartRendererComponent', () => {
   });
 
   it('uses the available plot height while keeping Canvas dimensions synced at preview size', () => {
-    const dpr = Math.min(2, (typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1);
+    const dpr = Math.min(3, Math.max(2, (typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1));
     fixture.componentRef.setInput('category', 'line');
     fixture.componentRef.setInput('subType', 'line');
     component.viewport.set({ width: 248, height: 115 });

@@ -21,6 +21,7 @@ type SheetWorkbookControllerHost = Pick<PureSheetEditorComponent,
   | 'normalizedRange'
   | 'note'
   | 'notesService'
+  | 'pushCollabWorkbookDiff'
   | 'recordEmittedBlockContent'
   | 'referenceTrace'
   | 'scheduleAutoSave'
@@ -29,6 +30,7 @@ type SheetWorkbookControllerHost = Pick<PureSheetEditorComponent,
   | 'selectedChart'
   | 'selectedChartId'
   | 'selectionRange'
+  | 'shareToken'
   | 'sheets'
   | 'localFiles'
   | 'xlsxBusy'
@@ -221,13 +223,16 @@ export class SheetWorkbookController {
       return;
     }
     if (targetNoteId) {
-      this.editor.notesService.updateDocData(
-        {
-          sheets: this.editor.sheets.map(({ freezePanes: _freezePanes, ...rest }) => rest),
-          activeSheetId: this.editor.activeSheetId,
-        },
-        targetNoteId
-      );
+      this.editor.pushCollabWorkbookDiff?.();
+      if (!this.editor.shareToken) {
+        this.editor.notesService.updateDocData(
+          {
+            sheets: this.editor.sheets.map(({ freezePanes: _freezePanes, ...rest }) => rest),
+            activeSheetId: this.editor.activeSheetId,
+          },
+          targetNoteId
+        );
+      }
     }
   }
 
