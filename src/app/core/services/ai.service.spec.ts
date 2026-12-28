@@ -298,6 +298,43 @@ describe('bounded AI requests', () => {
     unregister();
   });
 
+  it('defaults reviewBeforeApply to true and forces confirmation for destructive edits even when disabled (P-03)', () => {
+    expect(service.reviewBeforeApply()).toBe(true);
+    const applySpy = vi.spyOn(service.documents, 'apply').mockImplementation(() => undefined);
+    const note: Note = {
+      _id: 'note-destructive-1',
+      userId: 'user-1',
+      title: 'Pizarra',
+      docType: 'canvas',
+      space: 'Research',
+      tags: [],
+      lead: '',
+      blocks: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    currentNote.set(note);
+    const unregister = service.documents.register({
+      owner: () => 'note-destructive-1',
+      fields: () => [{ id: 'canvas:control', text: '{"elements":[]}' }],
+      apply: () => undefined,
+    });
+
+    service.editMode.set(true);
+    service.reviewBeforeApply.set(false);
+
+    expect(service.sendMessage('Limpia la pizarra')).toBe(true);
+    const req = http.expectOne(url);
+    req.flush({
+      reply: 'Limpiando.',
+      edits: [{ target: 'canvas:control', before: '{"elements":[]}', after: '{"operations":[{"type":"clearCanvas"}]}' }],
+    });
+
+    expect(applySpy).not.toHaveBeenCalled();
+    expect(service.pendingEditReview()?.edits).toHaveLength(1);
+    unregister();
+  });
+
   it('indexes space RAG documents and enhances prompts with citations when ragSpaceMode is active', async () => {
     const indexPromise = service.indexCurrentSpaceRag();
     const idxReq = http.expectOne(`${environment.apiUrl}/ai/rag/index-space`);

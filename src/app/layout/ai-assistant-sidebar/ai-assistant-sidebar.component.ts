@@ -192,7 +192,7 @@ export class AiAssistantSidebarComponent {
   }
 
   reviewDiffEnabled(): boolean {
-    return this.aiService.reviewBeforeApply?.() ?? false;
+    return this.aiService.reviewBeforeApply?.() ?? true;
   }
 
   toggleRagSpace(): void {

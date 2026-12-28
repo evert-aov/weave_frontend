@@ -66,9 +66,9 @@ export class AiService {
     this.readPreference(STORAGE_KEY_WORKSPACE_INDEX, true)
   );
 
-  // Visual diff preview antes de aplicar cambios propuestos por IA
+  // Visual diff preview antes de aplicar cambios propuestos por IA (activado por defecto, P-03)
   readonly reviewBeforeApply = signal<boolean>(
-    this.readPreference(STORAGE_KEY_DIFF_REVIEW, false)
+    this.readPreference(STORAGE_KEY_DIFF_REVIEW, true)
   );
 
   // Modo RAG semántico por espacio (consulta fragmentos relevantes del espacio en MongoDB IA)
@@ -651,14 +651,20 @@ export class AiService {
           if (version !== this.sessionVersion) return;
           if (res.model) this.activeModel.set(res.model);
           if (res.edits?.length && editSnapshot) {
-            if (this.reviewBeforeApply()) {
+            const requiresReview =
+              this.reviewBeforeApply() || this.containsDestructiveEdit(res.edits);
+            if (requiresReview) {
               this.pendingEditReview.set({
                 snapshot: editSnapshot,
                 edits: res.edits,
                 docTitle: docContext?.title || 'Documento',
                 reply: res.reply,
               });
-              this.editStatus.set(`${res.edits.length} cambio(s) listos para revisión visual.`);
+              this.editStatus.set(
+                !this.reviewBeforeApply()
+                  ? `${res.edits.length} cambio(s) contienen operaciones destructivas y requieren confirmación.`
+                  : `${res.edits.length} cambio(s) listos para revisión visual.`
+              );
             } else {
               try {
                 this.documents.apply(editSnapshot, res.edits);
@@ -806,6 +812,48 @@ export class AiService {
       docType: boundedAiText(docType, AI_REQUEST_LIMITS.docType),
       content: this.appendWorkspaceIndex(parts.join('')),
     };
+  }
+
+  /**
+   * Detecta operaciones destructivas que siempre requieren confirmación explícita (P-03),
+   * incluso si el usuario desactivó `reviewBeforeApply`.
+   */
+  containsDestructiveEdit(edits: DocumentEdit[]): boolean {
+    const destructiveOps = new Set([
+      'clearCanvas',
+      'deleteElements',
+      'removeSheet',
+      'replaceSheet',
+      'clearRange',
+      'deleteRows',
+      'deleteColumns',
+      'deleteBlock',
+      'clearDocument',
+    ]);
+    for (const edit of edits) {
+      if ((edit.before?.length ?? 0) >= 200 && !(edit.after || '').trim()) {
+        return true;
+      }
+      if (
+        edit.target.endsWith(':control') &&
+        typeof edit.after === 'string' &&
+        edit.after.trim().startsWith('{')
+      ) {
+        try {
+          const parsed = JSON.parse(edit.after) as { operations?: Array<{ type?: string }> };
+          if (
+            Array.isArray(parsed?.operations) &&
+            parsed.operations.some((op) => typeof op?.type === 'string' && destructiveOps.has(op.type))
+          ) {
+            return true;
+          }
+        } catch {
+          // Si el JSON de control no es parseable, exigir revisión por precaución
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   private addErrorMessage(content: string): void {
