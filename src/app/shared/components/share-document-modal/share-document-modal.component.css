@@ -24,7 +24,8 @@
   align-items: center;
   justify-content: space-between;
   padding: 14px 18px;
-  border-bottom: 1px solid var(--border, #e2e8f0);
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
 }
 
 .share-title-wrap {
@@ -66,10 +67,15 @@
   flex: 1;
   padding: 6px 8px;
   border-radius: 6px;
-  border: 1px solid var(--border, #cbd5e1);
-  background: var(--surface, #ffffff);
-  color: var(--text, #0f172a);
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--text);
   font-size: 12px;
+}
+
+.share-builder select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .share-create-btn {
@@ -139,17 +145,33 @@
 }
 
 .share-action-btn {
-  padding: 5px 9px;
+  padding: 5px 10px;
   border-radius: 6px;
-  border: 1px solid var(--border, #cbd5e1);
-  background: var(--surface, #ffffff);
-  color: var(--text, #0f172a);
+  border: 1px solid var(--border-strong);
+  background: var(--panel);
+  color: var(--text);
   font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.share-action-btn:hover {
+  background: var(--soft);
+}
+
+.share-action-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .share-action-btn.danger {
-  color: #b91c1c;
+  color: #ef4444;
+  border-color: color-mix(in srgb, #ef4444 35%, var(--border));
+}
+
+.share-action-btn.danger:hover {
+  background: color-mix(in srgb, #ef4444 12%, var(--panel));
 }
 
 .share-empty {

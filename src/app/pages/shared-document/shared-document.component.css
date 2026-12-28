@@ -1,7 +1,7 @@
 .shared-shell {
   min-height: 100vh;
-  background: var(--bg, #f8fafc);
-  color: var(--text, #0f172a);
+  background: var(--canvas);
+  color: var(--text);
 }
 
 .shared-shell-full {
@@ -18,8 +18,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  background: var(--surface, #ffffff);
-  border-bottom: 1px solid var(--border, #e2e8f0);
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
   flex-shrink: 0;
   position: sticky;
   top: 0;
@@ -73,9 +73,9 @@
 }
 
 .shared-mode-badge.live-edit {
-  background: color-mix(in srgb, #10b981 12%, var(--bg, #ffffff));
-  border-color: color-mix(in srgb, #10b981 40%, var(--border, #cbd5e1));
-  color: #047857;
+  background: color-mix(in srgb, #10b981 14%, var(--bg));
+  border-color: color-mix(in srgb, #10b981 40%, var(--border));
+  color: #10b981;
   font-weight: 600;
 }
 
@@ -84,10 +84,14 @@
   width: 132px;
   padding: 0 8px;
   border-radius: 7px;
-  border: 1px solid var(--border, #cbd5e1);
-  background: var(--bg, #ffffff);
-  color: var(--text, #0f172a);
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--text);
   font-size: 12px;
+}
+
+.shared-guest-name::placeholder {
+  color: var(--faint);
 }
 
 .shared-presence {
@@ -127,7 +131,7 @@
   font-size: 9px;
   font-weight: 700;
   color: #ffffff;
-  border: 1.5px solid var(--surface, #ffffff);
+  border: 1.5px solid var(--panel);
   margin-left: -6px;
 }
 
@@ -160,8 +164,8 @@
   margin: 48px auto;
   padding: 20px;
   text-align: center;
-  background: var(--surface, #ffffff);
-  border: 1px solid var(--border, #e2e8f0);
+  background: var(--panel);
+  border: 1px solid var(--border);
   border-radius: 10px;
 }
 
@@ -189,7 +193,9 @@
   overflow: hidden;
 }
 
-.shared-editor-host app-pure-doc-editor {
+.shared-editor-host app-pure-doc-editor,
+.shared-editor-host app-pure-sheet-editor,
+.shared-editor-host app-pure-canvas-editor {
   flex: 1;
   min-height: 0;
   display: flex;
@@ -206,8 +212,8 @@
 }
 
 .shared-document-body {
-  background: var(--surface, #ffffff);
-  border: 1px solid var(--border, #e2e8f0);
+  background: var(--bg);
+  border: 1px solid var(--border);
   border-radius: 12px;
   padding: 28px 34px;
   min-width: 0;
@@ -233,14 +239,15 @@
 
 .shared-info-box {
   padding: 20px;
-  border: 1px solid var(--border, #e2e8f0);
+  border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--surface, #ffffff);
+  background: var(--bg);
 }
 
 .shared-comments-panel {
-  background: var(--surface, #ffffff);
-  border: 1px solid var(--border, #e2e8f0);
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
   border-radius: 12px;
   padding: 16px;
   height: fit-content;
@@ -271,9 +278,22 @@
 .shared-comment-form input,
 .shared-comment-form textarea {
   padding: 7px 9px;
-  border: 1px solid var(--border, #cbd5e1);
+  border: 1px solid var(--border-strong);
   border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
   font-size: 12px;
+}
+
+.shared-comment-form input::placeholder,
+.shared-comment-form textarea::placeholder {
+  color: var(--faint);
+}
+
+.shared-comment-form input:focus-visible,
+.shared-comment-form textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .shared-comment-form button {
