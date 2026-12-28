@@ -151,6 +151,7 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
   private readonly pdfService = new PdfManipulationService();
 
   private currentPdfBytes: Uint8Array = new Uint8Array(0);
+  private unregisterLocalSave?: () => void;
   private activeNoteId: string | null = null;
   private nativePdfDocId: string | null = null;
   private nativePdfFilePath: string | null = null;
@@ -483,6 +484,7 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
 
   ngOnDestroy(): void {
     this.unregisterExport?.();
+    this.unregisterLocalSave?.();
     this.mobileHeader?.clear(this.mobileHeaderToken);
     if (this.activeNoteId) {
       this.persistSessionDraft(this.activeNoteId);
@@ -686,6 +688,10 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
         loaded = await this.engine.loadDocument(bytes.slice());
       }
       this.activeNoteId = this.note._id;
+      this.unregisterLocalSave?.();
+      this.unregisterLocalSave = this.notesService.isLocalNoteId(this.note._id)
+        ? this.notesService.registerLocalSaveHandler(this.note._id, () => this.saveDocument())
+        : undefined;
       const cachedDraft = this.sessionCache.get(this.note._id);
       const base = createDefaultPdfState(this.note.title || 'Documento PDF', reg?.fileName || `${this.note.title || 'documento'}.pdf`);
       const embeddedState = !cachedDraft ? await this.engine.extractWeaveEmbeddedState() : null;
@@ -2991,12 +2997,16 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
       const outBytes = await this.pdfService.savePdfWithEdits(source, this.state(), this.engine);
       const reg = this.localFiles.get(this.note._id);
       if (reg) {
+        this.notesService.saveStatus.set('saving');
         const res = await this.localFiles.writeLocalBytes(this.note._id, outBytes, 'application/pdf');
         if (res.mode === 'cancelled') {
+          this.notesService.saveStatus.set('unsaved');
           return;
         }
         this.currentPdfBytes = reg.filePath && this.localFiles.isTauri() ? new Uint8Array(0) : outBytes;
         this.hasUnsavedChanges.set(false);
+        this.localFiles.markDirty(this.note._id, false);
+        this.notesService.saveStatus.set('saved');
         this.sessionCache.markSaved(this.note._id, this.cloneState(this.state()));
         this.notify(res.mode === 'overwritten' ? `Guardado en "${reg.fileName}"` : `Descargada copia "${reg.fileName}"`);
       } else {
@@ -3058,9 +3068,11 @@ export class PurePdfEditorComponent implements AfterViewInit, OnChanges, OnDestr
     if (this.activeNoteId) {
       this.persistSessionDraft(this.activeNoteId);
     }
-    if (this.note?._id && !this.localFiles.get(this.note._id)) {
+    if (this.note?._id) {
       this.notesService.saveStatus.set('unsaved');
-      this.scheduleCloudAutoSave();
+      if (!this.localFiles.get(this.note._id)) {
+        this.scheduleCloudAutoSave();
+      }
     }
   }
 

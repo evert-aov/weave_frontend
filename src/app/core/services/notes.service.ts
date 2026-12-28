@@ -131,6 +131,16 @@ export class NotesService {
   private saveSession = 0;
   private readonly savedPayloads = new Map<string, string>();
   private readonly pendingSaveIds = new Set<string>();
+  private readonly localSaveHandlers = new Map<string, () => Promise<void> | void>();
+
+  registerLocalSaveHandler(noteId: string, handler: () => Promise<void> | void): () => void {
+    this.localSaveHandlers.set(noteId, handler);
+    return () => {
+      if (this.localSaveHandlers.get(noteId) === handler) {
+        this.localSaveHandlers.delete(noteId);
+      }
+    };
+  }
 
   constructor() {
     this.offlineSync.registerFlushHandler(async (entry) => {
@@ -506,6 +516,7 @@ export class NotesService {
         this.currentNote.set(local);
         this.isLoadingNote.set(false);
         this.noteLoadFailed.set(false);
+        this.saveStatus.set(this.localFiles.get(id)?.dirty ? 'unsaved' : 'saved');
         this.openTab(local);
         return of(local);
       }
@@ -723,6 +734,11 @@ export class NotesService {
     const note = this.currentNote();
     if (!note) return;
     if (this.isLocalNoteId(note._id)) {
+      const handler = this.localSaveHandlers.get(note._id);
+      if (handler) {
+        void handler();
+        return;
+      }
       if (note.docType === 'doc' || note.docType === 'sheet' || note.docType === 'pdf') return;
       void this.saveLocalNoteToDisk(note);
       return;

@@ -184,6 +184,7 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
   private readonly exportBridge = inject(DocumentExportBridgeService, { optional: true });
   readonly liveEmbedPicker = inject(LiveEmbedPickerService, { optional: true });
   private unregisterExport?: () => void;
+  private unregisterLocalSave?: () => void;
   private sheetCollab: SheetYjsAdapter | null = null;
   private collabNoteId: string | null = null;
   private remoteSelectionsList: RemoteSheetSelection[] = [];
@@ -448,6 +449,7 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
     if (!this.embeddedMode) {
       this.registerAiAdapter();
       this.registerExportBridge();
+      this.registerLocalSave();
       this.applyInitialPickSelection();
       this.setupCollab();
     }
@@ -491,6 +493,7 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
         }
         this.registerAiAdapter();
         this.registerExportBridge();
+        this.registerLocalSave();
         this.applyInitialPickSelection();
         this.setupCollab();
         this.renderRevision += 1;
@@ -509,6 +512,17 @@ export class PureSheetEditorComponent implements ExcelCanvasGridHost, CanvasObje
     this.stopInkReplay();
     this.unregisterAi?.();
     this.unregisterExport?.();
+    this.unregisterLocalSave?.();
+  }
+
+  private registerLocalSave(): void {
+    this.unregisterLocalSave?.();
+    this.unregisterLocalSave = undefined;
+    if (!this.embeddedMode && this.note?._id && this.notesService.isLocalNoteId(this.note._id)) {
+      this.unregisterLocalSave = this.notesService.registerLocalSaveHandler(this.note._id, () =>
+        this.saveLocalXlsxFile(),
+      );
+    }
   }
 
   get calculationCache(): FormulaCalculationCache { return this.workbook.calculationCache; }

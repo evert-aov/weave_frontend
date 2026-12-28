@@ -210,6 +210,7 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
   readonly localFiles = inject(LocalFileRegistryService, { optional: true });
   readonly remoteCursors = signal<RemoteDocCursor[]>([]);
   private docCollab: DocYjsAdapter | null = null;
+  private unregisterLocalSave?: () => void;
   private collabNoteId: string | null = null;
   private isApplyingRemoteDoc = false;
   private collabSynced = false;
@@ -1188,6 +1189,7 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
     void this.hydrateFromNote();
     if (!this.embeddedMode) {
       this.setupCollab();
+      this.registerLocalSave();
     }
     if (typeof document !== 'undefined') {
       this.eventZone.runOutsideAngular(() => document.addEventListener('selectionchange', this.handleSelectionChange));
@@ -1267,6 +1269,7 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
           if (this.destroyed) return;
           this.loadedNoteId = newId;
           this.setupCollab();
+          this.registerLocalSave();
           return this.hydrateFromNote();
         });
       }
@@ -1277,6 +1280,7 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
 
   ngOnDestroy(): void {
     this.teardownCollab();
+    this.unregisterLocalSave?.();
     this.mobileHeader?.clear(this.mobileHeaderToken);
     this.unregisterExport?.();
     this.unregisterAi();
@@ -1912,6 +1916,18 @@ export class PureDocEditorComponent implements OnInit, AfterViewInit, AfterViewC
       }
     } finally {
       this.isApplyingRemoteDoc = false;
+    }
+  }
+
+  private registerLocalSave(): void {
+    this.unregisterLocalSave?.();
+    this.unregisterLocalSave = undefined;
+    if (!this.embeddedMode && this.note?._id && this.notesService.isLocalNoteId(this.note._id)) {
+      this.unregisterLocalSave = this.notesService.registerLocalSaveHandler(this.note._id, () => {
+        if (this.localDocxMode()) return this.saveLocalDocx();
+        this.notesService.saveStatus.set('saved');
+        return;
+      });
     }
   }
 

@@ -447,6 +447,7 @@ export class SheetWorkbookController {
     this.editor.xlsxBusy = true;
     this.editor.xlsxFailed = false;
     this.editor.xlsxNotice = '';
+    this.editor.notesService.saveStatus.set('saving');
     const sheets = JSON.parse(JSON.stringify(this.editor.sheets)) as Sheet[];
     try {
       const { writeXlsx } = await import('../services/xlsx.service');
@@ -457,19 +458,19 @@ export class SheetWorkbookController {
       if (this.editor.localFiles?.get(this.editor.note._id)) {
         const res = await this.editor.localFiles.writeLocalBlob(this.editor.note._id, blob);
         if (res.mode === 'cancelled') {
+          this.editor.notesService.saveStatus.set('unsaved');
           return;
         }
-        const entry = this.editor.localFiles.get(this.editor.note._id);
-        this.editor.xlsxNotice =
-          res.mode === 'overwritten'
-            ? `Guardado directamente en "${entry?.fileName || 'archivo.xlsx'}"`
-            : `Descargada copia "${entry?.fileName || 'archivo.xlsx'}"`;
+        this.editor.localFiles.markDirty(this.editor.note._id, false);
+        this.editor.notesService.saveStatus.set('saved');
       } else {
         await this.exportXlsxFile();
+        this.editor.notesService.saveStatus.set('saved');
       }
     } catch {
       this.editor.xlsxFailed = true;
       this.editor.xlsxNotice = this.editor.i18n.t('excel.xlsx.failed_export');
+      this.editor.notesService.saveStatus.set('unsaved');
     } finally {
       this.editor.xlsxBusy = false;
       this.hooks.viewChanges?.markForCheck();

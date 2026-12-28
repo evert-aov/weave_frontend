@@ -39,6 +39,7 @@ type WordFilesControllerHooks = Pick<WordEditorHooks,
   | 'cdr'
   | 'getLivePagesSnapshot'
   | 'liveBodies'
+  | 'notesService'
   | 'redoStack'
   | 'renderDocumentPages'
   | 'scheduleDocumentFlow'
@@ -185,6 +186,7 @@ export class WordFilesController {
     const localFile = this.editor.localDocxFile();
     if (!localFile || this.exportingWord) return;
     this.exportingWord = true;
+    this.hooks.notesService.saveStatus.set('saving');
     this.showExportFeedback(`Guardando "${localFile.fileName}"...`);
     try {
       const isCanvas = Boolean(this.editor.canvasEnabled() && this.editor.canvasEditor?.session);
@@ -208,6 +210,7 @@ export class WordFilesController {
           : await this.localSession.writeLocalBlob(localFile, blob);
       }
       if (res.mode === 'cancelled') {
+        this.hooks.notesService.saveStatus.set('unsaved');
         return;
       }
       const updatedEntry = noteId ? this.editor.localFiles?.get(noteId) : null;
@@ -216,16 +219,19 @@ export class WordFilesController {
         localFile.filePath = updatedEntry.filePath;
         localFile.fileHandle = updatedEntry.fileHandle;
       }
+      if (noteId) this.editor.localFiles?.markDirty(noteId, false);
       localFile.lastModified = res.lastModified;
       localFile.dirty = false;
       this.editor.localDocxFile.set({ ...localFile });
       this.editor.hasUnsavedLocalChanges.set(false);
+      this.hooks.notesService.saveStatus.set('saved');
       this.finishExportSuccess(
         res.mode === 'overwritten'
           ? `Guardado directamente en "${localFile.fileName}"`
           : `Descargada copia "${localFile.fileName}"`,
       );
     } catch (error) {
+      this.hooks.notesService.saveStatus.set('unsaved');
       this.finishExportError(error, 'No se pudo guardar el archivo .docx local.');
     } finally {
       this.exportingWord = false;

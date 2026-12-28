@@ -310,6 +310,8 @@ export class WordPersistenceController {
       const localFile = this.editor.localDocxFile();
       if (localFile) localFile.dirty = true;
       this.editor.hasUnsavedLocalChanges.set(true);
+      if (this.loadedNoteId) this.editor.localFiles?.markDirty(this.loadedNoteId, true);
+      this.hooks.notesService.saveStatus.set('unsaved');
       return;
     }
     const targetNoteId = this.loadedNoteId;
