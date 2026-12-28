@@ -12,26 +12,11 @@
 
   <input #xlsxInput type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden (change)="importXlsxFile($event)" />
   <input #pictureInput type="file" accept="image/*" hidden (change)="onPictureFileSelected($event)" />
-  @if (xlsxBusy || xlsxNotice) {
-    <div role="status" aria-live="polite" class="px-4 py-2 text-sm flex items-center justify-between gap-3" [class.text-red-600]="xlsxFailed">
-      <span>{{ xlsxBusy ? i18n.t('excel.xlsx.busy') : xlsxNotice }}</span>
-      @if (!xlsxBusy) {
-        <button type="button" (click)="xlsxNotice = ''; xlsxFailed = false" [attr.aria-label]="i18n.t('excel.xlsx.dismiss')" [title]="i18n.t('excel.xlsx.dismiss')" class="p-1 rounded hover:bg-slate-400/20">
-          <svg lucideIcon="x" [size]="16"></svg>
-        </button>
-      }
-    </div>
-  }
-  @if (isLocalSheetMode && !embeddedMode && !readOnly) {
-    <div class="px-4 py-1.5 text-xs border-b flex items-center justify-between gap-3 bg-emerald-50 border-emerald-200 text-emerald-900">
-      <span>Archivo local (sin BD): <strong>{{ localSheetFileName }}</strong></span>
-      <button
-        type="button"
-        (click)="saveLocalXlsxFile()"
-        [disabled]="xlsxBusy"
-        class="px-2.5 py-0.5 rounded bg-emerald-600 text-white font-medium hover:bg-emerald-700 transition-colors"
-      >
-        Guardar .xlsx (Ctrl+S)
+  @if (xlsxFailed && xlsxNotice) {
+    <div role="status" aria-live="polite" class="px-4 py-2 text-sm flex items-center justify-between gap-3 text-red-600">
+      <span>{{ xlsxNotice }}</span>
+      <button type="button" (click)="xlsxNotice = ''; xlsxFailed = false" [attr.aria-label]="i18n.t('excel.xlsx.dismiss')" [title]="i18n.t('excel.xlsx.dismiss')" class="p-1 rounded hover:bg-slate-400/20">
+        <svg lucideIcon="x" [size]="16"></svg>
       </button>
     </div>
   }

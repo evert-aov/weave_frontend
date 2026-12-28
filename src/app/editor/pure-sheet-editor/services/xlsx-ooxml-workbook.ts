@@ -148,9 +148,8 @@ function resolveColorNode(node: Xml | undefined, palette: string[]): string | un
     hex = rgb.slice(-6);
   } else if (node.attrs['theme'] !== undefined) {
     const idx = Number(node.attrs['theme']);
-    // OOXML theme index swaps 0/1 (dk1=0, lt1=1) in some producers vs lt1/dk1 order
-    const mappedIdx = idx === 0 ? 1 : idx === 1 ? 0 : idx === 2 ? 3 : idx === 3 ? 2 : idx;
-    hex = palette[mappedIdx] || palette[idx];
+    // `palette` ya sigue el orden SpreadsheetML: [lt1, dk1, lt2, dk2, accent1..6].
+    hex = palette[idx];
   }
   if (!hex) return undefined;
   const tint = node.attrs['tint'] !== undefined ? Number(node.attrs['tint']) : 0;

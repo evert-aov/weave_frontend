@@ -78,32 +78,31 @@
     @if (activeTab === 'Home') {
       <!-- 1. Clipboard Group -->
       <section class="ribbon-group" [attr.aria-label]="t('excel.group.clipboard')">
-        <div class="group-controls">
-          <div class="flex flex-col items-center">
-            <button type="button" (click)="paste.emit()" title="Pegar (Ctrl+V)" class="ribbon-btn-lg">
-              <svg lucideIcon="clipboard" [size]="20" class="text-amber-300 mb-0.5"></svg>
-              <span>{{ t('excel.action.paste') }}</span>
-            </button>
-            <button type="button"
-                    data-testid="paste-special-toggle"
-                    (click)="togglePasteSpecial.emit(); $event.stopPropagation()"
-                    title="Pegado especial (Ctrl+Shift+V)"
-                    class="w-full h-3.5 flex items-center justify-center rounded hover:bg-slate-500/20 opacity-80">
-              <svg lucideIcon="chevron-down" [size]="11"></svg>
+        <div class="stacked-rows">
+          <div class="flex items-center gap-0.5">
+            <div class="inline-flex items-center">
+              <button type="button" (click)="paste.emit()" title="Pegar (Ctrl+V)" aria-label="Pegar" class="ribbon-btn-icon">
+                <svg lucideIcon="clipboard" [size]="14" class="text-amber-500"></svg>
+              </button>
+              <button type="button"
+                      data-testid="paste-special-toggle"
+                      (click)="togglePasteSpecial.emit(); $event.stopPropagation()"
+                      title="Pegado especial (Ctrl+Shift+V)"
+                      aria-label="Pegado especial"
+                      class="w-3 h-[22px] flex items-center justify-center rounded hover:bg-slate-500/20 opacity-80">
+                <svg lucideIcon="chevron-down" [size]="10"></svg>
+              </button>
+            </div>
+            <button type="button" (click)="formatPainter.emit()" title="Copiar formato" aria-label="Copiar formato" class="ribbon-btn-icon">
+              <svg lucideIcon="paintbrush" [size]="14" class="text-amber-400"></svg>
             </button>
           </div>
-          <div class="stacked-rows">
-            <button type="button" (click)="cut.emit()" title="Cortar (Ctrl+X)" class="ribbon-btn-stacked">
-              <svg lucideIcon="scissors" [size]="13" class="text-gray-400"></svg>
-              <span>{{ t('excel.action.cut') }}</span>
+          <div class="flex items-center gap-0.5">
+            <button type="button" (click)="cut.emit()" title="Cortar (Ctrl+X)" aria-label="Cortar" class="ribbon-btn-icon">
+              <svg lucideIcon="scissors" [size]="14"></svg>
             </button>
-            <button type="button" (click)="copy.emit()" title="Copiar (Ctrl+C)" class="ribbon-btn-stacked">
-              <svg lucideIcon="copy" [size]="13" class="text-gray-400"></svg>
-              <span>{{ t('excel.action.copy') }}</span>
-            </button>
-            <button type="button" (click)="formatPainter.emit()" title="Copiar formato" class="ribbon-btn-stacked">
-              <svg lucideIcon="paintbrush" [size]="13" class="text-amber-400"></svg>
-              <span>{{ t('excel.action.format_painter') }}</span>
+            <button type="button" (click)="copy.emit()" title="Copiar (Ctrl+C)" aria-label="Copiar" class="ribbon-btn-icon">
+              <svg lucideIcon="copy" [size]="14"></svg>
             </button>
           </div>
         </div>
@@ -112,52 +111,47 @@
 
       <!-- 2. Font Group -->
       <section class="ribbon-group" [attr.aria-label]="t('excel.group.font')">
-        <div class="stacked-rows">
-          <!-- Top Row: Font Family, Size, Grow, Shrink -->
-          <div class="flex items-center gap-1">
-            <select [value]="activeCellStyle.fontFamily || 'Segoe UI'"
-                    (change)="onFontFamilyChange($event)"
-                    class="ribbon-select w-28">
-              @for (f of fontFamilies; track f) {
-                <option [value]="f">{{ f }}</option>
-              }
-            </select>
-            <select [value]="activeCellStyle.fontSize || 11"
-                    (change)="onFontSizeChange($event)"
-                    class="ribbon-select w-12">
-              @for (s of fontSizes; track s) {
-                <option [value]="s">{{ s }}</option>
-              }
-            </select>
-            <button type="button" (click)="adjustFontSize(1)" title="Aumentar tamaño de fuente" class="ribbon-btn-icon text-xs font-semibold">
-              <span class="text-xs">A^</span>
-            </button>
-            <button type="button" (click)="adjustFontSize(-1)" title="Disminuir tamaño de fuente" class="ribbon-btn-icon text-[10px]">
-              <span class="text-[10px]">Aˇ</span>
-            </button>
-          </div>
+        <div class="flex items-center gap-1">
+          <div class="stacked-rows">
+            <!-- Top Row: Font Family, Size -->
+            <div class="flex items-center gap-1">
+              <select [value]="activeCellStyle.fontFamily || 'Segoe UI'"
+                      (change)="onFontFamilyChange($event)"
+                      class="ribbon-select w-28">
+                @for (f of fontFamilies; track f) {
+                  <option [value]="f">{{ f }}</option>
+                }
+              </select>
+              <select [value]="activeCellStyle.fontSize || 11"
+                      (change)="onFontSizeChange($event)"
+                      class="ribbon-select w-12">
+                @for (s of fontSizes; track s) {
+                  <option [value]="s">{{ s }}</option>
+                }
+              </select>
+            </div>
 
-          <!-- Bottom Row: Bold, Italic, Underline, Borders, Fill Color, Text Color -->
-          <div class="flex items-center gap-0.5">
-            <button type="button" (click)="toggleBold()" title="Negrita (Ctrl+B)"
-                    class="ribbon-btn-icon" [class.active]="activeCellStyle.bold">
-              <svg lucideIcon="bold" [size]="14"></svg>
-            </button>
-            <button type="button" (click)="toggleItalic()" title="Cursiva (Ctrl+I)"
-                    class="ribbon-btn-icon" [class.active]="activeCellStyle.italic">
-              <svg lucideIcon="italic" [size]="14"></svg>
-            </button>
-            <button type="button" (click)="toggleUnderline()" title="Subrayado (Ctrl+U)"
-                    class="ribbon-btn-icon" [class.active]="activeCellStyle.underline">
-              <svg lucideIcon="underline" [size]="14"></svg>
-            </button>
+            <!-- Bottom Row: Bold, Italic, Underline, Borders, Fill Color, Text Color -->
+            <div class="flex items-center gap-0.5">
+              <button type="button" (click)="toggleBold()" title="Negrita (Ctrl+B)"
+                      class="ribbon-btn-icon" [class.active]="activeCellStyle.bold">
+                <svg lucideIcon="bold" [size]="14"></svg>
+              </button>
+              <button type="button" (click)="toggleItalic()" title="Cursiva (Ctrl+I)"
+                      class="ribbon-btn-icon" [class.active]="activeCellStyle.italic">
+                <svg lucideIcon="italic" [size]="14"></svg>
+              </button>
+              <button type="button" (click)="toggleUnderline()" title="Subrayado (Ctrl+U)"
+                      class="ribbon-btn-icon" [class.active]="activeCellStyle.underline">
+                <svg lucideIcon="underline" [size]="14"></svg>
+              </button>
 
-            <!-- Borders Dropdown Container -->
-            <div class="relative inline-flex items-center borders-dropdown-container">
-              <button type="button"
-                      (click)="toggleBordersMenu($event)"
-                      title="Bordes de celda"
-                      class="ribbon-btn-icon"
+              <!-- Borders Dropdown Container -->
+              <div class="relative inline-flex items-center borders-dropdown-container">
+                <button type="button"
+                        (click)="toggleBordersMenu($event)"
+                        title="Bordes de celda"
+                        class="ribbon-btn-icon"
                       [class.active]="bordersMenuOpen || drawBorderMode !== 'none'">
                 <svg lucideIcon="grid" [size]="14"></svg>
               </button>
@@ -189,55 +183,64 @@
                      class="opacity-0 absolute inset-0 cursor-pointer w-full h-full" />
             </label>
           </div>
+          </div>
+          <div class="stacked-rows">
+            <button type="button" (click)="adjustFontSize(1)" title="Aumentar tamaño de fuente" aria-label="Aumentar tamaño de fuente" class="ribbon-btn-icon text-xs font-semibold">
+              <span class="text-xs">A^</span>
+            </button>
+            <button type="button" (click)="adjustFontSize(-1)" title="Disminuir tamaño de fuente" aria-label="Disminuir tamaño de fuente" class="ribbon-btn-icon text-[10px]">
+              <span class="text-[10px]">Aˇ</span>
+            </button>
+          </div>
         </div>
         <span class="group-label">{{ t('excel.group.font') }}</span>
       </section>
 
       <!-- 3. Alignment Group -->
       <section class="ribbon-group" [attr.aria-label]="t('excel.group.alignment')">
-        <div class="group-controls gap-2">
-          <!-- Left/Center/Right align icons -->
+        <div class="stacked-rows">
+          <!-- Row 1: Left/Center/Right align icons -->
           <div class="flex items-center gap-0.5">
-            <button type="button" (click)="setAlign('left')" title="Alinear a la izquierda"
+            <button type="button" (click)="setAlign('left')" title="Alinear a la izquierda" aria-label="Alinear a la izquierda"
                     class="ribbon-btn-icon" [class.active]="activeCellStyle.align === 'left' || !activeCellStyle.align">
               <svg lucideIcon="align-left" [size]="14"></svg>
             </button>
-            <button type="button" (click)="setAlign('center')" title="Centrar"
+            <button type="button" (click)="setAlign('center')" title="Centrar" aria-label="Centrar"
                     class="ribbon-btn-icon" [class.active]="activeCellStyle.align === 'center'">
               <svg lucideIcon="align-center" [size]="14"></svg>
             </button>
-            <button type="button" (click)="setAlign('right')" title="Alinear a la derecha"
+            <button type="button" (click)="setAlign('right')" title="Alinear a la derecha" aria-label="Alinear a la derecha"
                     class="ribbon-btn-icon" [class.active]="activeCellStyle.align === 'right'">
               <svg lucideIcon="align-right" [size]="14"></svg>
+            </button>
+          </div>
+
+          <!-- Row 2: Wrap Text, Merge & Center, Rotation -->
+          <div class="flex items-center gap-0.5">
+            <button type="button" (click)="toggleWrap()"
+                    class="ribbon-btn-icon" [class.active]="activeCellStyle.wrapText"
+                    [title]="t('excel.action.wrap_text')"
+                    [attr.aria-label]="t('excel.action.wrap_text')">
+              <svg lucideIcon="wrap-text" [size]="14" class="text-sky-400"></svg>
+            </button>
+            <button type="button" (click)="toggleMerge.emit()"
+                    class="ribbon-btn-icon" [class.active]="selectionIsMerged" [attr.aria-pressed]="selectionIsMerged"
+                    [title]="selectionIsMerged ? t('excel.action.unmerge') : t('excel.action.merge_center')"
+                    [attr.aria-label]="selectionIsMerged ? t('excel.action.unmerge') : t('excel.action.merge_center')">
+              <svg lucideIcon="combine" [size]="14" class="text-sky-400"></svg>
             </button>
             <select [value]="activeCellStyle.textRotation || 0"
                     (change)="setTextRotation($any($event.target).value)"
                     data-testid="text-rotation-select"
                     title="Orientación del texto"
                     aria-label="Orientación del texto"
-                    class="ribbon-select w-16 ml-1">
+                    class="ribbon-select w-14 ml-0.5">
               <option value="0">0°</option>
               <option value="45">45°</option>
               <option value="-45">-45°</option>
               <option value="90">90°</option>
               <option value="-90">-90°</option>
             </select>
-          </div>
-
-          <!-- Wrap Text & Merge & Center -->
-          <div class="stacked-rows">
-            <button type="button" (click)="toggleWrap()"
-                    class="ribbon-btn-stacked" [class.active]="activeCellStyle.wrapText"
-                    title="Ajustar texto">
-              <svg lucideIcon="wrap-text" [size]="13" class="text-sky-400"></svg>
-              <span>{{ t('excel.action.wrap_text') }}</span>
-            </button>
-            <button type="button" (click)="toggleMerge.emit()"
-                    class="ribbon-btn-stacked" [class.active]="selectionIsMerged" [attr.aria-pressed]="selectionIsMerged"
-                    [title]="selectionIsMerged ? t('excel.action.unmerge') : t('excel.action.merge_center')">
-              <svg lucideIcon="combine" [size]="13" class="text-sky-400"></svg>
-              <span>{{ selectionIsMerged ? t('excel.action.unmerge') : t('excel.action.merge_center') }}</span>
-            </button>
           </div>
         </div>
         <span class="group-label">{{ t('excel.group.alignment') }}</span>
